@@ -1,0 +1,9 @@
+{
+  "name": "rally-horizon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rally Horizon 3D racing game with global Neon Postgres leaderboard & accounts",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}
