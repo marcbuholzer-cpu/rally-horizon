@@ -1,0 +1,200 @@
+const crypto = require('crypto');
+const { neon } = require('@neondatabase/serverless');
+
+let cachedSql = null;
+let cachedDbUrl = '';
+let schemaPromise = null;
+
+function getDbUrl() {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.STORAGE_URL ||
+    process.env.STORAGE_DATABASE_URL ||
+    ''
+  );
+}
+
+function getSql() {
+  const url = getDbUrl();
+  if (!url) {
+    const err = new Error('DATABASE_URL is not configured');
+    err.code = 'NO_DB';
+    throw err;
+  }
+  if (!cachedSql || cachedDbUrl !== url) {
+    cachedDbUrl = url;
+    cachedSql = neon(url);
+    schemaPromise = null;
+  }
+  return cachedSql;
+}
+
+async function ensureSchema(sql) {
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_users (
+          user_key TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          salt TEXT NOT NULL,
+          pass_hash TEXT NOT NULL,
+          races INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_scores (
+          track_id TEXT NOT NULL,
+          user_key TEXT NOT NULL REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          username TEXT NOT NULL,
+          time_ms INTEGER NOT NULL,
+          top_speed INTEGER NOT NULL DEFAULT 0,
+          max_jump INTEGER NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (track_id, user_key)
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_rh_scores_track_time
+        ON rh_scores (track_id, time_ms ASC)
+      `;
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  await schemaPromise;
+}
+
+function setCors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+function sendJson(res, status, data) {
+  setCors(res);
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 65536) raw = raw.slice(0, 65536);
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+function normalizeUsername(raw) {
+  return String(raw || '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function createSalt() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), String(salt), 32).toString('hex');
+}
+
+function verifyPassword(password, salt, expectedHex) {
+  try {
+    const actual = Buffer.from(hashPassword(password, salt), 'hex');
+    const expected = Buffer.from(String(expectedHex || ''), 'hex');
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+function getTokenSecret() {
+  const seed = process.env.AUTH_SECRET || getDbUrl() || 'rally-horizon-fallback-secret';
+  return crypto.createHash('sha256').update('rh-token-v1:' + seed).digest();
+}
+
+function signToken(userKey, username) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      k: userKey,
+      u: username,
+      exp: Date.now() + 180 * 24 * 60 * 60 * 1000,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getTokenSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token) {
+  try {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
+    const expectedSig = crypto
+      .createHmac('sha256', getTokenSecret())
+      .update(payload)
+      .digest('base64url');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.k || !data.u || !data.exp || data.exp < Date.now()) return null;
+    return { key: String(data.k), username: String(data.u) };
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req) {
+  const auth = req.headers && (req.headers.authorization || req.headers.Authorization);
+  if (!auth || typeof auth !== 'string') return '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : '';
+}
+
+module.exports = {
+  getSql,
+  ensureSchema,
+  setCors,
+  sendJson,
+  readJsonBody,
+  normalizeUsername,
+  createSalt,
+  hashPassword,
+  verifyPassword,
+  signToken,
+  verifyToken,
+  extractBearerToken,
+};
