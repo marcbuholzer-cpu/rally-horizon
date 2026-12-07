@@ -61,12 +61,45 @@ async function ensureSchema(sql) {
         CREATE INDEX IF NOT EXISTS idx_rh_scores_track_time
         ON rh_scores (track_id, time_ms ASC)
       `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_stats (
+          stat_key TEXT PRIMARY KEY,
+          stat_value BIGINT NOT NULL DEFAULT 0
+        )
+      `;
+      await sql`
+        INSERT INTO rh_stats (stat_key, stat_value)
+        VALUES ('total_accounts_created', (SELECT COUNT(*)::BIGINT FROM rh_users))
+        ON CONFLICT (stat_key) DO UPDATE
+        SET stat_value = GREATEST(rh_stats.stat_value, EXCLUDED.stat_value)
+      `;
     })().catch((err) => {
       schemaPromise = null;
       throw err;
     });
   }
   await schemaPromise;
+}
+
+async function incrementTotalAccounts(sql) {
+  const rows = await sql`
+    INSERT INTO rh_stats (stat_key, stat_value)
+    VALUES ('total_accounts_created', 1)
+    ON CONFLICT (stat_key) DO UPDATE
+    SET stat_value = rh_stats.stat_value + 1
+    RETURNING stat_value
+  `;
+  return rows.length ? Number(rows[0].stat_value) || 0 : 0;
+}
+
+async function getTotalAccounts(sql) {
+  const rows = await sql`
+    SELECT GREATEST(
+      COALESCE((SELECT stat_value FROM rh_stats WHERE stat_key = 'total_accounts_created'), 0),
+      (SELECT COUNT(*)::BIGINT FROM rh_users)
+    ) AS total
+  `;
+  return rows.length ? Number(rows[0].total) || 0 : 0;
 }
 
 function setCors(res) {
@@ -187,6 +220,8 @@ function extractBearerToken(req) {
 module.exports = {
   getSql,
   ensureSchema,
+  incrementTotalAccounts,
+  getTotalAccounts,
   setCors,
   sendJson,
   readJsonBody,

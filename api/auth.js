@@ -1,6 +1,8 @@
 const {
   getSql,
   ensureSchema,
+  incrementTotalAccounts,
+  getTotalAccounts,
   setCors,
   sendJson,
   readJsonBody,
@@ -40,17 +42,21 @@ module.exports = async function handler(req, res) {
       const token = extractBearerToken(req) || String(body.token || '');
       const claims = verifyToken(token);
       if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
-      const rows = await sql`
-        SELECT user_key, username, races
-        FROM rh_users
-        WHERE user_key = ${claims.key}
-        LIMIT 1
-      `;
+      const [rows, totalAccounts] = await Promise.all([
+        sql`
+          SELECT user_key, username, races
+          FROM rh_users
+          WHERE user_key = ${claims.key}
+          LIMIT 1
+        `,
+        getTotalAccounts(sql),
+      ]);
       if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
       const u = rows[0];
       return sendJson(res, 200, {
         ok: true,
         user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
+        totalAccounts,
       });
     }
 
@@ -78,12 +84,14 @@ module.exports = async function handler(req, res) {
       if (!inserted.length) {
         return sendJson(res, 409, { ok: false, errKey: 'authErrTaken' });
       }
+      const totalAccounts = await incrementTotalAccounts(sql);
       const u = inserted[0];
       const token = signToken(u.user_key, u.username);
       return sendJson(res, 201, {
         ok: true,
         user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
         token,
+        totalAccounts,
       });
     }
 
@@ -91,12 +99,15 @@ module.exports = async function handler(req, res) {
       if (!password) {
         return sendJson(res, 400, { ok: false, errKey: 'authErrWrongPass' });
       }
-      const rows = await sql`
-        SELECT user_key, username, salt, pass_hash, races
-        FROM rh_users
-        WHERE user_key = ${key}
-        LIMIT 1
-      `;
+      const [rows, totalAccounts] = await Promise.all([
+        sql`
+          SELECT user_key, username, salt, pass_hash, races
+          FROM rh_users
+          WHERE user_key = ${key}
+          LIMIT 1
+        `,
+        getTotalAccounts(sql),
+      ]);
       if (!rows.length) {
         return sendJson(res, 404, { ok: false, errKey: 'authErrNotFound' });
       }
@@ -109,6 +120,7 @@ module.exports = async function handler(req, res) {
         ok: true,
         user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
         token,
+        totalAccounts,
       });
     }
 

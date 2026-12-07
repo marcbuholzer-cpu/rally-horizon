@@ -1,6 +1,7 @@
 const {
   getSql,
   ensureSchema,
+  getTotalAccounts,
   setCors,
   sendJson,
   readJsonBody,
@@ -46,37 +47,44 @@ module.exports = async function handler(req, res) {
         if (!VALID_TRACK_RE.test(trackParam)) {
           return sendJson(res, 400, { ok: false, error: 'Invalid track' });
         }
-        const rows = await sql`
-          SELECT track_id, user_key, username, time_ms, top_speed, max_jump, updated_at
-          FROM rh_scores
-          WHERE track_id = ${trackParam}
-          ORDER BY time_ms ASC, updated_at ASC
-          LIMIT 50
-        `;
+        const [rows, totalAccounts] = await Promise.all([
+          sql`
+            SELECT track_id, user_key, username, time_ms, top_speed, max_jump, updated_at
+            FROM rh_scores
+            WHERE track_id = ${trackParam}
+            ORDER BY time_ms ASC, updated_at ASC
+            LIMIT 50
+          `,
+          getTotalAccounts(sql),
+        ]);
         return sendJson(res, 200, {
           ok: true,
           tracks: { [trackParam]: rows.map(formatRow) },
+          totalAccounts,
           updatedAt: Date.now(),
         });
       }
 
-      const rows = await sql`
-        SELECT track_id, user_key, username, time_ms, top_speed, max_jump, updated_at
-        FROM (
-          SELECT
-            track_id,
-            user_key,
-            username,
-            time_ms,
-            top_speed,
-            max_jump,
-            updated_at,
-            ROW_NUMBER() OVER (PARTITION BY track_id ORDER BY time_ms ASC, updated_at ASC) AS rn
-          FROM rh_scores
-        ) ranked
-        WHERE rn <= 50
-        ORDER BY track_id ASC, time_ms ASC, updated_at ASC
-      `;
+      const [rows, totalAccounts] = await Promise.all([
+        sql`
+          SELECT track_id, user_key, username, time_ms, top_speed, max_jump, updated_at
+          FROM (
+            SELECT
+              track_id,
+              user_key,
+              username,
+              time_ms,
+              top_speed,
+              max_jump,
+              updated_at,
+              ROW_NUMBER() OVER (PARTITION BY track_id ORDER BY time_ms ASC, updated_at ASC) AS rn
+            FROM rh_scores
+          ) ranked
+          WHERE rn <= 50
+          ORDER BY track_id ASC, time_ms ASC, updated_at ASC
+        `,
+        getTotalAccounts(sql),
+      ]);
 
       const tracks = {};
       for (const r of rows) {
@@ -87,6 +95,7 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 200, {
         ok: true,
         tracks,
+        totalAccounts,
         updatedAt: Date.now(),
       });
     }
