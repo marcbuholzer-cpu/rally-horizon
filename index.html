@@ -5180,127 +5180,432 @@ function aquariumSky(animList,cx0=0,cz0=-500){
   return grp;
 }
 
-function buildSharkMesh(){
-  let g=new K;
-  // Great White / Grey Reef Shark: sleek silver-slate dorsal + bright white belly
-  let topM=new Z({color:0x6ea4c2,emissive:0x225470,emissiveIntensity:0.42,roughness:0.32,metalness:0.08});
-  let belM=new Z({color:0xf2fbff,emissive:0x7eb8ce,emissiveIntensity:0.34,roughness:0.38,metalness:0.04});
-  let eyeM=new Z({color:0x0c1822,roughness:0.1});
+// ---- PROCEDURAL RICH MARINE SKIN TEXTURES & DETAILED EYES (SHARED PER SPECIES FOR 60 FPS!) ----
+let _aqTexCache=null;
+function getAqCreatureTextures(){
+  if(_aqTexCache)return _aqTexCache;
+  let mkTex=(w,h,fn)=>{
+    let c=document.createElement(`canvas`);c.width=w;c.height=h;
+    fn(c.getContext(`2d`),w,h);
+    let t=new ra(c);t.colorSpace=Fe;t.wrapS=1e3;t.wrapT=1001;t.anisotropy=4;
+    return t;
+  };
+  // Helper: draw fine organic ocean scales / dermal denticles texture grain
+  let addGrain=(g,w,h,alpha=0.06)=>{
+    for(let k=0;k<420;k++){
+      g.fillStyle=k%2?`rgba(255,255,255,${alpha})`:`rgba(8,28,44,${alpha})`;
+      g.fillRect(Zd(k,1.7,11)*w,Zd(k,3.1,19)*h,3,2);
+    }
+  };
 
-  let body=new J(new No(1,14,10),topM);body.scale.set(0.68,0.62,2.55);g.add(body);
-  let belly=new J(new No(1,12,8),belM);belly.scale.set(0.57,0.40,2.08);belly.position.set(0,-0.27,-0.10);g.add(belly);
-  let snout=new J(new ca(0.56,1.65,10),topM);snout.rotation.x=-Math.PI/2;snout.position.set(0,0.03,-2.55);g.add(snout);
-  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.85,1.48);dShape.lineTo(1.55,0);dShape.closePath();
+  // 1. GREAT WHITE / REEF SHARK SKIN (uv: v=0 bottom belly, v=1 top dorsal; u wraps around sides)
+  let sharkTex=mkTex(256,256,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0.0,`#3b6a88`);
+    gr.addColorStop(0.38,`#5c8fae`);
+    gr.addColorStop(0.54,`#7aaac6`);
+    gr.addColorStop(0.60,`#e8f6fc`);
+    gr.addColorStop(1.0,`#f5fbff`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Natural jagged counter-shading transition line along flanks
+    g.fillStyle=`#edf8fd`;
+    g.beginPath();g.moveTo(0,h*0.58);
+    for(let x=0;x<=w;x+=8)g.lineTo(x,h*(0.57+Math.sin(x*0.09)*0.035+Math.cos(x*0.21)*0.018));
+    g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.fill();
+    // Subtle dark dorsal mottling & tiger-like oceanic ripples
+    g.fillStyle=`rgba(22,52,74,0.22)`;
+    for(let k=0;k<16;k++){
+      let x=k*16+4;
+      g.beginPath();g.ellipse(x,h*0.24,5,h*0.18,0.18,0,Math.PI*2);g.fill();
+    }
+    // 5 Crisp dark gill slits on both sides of front torso (u≈0.18 and u≈0.82)
+    g.strokeStyle=`rgba(14,34,50,0.78)`;g.lineWidth=2.6;
+    for(let base of [w*0.16,w*0.80]){
+      for(let s=0;s<5;s++){
+        let gx=base+s*5.5;
+        g.beginPath();g.moveTo(gx,h*0.44);g.quadraticCurveTo(gx-2,h*0.52,gx,h*0.60);g.stroke();
+      }
+    }
+    addGrain(g,w,h,0.055);
+  });
+
+  // 2. HAMMERHEAD SHARK SKIN (bronze-olive-teal dorsal + tiger flank bars + gill slits + cream belly)
+  let hammerTex=mkTex(256,256,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0.0,`#456f6c`);
+    gr.addColorStop(0.42,`#67948e`);
+    gr.addColorStop(0.58,`#88b2aa`);
+    gr.addColorStop(0.64,`#eefaf7`);
+    gr.addColorStop(1.0,`#f7fdfb`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Subtle bronze-teal vertical reef stripes along back
+    g.fillStyle=`rgba(26,56,54,0.24)`;
+    for(let k=0;k<14;k++){
+      g.beginPath();g.ellipse(k*19+6,h*0.28,4.5,h*0.22,0.12,0,Math.PI*2);g.fill();
+    }
+    g.strokeStyle=`rgba(16,38,38,0.78)`;g.lineWidth=2.5;
+    for(let base of [w*0.15,w*0.79]){
+      for(let s=0;s<5;s++){
+        let gx=base+s*5.2;
+        g.beginPath();g.moveTo(gx,h*0.45);g.lineTo(gx-1,h*0.59);g.stroke();
+      }
+    }
+    addGrain(g,w,h,0.06);
+  });
+
+  // 3. WHALE SHARK CONSTELLATION SKIN (deep ocean indigo-blue + iconic glowing pale spots & checkerboard grid lines!)
+  let whaleTex=mkTex(512,256,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0.0,`#164466`);
+    gr.addColorStop(0.42,`#246088`);
+    gr.addColorStop(0.62,`#32749c`);
+    gr.addColorStop(0.68,`#ecf8fc`);
+    gr.addColorStop(1.0,`#f6fcff`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Iconic pale transverse & longitudinal Whale Shark grid stripes!
+    g.strokeStyle=`rgba(182,240,255,0.34)`;g.lineWidth=2;
+    for(let x=12;x<w;x+=28){g.beginPath();g.moveTo(x,0);g.lineTo(x,h*0.64);g.stroke();}
+    for(let y=18;y<h*0.62;y+=24){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}
+    // Hundreds of luminous cream-white Whale Shark constellation spots!
+    for(let row=0;row<8;row++){
+      let y=12+row*19;
+      for(let col=0;col<24;col++){
+        let x=(col+((row%2)*0.5))*21.5;
+        let r=3.0+Zd(row,col,31)*2.4;
+        g.fillStyle=`rgba(232,252,255,0.92)`;
+        g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+      }
+    }
+    // 5 Bold Whale Shark gill slits
+    g.strokeStyle=`rgba(8,26,42,0.82)`;g.lineWidth=3.2;
+    for(let base of [w*0.14,w*0.80]){
+      for(let s=0;s<5;s++){
+        let gx=base+s*8;
+        g.beginPath();g.moveTo(gx,h*0.44);g.lineTo(gx,h*0.64);g.stroke();
+      }
+    }
+    addGrain(g,w,h,0.04);
+  });
+
+  // 4. GIANT MANTA RAY SKIN (deep oceanic navy-cobalt + crisp sweeping white shoulder chevrons + speckled flanks!)
+  let mantaTex=mkTex(256,256,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,w,h);
+    gr.addColorStop(0,`#164d76`);gr.addColorStop(0.5,`#1f6c9e`);gr.addColorStop(1,`#134268`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Subtle lighter aqua wing-edge shimmer & shoulder chevron markings
+    g.fillStyle=`rgba(225,248,255,0.86)`;
+    g.beginPath();g.moveTo(w*0.18,h*0.14);g.quadraticCurveTo(w*0.42,h*0.24,w*0.28,h*0.52);g.quadraticCurveTo(w*0.12,h*0.36,w*0.18,h*0.14);g.fill();
+    // Soft pale oceanic mottling
+    for(let k=0;k<45;k++){
+      g.fillStyle=`rgba(150,228,255,0.18)`;
+      g.beginPath();g.arc(Zd(k,2.1,41)*w,Zd(k,3.7,47)*h,3+Zd(k,4.3,53)*8,0,Math.PI*2);g.fill();
+    }
+    addGrain(g,w,h,0.05);
+  });
+
+  // 5. SPOTTED EAGLE RAY SKIN (rich royal turquoise-cobalt blanketed in luminous white ocelli rings & spots!)
+  let eagleTex=mkTex(256,256,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,`#12608a`);gr.addColorStop(0.5,`#1a82b0`);gr.addColorStop(1,`#125a82`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Iconic dense pattern of white-aqua spots & rings across the entire wings & back!
+    for(let k=0;k<95;k++){
+      let x=Zd(k,1.9,61)*w,y=Zd(k,3.3,67)*h,r=3.5+Zd(k,5.1,71)*5.5;
+      g.fillStyle=`rgba(232,253,255,0.88)`;
+      g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+      if(k%3===0){
+        g.fillStyle=`#187aa6`;
+        g.beginPath();g.arc(x,y,r*0.46,0,Math.PI*2);g.fill();
+      }
+    }
+    addGrain(g,w,h,0.04);
+  });
+
+  // 6. SEA TURTLE HEXAGONAL TORTOISESHELL CARAPACE + SCALY FLIPPER SKIN
+  let turtleShellTex=mkTex(256,256,(g,w,h)=>{
+    g.fillStyle=`#25644e`;g.fillRect(0,0,w,h);
+    // Hexagonal golden-amber & emerald scute mosaic!
+    const R=22,dx=R*1.5,dy=R*Math.sqrt(3);
+    for(let row=-1;row<10;row++){
+      for(let col=-1;col<10;col++){
+        let cx=col*dx,cy=row*dy+(col%2?dy*0.5:0);
+        let gr=g.createRadialGradient(cx,cy,2,cx,cy,R);
+        gr.addColorStop(0,`#d8aa4a`);
+        gr.addColorStop(0.45,`#7a6a2e`);
+        gr.addColorStop(0.82,`#2d7452`);
+        gr.addColorStop(1,`#153b2c`);
+        g.fillStyle=gr;
+        g.beginPath();
+        for(let i=0;i<6;i++){
+          let a=i*Math.PI/3;
+          let px=cx+Math.cos(a)*(R-1.5),py=cy+Math.sin(a)*(R-1.5);
+          i===0?g.moveTo(px,py):g.lineTo(px,py);
+        }
+        g.closePath();g.fill();
+        g.strokeStyle=`rgba(15,44,32,0.85)`;g.lineWidth=2.5;g.stroke();
+      }
+    }
+  });
+  let turtleSkinTex=mkTex(128,128,(g,w,h)=>{
+    g.fillStyle=`#6cb884`;g.fillRect(0,0,w,h);
+    for(let k=0;k<70;k++){
+      let x=Zd(k,2.3,83)*w,y=Zd(k,4.1,89)*h,r=4+Zd(k,5.7,97)*5;
+      g.fillStyle=k%2?`#367652`:`#9cd498`;
+      g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+    }
+  });
+
+  // 7. BIOLUMINESCENT JELLYFISH RADIAL BELL TEXTURE
+  let jellyTex=mkTex(256,128,(g,w,h)=>{
+    let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,`rgba(255,255,255,0.95)`);
+    gr.addColorStop(0.55,`rgba(255,255,255,0.52)`);
+    gr.addColorStop(0.88,`rgba(255,255,255,0.92)`);
+    gr.addColorStop(1,`rgba(255,255,255,0.75)`);
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    // Glowing radial veins & spotted neon bell margin!
+    g.strokeStyle=`rgba(255,255,255,0.95)`;g.lineWidth=3;
+    for(let k=0;k<16;k++){
+      let x=k*(w/16)+8;
+      g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();
+      g.fillStyle=`rgba(255,255,255,0.98)`;
+      g.beginPath();g.arc(x,h*0.84,4.5,0,Math.PI*2);g.fill();
+    }
+  });
+
+  // 8. SEVEN PAINTED TROPICAL FISH TEXTURES (with REAL stripes, scale iridescence, fin trim & GLOSSY EYES!)
+  // UV convention for our fish ExtrudeGeometry: u=0 (tail tip) .. u=1 (nose tip), v=0 (belly) .. v=1 (dorsal fin top)
+  let mkFishTex=(paintFn)=>mkTex(128,64,(g,w,h)=>{
+    paintFn(g,w,h);
+    // Subtle scale shimmer
+    g.strokeStyle=`rgba(255,255,255,0.16)`;g.lineWidth=1;
+    for(let y=12;y<h-10;y+=9)for(let x=26;x<w-28;x+=10){
+      g.beginPath();g.arc(x+(y%18?5:0),y,4.5,-1.1,1.1);g.stroke();
+    }
+    // Crisp curved gill line
+    g.strokeStyle=`rgba(10,20,30,0.48)`;g.lineWidth=2;
+    g.beginPath();g.arc(w*0.72,h*0.48,h*0.24,Math.PI*0.65,Math.PI*1.35);g.stroke();
+    // EXPRESSIVE GLOSSY FISH EYE (white/gold iris ring + crisp black pupil + bright white specular catchlight!)
+    let ex=w*0.83,ey=h*0.40;
+    g.fillStyle=`#fffbe6`;g.beginPath();g.arc(ex,ey,6.2,0,Math.PI*2);g.fill();
+    g.strokeStyle=`#0b1620`;g.lineWidth=1.5;g.stroke();
+    g.fillStyle=`#081018`;g.beginPath();g.arc(ex+0.8,ey,3.7,0,Math.PI*2);g.fill();
+    g.fillStyle=`#ffffff`;g.beginPath();g.arc(ex-1.2,ey-1.6,1.6,0,Math.PI*2);g.fill();
+  });
+
+  let fishTexes=[
+    // 0: CLOWNFISH (Nemo! Bright orange + 3 crisp snow-white stripes bordered in jet black + black fin tips!)
+    mkFishTex((g,w,h)=>{
+      let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,`#ff8c24`);gr.addColorStop(0.5,`#ff5e0e`);gr.addColorStop(1,`#e64606`);
+      g.fillStyle=gr;g.fillRect(0,0,w,h);
+      // Black tail & fin trim
+      g.fillStyle=`#14181e`;g.fillRect(0,0,w*0.14,h);
+      // 3 iconic white bands with crisp black outline!
+      for(let bx of [0.26,0.52,0.74]){
+        g.fillStyle=`#12161c`;g.fillRect(w*bx-7,0,16,h);
+        g.fillStyle=`#ffffff`;g.fillRect(w*bx-4,0,10,h);
+      }
+    }),
+    // 1: REGAL BLUE TANG (Dory! Electric royal blue + bold black palette stripe + vivid sunny-yellow tail!)
+    mkFishTex((g,w,h)=>{
+      let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,`#1a8cff`);gr.addColorStop(0.6,`#1062e8`);gr.addColorStop(1,`#0b44b8`);
+      g.fillStyle=gr;g.fillRect(0,0,w,h);
+      // Vivid bright yellow tail fin!
+      g.fillStyle=`#ffe826`;g.fillRect(0,0,w*0.26,h);
+      // Bold curved black palette marking
+      g.fillStyle=`#0e1420`;
+      g.beginPath();g.moveTo(w*0.24,h*0.36);g.quadraticCurveTo(w*0.56,h*0.12,w*0.86,h*0.32);
+      g.lineTo(w*0.86,h*0.46);g.quadraticCurveTo(w*0.54,h*0.34,w*0.24,h*0.54);g.closePath();g.fill();
+    }),
+    // 2: MOORISH IDOL / STRIPED ANGELFISH (bold white, black & sunny gold bands + orange nose saddle!)
+    mkFishTex((g,w,h)=>{
+      g.fillStyle=`#fffef5`;g.fillRect(0,0,w,h);
+      g.fillStyle=`#ffe028`;g.fillRect(w*0.20,0,w*0.26,h);
+      g.fillStyle=`#12161e`;g.fillRect(0,0,w*0.22,h);
+      g.fillRect(w*0.44,0,w*0.18,h);
+      g.fillRect(w*0.74,0,w*0.14,h);
+      g.fillStyle=`#ff7b1c`;g.fillRect(w*0.88,h*0.28,w*0.12,h*0.44);
+    }),
+    // 3: SILVER BARRACUDA / TUNA (metallic blue-silver dorsal, gleaming silver flanks, dark predator stripes & white belly!)
+    mkFishTex((g,w,h)=>{
+      let gr=g.createLinearGradient(0,0,0,h);
+      gr.addColorStop(0,`#2c7ca8`);gr.addColorStop(0.32,`#78c8e6`);gr.addColorStop(0.55,`#dcf6ff`);gr.addColorStop(1,`#ffffff`);
+      g.fillStyle=gr;g.fillRect(0,0,w,h);
+      g.fillStyle=`rgba(18,58,86,0.52)`;
+      for(let k=0;k<9;k++)g.fillRect(w*(0.18+k*0.075),0,4,h*0.46);
+    }),
+    // 4: ROYAL GRAMMA / CORAL BUTTERFLYFISH (hot magenta-pink front fading into radiant sunny gold tail + dark eye band!)
+    mkFishTex((g,w,h)=>{
+      let gr=g.createLinearGradient(0,0,w,0);
+      gr.addColorStop(0,`#ffe028`);gr.addColorStop(0.42,`#ff9a2e`);gr.addColorStop(0.62,`#ff3a9e`);gr.addColorStop(1,`#d424b8`);
+      g.fillStyle=gr;g.fillRect(0,0,w,h);
+      // Iconic butterflyfish dark eye stripe & dorsal spot
+      g.fillStyle=`rgba(18,12,28,0.82)`;g.fillRect(w*0.78,0,8,h);
+      g.fillStyle=`#141022`;g.beginPath();g.arc(w*0.32,h*0.28,7,0,Math.PI*2);g.fill();
+      g.strokeStyle=`#ffffff`;g.lineWidth=1.8;g.stroke();
+    }),
+    // 5: NEON AQUA CHROMIS / DAMSELFISH (iridescent turquoise-cyan scales + glowing electric-yellow dorsal & tail trim!)
+    mkFishTex((g,w,h)=>{
+      let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,`#16d8e8`);gr.addColorStop(0.55,`#2ef6e2`);gr.addColorStop(1,`#b8fff8`);
+      g.fillStyle=gr;g.fillRect(0,0,w,h);
+      g.fillStyle=`#fff038`;g.fillRect(0,0,w,h*0.18);g.fillRect(0,0,w*0.18,h);
+      g.fillStyle=`rgba(10,90,120,0.45)`;
+      for(let y=20;y<h-10;y+=10)g.fillRect(w*0.2,y,w*0.62,2.5);
+    }),
+    // 6: EMPEROR ANGELFISH / LIME-GOLD BANNERFISH (vibrant turquoise & lime-gold pinstripes + dark royal mask!)
+    mkFishTex((g,w,h)=>{
+      g.fillStyle=`#1898c8`;g.fillRect(0,0,w,h);
+      g.fillStyle=`#d8ff36`;
+      for(let y=4;y<h;y+=9)g.fillRect(0,y,w*0.80,4);
+      g.fillStyle=`#12264e`;g.fillRect(w*0.72,0,w*0.20,h);
+      g.fillStyle=`#ffe838`;g.fillRect(0,0,w*0.18,h);
+    })
+  ];
+
+  _aqTexCache={sharkTex,hammerTex,whaleTex,mantaTex,eagleTex,turtleShellTex,turtleSkinTex,jellyTex,fishTexes};
+  return _aqTexCache;
+}
+
+// Helper: build expressive 3D glossy animal eye (sclera + dark iris/pupil + crisp white catchlight!)
+function addDetailedEye(parent,x,y,z,rad=0.14,irisHex=0x0b1620,scleraHex=0xf4f9fc){
+  let eg=new K;eg.position.set(x,y,z);
+  let scl=new J(new No(rad,8,6),new Z({color:scleraHex,emissive:scleraHex,emissiveIntensity:0.35,roughness:0.15}));
+  eg.add(scl);
+  let pup=new J(new No(rad*0.72,8,6),new Z({color:irisHex,roughness:0.06,metalness:0.15}));
+  pup.position.set(Math.sign(x||1)*rad*0.42,0,-rad*0.22);
+  eg.add(pup);
+  let gl=new J(new No(rad*0.28,6,5),new oi({color:0xffffff}));
+  gl.position.set(Math.sign(x||1)*rad*0.85,rad*0.34,-rad*0.44);
+  eg.add(gl);
+  parent.add(eg);
+}
+
+function buildSharkMesh(){
+  let tx=getAqCreatureTextures();
+  let g=new K;
+  let bodyM=new Z({map:tx.sharkTex,color:0xdaf2ff,emissive:0x1c4a66,emissiveIntensity:0.32,roughness:0.30,metalness:0.06});
+  let finM=new Z({color:0x4b7f9e,emissive:0x18425c,emissiveIntensity:0.34,roughness:0.34,metalness:0.06});
+  let jawM=new Z({color:0x1b2c3a,roughness:0.7});
+  let teethM=new Z({color:0xf8fcff,emissive:0x9ac8d8,emissiveIntensity:0.3});
+
+  // Sleek textured hydrodynamic shark body (single clean UV-mapped torso -> counter-shading + 5 gill slits, ZERO z-fighting!)
+  let bGeo=new No(1,16,12);bGeo.rotateY(Math.PI/2);
+  let body=new J(bGeo,bodyM);body.scale.set(0.68,0.62,2.58);g.add(body);
+  let snout=new J(new ca(0.55,1.68,12),finM);snout.rotation.x=-Math.PI/2;snout.position.set(0,0.03,-2.52);g.add(snout);
+  // Subtle underside mouth & white tooth edge
+  let jaw=new J(new Y(0.56,0.12,0.52),jawM);jaw.position.set(0,-0.25,-2.15);g.add(jaw);
+  let teeth=new J(new Y(0.50,0.05,0.44),teethM);teeth.position.set(0,-0.21,-2.18);g.add(teeth);
+  // Tall swept dorsal fin + 2nd dorsal + pelvic fins
+  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.85,1.52);dShape.lineTo(1.58,0);dShape.closePath();
   let dGeo=new Eo(dShape,{depth:0.12,bevelEnabled:!0,bevelSize:0.03,bevelThickness:0.03,bevelSegments:1});
   dGeo.rotateY(Math.PI/2);dGeo.translate(-0.06,0.42,0.72);
-  g.add(new J(dGeo,topM));
-  let d2=new J(new ca(0.16,0.45,6),topM);d2.position.set(0,0.34,1.72);d2.rotation.x=-0.35;g.add(d2);
-  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(1.78,0.65);pShape.lineTo(0.95,0.95);pShape.lineTo(0,0.52);pShape.closePath();
+  g.add(new J(dGeo,finM));
+  let d2=new J(new ca(0.16,0.48,6),finM);d2.position.set(0,0.34,1.72);d2.rotation.x=-0.35;g.add(d2);
+  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(1.82,0.65);pShape.lineTo(0.95,0.96);pShape.lineTo(0,0.52);pShape.closePath();
   let pGeo=new Eo(pShape,{depth:0.09,bevelEnabled:!0,bevelSize:0.02,bevelThickness:0.02,bevelSegments:1});
   pGeo.rotateX(Math.PI/2);
-  let pR=new J(pGeo,topM);pR.position.set(0.46,-0.16,-0.78);pR.rotation.z=-0.22;g.add(pR);
-  let pL=new J(pGeo,topM);pL.scale.x=-1;pL.position.set(-0.46,-0.16,-0.78);pL.rotation.z=0.22;g.add(pL);
-  for(let sx of [-1,1]){let ey=new J(new No(0.09,6,6),eyeM);ey.position.set(sx*0.44,0.12,-1.92);g.add(ey);}
+  let pR=new J(pGeo,finM);pR.position.set(0.46,-0.16,-0.78);pR.rotation.z=-0.22;g.add(pR);
+  let pL=new J(pGeo,finM);pL.scale.x=-1;pL.position.set(-0.46,-0.16,-0.78);pL.rotation.z=0.22;g.add(pL);
+  for(let sx of [-1,1]){
+    let pv=new J(new ca(0.16,0.55,5),finM);pv.position.set(sx*0.28,-0.34,1.05);pv.rotation.z=sx*0.9;g.add(pv);
+    addDetailedEye(g,sx*0.44,0.12,-1.96,0.13,0x08131d,0xeaf6fc);
+  }
 
   let tailGrp=new K;tailGrp.position.set(0,0,2.15);
-  let ped=new J(new ca(0.38,1.55,8),topM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.68);tailGrp.add(ped);
-  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(0.85,1.48);cShape.lineTo(0.32,0.08);cShape.lineTo(0.68,-0.98);cShape.lineTo(0,-0.15);cShape.closePath();
+  let ped=new J(new ca(0.38,1.58,10),finM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.68);tailGrp.add(ped);
+  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(0.88,1.52);cShape.lineTo(0.32,0.08);cShape.lineTo(0.68,-1.02);cShape.lineTo(0,-0.15);cShape.closePath();
   let cGeo=new Eo(cShape,{depth:0.09,bevelEnabled:!0,bevelSize:0.02,bevelThickness:0.02,bevelSegments:1});
   cGeo.rotateY(Math.PI/2);cGeo.translate(-0.045,0,1.28);
-  tailGrp.add(new J(cGeo,topM));
+  tailGrp.add(new J(cGeo,finM));
   g.add(tailGrp);
   return{group:g,tail:tailGrp};
 }
 
 function buildHammerheadSharkMesh(){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  // Iconic Hammerhead Shark: bronze-olive-teal dorsal + bright cream belly + unmistakable wide T-hammer head!
-  let topM=new Z({color:0x6b9490,emissive:0x224c4a,emissiveIntensity:0.42,roughness:0.34,metalness:0.08});
-  let belM=new Z({color:0xf0faf8,emissive:0x76b0a8,emissiveIntensity:0.32,roughness:0.38});
-  let eyeM=new Z({color:0x0b161c,roughness:0.1});
+  let bodyM=new Z({map:tx.hammerTex,color:0xd8f4f0,emissive:0x1b4644,emissiveIntensity:0.34,roughness:0.32,metalness:0.06});
+  let finM=new Z({color:0x54827c,emissive:0x183d3a,emissiveIntensity:0.34,roughness:0.36});
 
-  let body=new J(new No(1,12,8),topM);body.scale.set(0.56,0.54,2.65);g.add(body);
-  let belly=new J(new No(1,10,8),belM);belly.scale.set(0.46,0.34,2.15);belly.position.set(0,-0.24,-0.08);g.add(belly);
-  let neck=new J(new ca(0.46,1.45,8),topM);neck.rotation.x=-Math.PI/2;neck.position.set(0,0.02,-2.45);g.add(neck);
-  // Signature wide Hammerhead cephalofoil bar!
-  let hammer=new J(new Y(2.75,0.28,0.68),topM);hammer.position.set(0,0.02,-2.95);g.add(hammer);
-  for(let sx of [-1,1]){
-    let tip=new J(new No(0.28,8,6),topM);tip.scale.set(0.8,0.6,1.25);tip.position.set(sx*1.38,0.02,-2.95);g.add(tip);
-    let ey=new J(new No(0.11,6,6),eyeM);ey.position.set(sx*1.52,0.04,-3.08);g.add(ey);
-  }
-  // Tall curved sickle dorsal fin
-  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.95,1.82);dShape.lineTo(1.52,0);dShape.closePath();
+  let bGeo=new No(1,14,10);bGeo.rotateY(Math.PI/2);
+  let body=new J(bGeo,bodyM);body.scale.set(0.56,0.54,2.65);g.add(body);
+  let neck=new J(new ca(0.46,1.45,10),finM);neck.rotation.x=-Math.PI/2;neck.position.set(0,0.02,-2.45);g.add(neck);
+  // Sculpted curved wing-shaped cephalofoil hammer head (organic, not blocky!)
+  let hSh=new Va;hSh.moveTo(-1.48,-0.16);hSh.quadraticCurveTo(0,-0.52,1.48,-0.16);hSh.lineTo(1.52,0.22);hSh.quadraticCurveTo(0,0.12,-1.52,0.22);hSh.closePath();
+  let hGeo=new Eo(hSh,{depth:0.26,curveSegments:6,bevelEnabled:!0,bevelSize:0.05,bevelThickness:0.05,bevelSegments:1});
+  hGeo.rotateX(Math.PI/2);hGeo.translate(0,0.14,-2.95);
+  g.add(new J(hGeo,finM));
+  // Expressive golden-ringed eyes at the outer tips of the hammer!
+  for(let sx of [-1,1])addDetailedEye(g,sx*1.54,0.04,-2.98,0.15,0x081418,0xffe885);
+
+  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.95,1.86);dShape.lineTo(1.54,0);dShape.closePath();
   let dGeo=new Eo(dShape,{depth:0.10,bevelEnabled:!1});dGeo.rotateY(Math.PI/2);dGeo.translate(-0.05,0.36,0.68);
-  g.add(new J(dGeo,topM));
-  // Swept pectoral fins
-  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(1.85,0.62);pShape.lineTo(0.95,0.92);pShape.lineTo(0,0.48);pShape.closePath();
+  g.add(new J(dGeo,finM));
+  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(1.88,0.62);pShape.lineTo(0.95,0.92);pShape.lineTo(0,0.48);pShape.closePath();
   let pGeo=new Eo(pShape,{depth:0.08,bevelEnabled:!1});pGeo.rotateX(Math.PI/2);
-  let pR=new J(pGeo,topM);pR.position.set(0.40,-0.15,-0.82);pR.rotation.z=-0.20;g.add(pR);
-  let pL=new J(pGeo,topM);pL.scale.x=-1;pL.position.set(-0.40,-0.15,-0.82);pL.rotation.z=0.20;g.add(pL);
+  let pR=new J(pGeo,finM);pR.position.set(0.40,-0.15,-0.82);pR.rotation.z=-0.20;g.add(pR);
+  let pL=new J(pGeo,finM);pL.scale.x=-1;pL.position.set(-0.40,-0.15,-0.82);pL.rotation.z=0.20;g.add(pL);
 
   let tailGrp=new K;tailGrp.position.set(0,0,2.25);
-  let ped=new J(new ca(0.32,1.65,8),topM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.72);tailGrp.add(ped);
-  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(1.05,1.68);cShape.lineTo(0.32,0.08);cShape.lineTo(0.58,-0.85);cShape.lineTo(0,-0.12);cShape.closePath();
+  let ped=new J(new ca(0.32,1.65,8),finM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.72);tailGrp.add(ped);
+  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(1.08,1.72);cShape.lineTo(0.32,0.08);cShape.lineTo(0.58,-0.88);cShape.lineTo(0,-0.12);cShape.closePath();
   let cGeo=new Eo(cShape,{depth:0.08,bevelEnabled:!1});cGeo.rotateY(Math.PI/2);cGeo.translate(-0.04,0,1.32);
-  tailGrp.add(new J(cGeo,topM));
+  tailGrp.add(new J(cGeo,finM));
   g.add(tailGrp);
   return{group:g,tail:tailGrp};
 }
 
 function buildWhaleSharkMesh(){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  // Colossal Whale Shark: deep ocean blue-slate with bright cream-white back spots & massive broad head!
-  let topM=new Z({color:0x2b6e98,emissive:0x144464,emissiveIntensity:0.44,roughness:0.38,metalness:0.05});
-  let belM=new Z({color:0xf2fbff,emissive:0x82bed6,emissiveIntensity:0.36,roughness:0.4});
-  let spotM=new Z({color:0xe8fcff,emissive:0x9ef4ff,emissiveIntensity:0.62,roughness:0.3});
+  // Iconic constellation-spotted Whale Shark skin texture!
+  let bodyM=new Z({map:tx.whaleTex,color:0xd8f4ff,emissive:0x154264,emissiveIntensity:0.38,roughness:0.36,metalness:0.05});
+  let finM=new Z({map:tx.whaleTex,color:0x9ed8f2,emissive:0x123a58,emissiveIntensity:0.36,roughness:0.38});
+  let mouthM=new Z({color:0x10283c,roughness:0.8});
 
-  let body=new J(new No(1,14,10),topM);body.scale.set(1.02,0.74,3.15);g.add(body);
-  let belly=new J(new No(1,12,8),belM);belly.scale.set(0.88,0.44,2.65);belly.position.set(0,-0.34,-0.15);g.add(belly);
-  // Broad flat Whale Shark head (-Z)
-  let head=new J(new Y(1.88,0.68,1.55),topM);head.position.set(0,-0.02,-2.72);g.add(head);
-  // Iconic pale spot rows along the dorsal back!
-  let sGeo=new No(0.11,6,5);
-  for(let r=0;r<5;r++){
-    let z=-1.8+r*0.82;
-    let w=0.68*(1-Math.abs(r-1.5)*0.16);
-    for(let sx of [-1,0,1]){
-      let sp=new J(sGeo,spotM);
-      sp.scale.set(1.1,0.35,1.1);
-      sp.position.set(sx*w,0.66-Math.abs(sx)*0.12-Math.abs(r-1.5)*0.04,z);
-      g.add(sp);
-    }
-  }
-  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.78,1.22);dShape.lineTo(1.48,0);dShape.closePath();
+  let bGeo=new No(1,18,14);bGeo.rotateY(Math.PI/2);
+  let body=new J(bGeo,bodyM);body.scale.set(1.04,0.74,3.18);g.add(body);
+  // Broad sculpted flat Whale Shark head & wide filter-feeder mouth (-Z)
+  let hGeo=new No(1,12,8);hGeo.rotateY(Math.PI/2);
+  let head=new J(hGeo,bodyM);head.scale.set(1.05,0.44,1.25);head.position.set(0,-0.04,-2.52);g.add(head);
+  let mouth=new J(new Y(1.45,0.18,0.22),mouthM);mouth.position.set(0,-0.14,-3.65);g.add(mouth);
+  // Detailed glossy Whale Shark eyes on sides of broad head!
+  for(let sx of [-1,1])addDetailedEye(g,sx*0.92,0.04,-2.92,0.16,0x08131d,0xd8f2fc);
+
+  let dShape=new Va;dShape.moveTo(0,0);dShape.lineTo(0.82,1.28);dShape.lineTo(1.52,0);dShape.closePath();
   let dGeo=new Eo(dShape,{depth:0.14,bevelEnabled:!1});dGeo.rotateY(Math.PI/2);dGeo.translate(-0.07,0.52,0.95);
-  g.add(new J(dGeo,topM));
-  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(2.35,0.68);pShape.lineTo(1.25,1.08);pShape.lineTo(0,0.62);pShape.closePath();
+  g.add(new J(dGeo,finM));
+  let pShape=new Va;pShape.moveTo(0,0);pShape.lineTo(2.40,0.68);pShape.lineTo(1.25,1.08);pShape.lineTo(0,0.62);pShape.closePath();
   let pGeo=new Eo(pShape,{depth:0.12,bevelEnabled:!1});pGeo.rotateX(Math.PI/2);
-  let pR=new J(pGeo,topM);pR.position.set(0.74,-0.18,-0.95);pR.rotation.z=-0.16;g.add(pR);
-  let pL=new J(pGeo,topM);pL.scale.x=-1;pL.position.set(-0.74,-0.18,-0.95);pL.rotation.z=0.16;g.add(pL);
+  let pR=new J(pGeo,finM);pR.position.set(0.74,-0.18,-0.95);pR.rotation.z=-0.16;g.add(pR);
+  let pL=new J(pGeo,finM);pL.scale.x=-1;pL.position.set(-0.74,-0.18,-0.95);pL.rotation.z=0.16;g.add(pL);
 
   let tailGrp=new K;tailGrp.position.set(0,0,2.75);
-  let ped=new J(new ca(0.48,1.75,8),topM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.75);tailGrp.add(ped);
-  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(0.95,1.75);cShape.lineTo(0.35,0.08);cShape.lineTo(0.75,-1.25);cShape.lineTo(0,-0.15);cShape.closePath();
+  let ped=new J(new ca(0.48,1.75,10),finM);ped.rotation.x=Math.PI/2;ped.position.set(0,0,0.75);tailGrp.add(ped);
+  let cShape=new Va;cShape.moveTo(0,0);cShape.lineTo(0.95,1.78);cShape.lineTo(0.35,0.08);cShape.lineTo(0.75,-1.28);cShape.lineTo(0,-0.15);cShape.closePath();
   let cGeo=new Eo(cShape,{depth:0.12,bevelEnabled:!1});cGeo.rotateY(Math.PI/2);cGeo.translate(-0.06,0,1.45);
-  tailGrp.add(new J(cGeo,topM));
+  tailGrp.add(new J(cGeo,finM));
   g.add(tailGrp);
   return{group:g,tail:tailGrp};
 }
 
 function buildMantaRayMesh(){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  let topM=new Z({color:0x2274a8,emissive:0x15547c,emissiveIntensity:0.44,roughness:0.34,metalness:0.06});
-  let belM=new Z({color:0xf2fbff,emissive:0x7cbcd2,emissiveIntensity:0.36,roughness:0.4,metalness:0.04});
+  let topM=new Z({map:tx.mantaTex,color:0xd4f2ff,emissive:0x134a70,emissiveIntensity:0.38,roughness:0.32,metalness:0.05});
+  let belM=new Z({color:0xf4fbff,emissive:0x7cbcd2,emissiveIntensity:0.34,roughness:0.4});
 
-  let core=new J(new No(1,12,8),topM);core.scale.set(0.88,0.22,1.28);g.add(core);
-  let bel=new J(new No(1,10,6),belM);bel.scale.set(0.82,0.16,1.18);bel.position.y=-0.09;g.add(bel);
+  let core=new J(new No(1,14,10),topM);core.scale.set(0.90,0.22,1.32);g.add(core);
+  let bel=new J(new No(1,10,6),belM);bel.scale.set(0.82,0.14,1.18);bel.position.y=-0.10;g.add(bel);
+  // Sweeping white shoulder patches + curved cephalic head horns + expressive glossy eyes!
   for(let sx of [-1,1]){
-    let mk=new J(new No(0.34,6,6),belM);mk.scale.set(1.1,0.16,1.6);mk.position.set(sx*0.42,0.14,-0.32);g.add(mk);
-    let horn=new J(new Y(0.14,0.12,0.72),topM);horn.position.set(sx*0.46,-0.02,-1.38);horn.rotation.y=-sx*0.2;g.add(horn);
+    let mk=new J(new No(0.38,8,6),belM);mk.scale.set(1.2,0.14,1.7);mk.position.set(sx*0.44,0.15,-0.32);g.add(mk);
+    let horn=new J(new Y(0.15,0.13,0.78),topM);horn.position.set(sx*0.48,-0.02,-1.42);horn.rotation.y=-sx*0.22;g.add(horn);
+    addDetailedEye(g,sx*0.64,0.06,-1.05,0.13,0x08131d,0xeaf8ff);
   }
-  let tail=new J(new ca(0.08,3.8,6),topM);tail.rotation.x=Math.PI/2;tail.position.set(0,-0.02,2.85);g.add(tail);
+  let tail=new J(new ca(0.08,3.9,6),topM);tail.rotation.x=Math.PI/2;tail.position.set(0,-0.02,2.85);g.add(tail);
 
-  let wShape=new Va;wShape.moveTo(0,-1.18);wShape.lineTo(2.65,0.12);wShape.lineTo(0,1.12);wShape.closePath();
+  let wShape=new Va;wShape.moveTo(0,-1.20);wShape.lineTo(2.70,0.12);wShape.lineTo(0,1.14);wShape.closePath();
   let wGeo=new Eo(wShape,{depth:0.12,bevelEnabled:!0,bevelSize:0.03,bevelThickness:0.03,bevelSegments:1});
   wGeo.rotateX(Math.PI/2);
   let wingR=new K;wingR.position.set(0.45,0.02,0);wingR.add(new J(wGeo,topM));g.add(wingR);
@@ -5309,61 +5614,64 @@ function buildMantaRayMesh(){
 }
 
 function buildEagleRayMesh(){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  // Spotted Eagle Ray: vivid cobalt-turquoise wings adorned with glowing white spots + pointed snout!
-  let topM=new Z({color:0x1b8cb8,emissive:0x125e80,emissiveIntensity:0.46,roughness:0.32,metalness:0.06});
+  // Ocelli-spotted turquoise-indigo Eagle Ray skin across body AND wings!
+  let topM=new Z({map:tx.eagleTex,color:0xd8f8ff,emissive:0x125a7c,emissiveIntensity:0.42,roughness:0.30,metalness:0.05});
   let belM=new Z({color:0xf8f4e2,emissive:0x94b8a8,emissiveIntensity:0.34,roughness:0.4});
-  let spotM=new Z({color:0xe8fcff,emissive:0xa6f8ff,emissiveIntensity:0.75,roughness:0.25});
 
-  let core=new J(new No(1,10,8),topM);core.scale.set(0.75,0.20,1.15);g.add(core);
-  let bel=new J(new No(1,8,6),belM);bel.scale.set(0.70,0.14,1.05);bel.position.y=-0.08;g.add(bel);
-  let snout=new J(new ca(0.32,0.95,8),topM);snout.rotation.x=-Math.PI/2;snout.position.set(0,0.02,-1.35);g.add(snout);
+  let core=new J(new No(1,12,8),topM);core.scale.set(0.76,0.22,1.18);g.add(core);
+  let bel=new J(new No(1,8,6),belM);bel.scale.set(0.70,0.14,1.05);bel.position.y=-0.09;g.add(bel);
+  let snout=new J(new ca(0.32,0.98,8),topM);snout.rotation.x=-Math.PI/2;snout.position.set(0,0.02,-1.35);g.add(snout);
+  for(let sx of [-1,1])addDetailedEye(g,sx*0.42,0.14,-0.88,0.12,0x08131d,0xffe896);
   let tail=new J(new ca(0.06,4.2,6),topM);tail.rotation.x=Math.PI/2;tail.position.set(0,-0.02,2.95);g.add(tail);
 
-  let wShape=new Va;wShape.moveTo(0,-0.95);wShape.lineTo(2.45,0.28);wShape.lineTo(0,0.98);wShape.closePath();
-  let wGeo=new Eo(wShape,{depth:0.10,bevelEnabled:!1});wGeo.rotateX(Math.PI/2);
-  let spGeo=new No(0.11,6,5);
-  let mkWing=(sgn)=>{
-    let wg=new K;wg.position.set(sgn*0.38,0.02,0);
-    let wm=new J(wGeo,topM);if(sgn<0)wm.scale.x=-1;wg.add(wm);
-    for(let k=0;k<4;k++){
-      let sp=new J(spGeo,spotM);sp.scale.set(1.1,0.3,1.1);
-      sp.position.set(sgn*(0.55+k*0.42),0.09,(k%2===0?-0.22:0.24));wg.add(sp);
-    }
-    return wg;
-  };
-  let wingR=mkWing(1),wingL=mkWing(-1);
-  g.add(wingR,wingL);
+  let wShape=new Va;wShape.moveTo(0,-0.98);wShape.lineTo(2.48,0.28);wShape.lineTo(0,1.00);wShape.closePath();
+  let wGeo=new Eo(wShape,{depth:0.10,bevelEnabled:!1});
+  // Normalize wing UVs to [0..1] so the spotted ocelli texture covers the entire sweeping wing cleanly!
+  let wUv=wGeo.attributes.uv;
+  for(let i=0;i<wUv.count;i++)wUv.setXY(i,wUv.getX(i)/2.5,(wUv.getY(i)+1.0)/2.0);
+  wGeo.rotateX(Math.PI/2);
+  let wingR=new K;wingR.position.set(0.38,0.02,0);wingR.add(new J(wGeo,topM));g.add(wingR);
+  let wingL=new K;wingL.position.set(-0.38,0.02,0);let wmL=new J(wGeo,topM);wmL.scale.x=-1;wingL.add(wmL);g.add(wingL);
   return{group:g,wingL,wingR};
 }
 
 function buildSeaTurtleMesh(){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  let shellM=new Z({color:0x349870,emissive:0x14503a,emissiveIntensity:0.38,roughness:0.45,metalness:0.05});
-  let skinM=new Z({color:0x7ec896,emissive:0x2e6848,emissiveIntensity:0.32,roughness:0.5});
-  let sh=new J(new No(1,12,8),shellM);sh.scale.set(0.95,0.42,1.25);g.add(sh);
-  let hd=new J(new No(0.32,8,6),skinM);hd.scale.set(0.85,0.75,1.25);hd.position.set(0,0.02,-1.42);g.add(hd);
-  let fGeo=new No(0.55,8,6);fGeo.scale(1.65,0.16,0.55);fGeo.translate(0.75,0,0);
+  // Detailed hexagonal amber-emerald tortoiseshell carapace + scaly spotted green-gold flippers + glossy eyes!
+  let shellM=new Z({map:tx.turtleShellTex,color:0xeef8e6,emissive:0x1a5036,emissiveIntensity:0.32,roughness:0.42,metalness:0.05});
+  let skinM=new Z({map:tx.turtleSkinTex,color:0xdcf6da,emissive:0x225c3e,emissiveIntensity:0.28,roughness:0.5});
+  let sh=new J(new No(1,14,10),shellM);sh.scale.set(0.98,0.44,1.28);g.add(sh);
+  let hd=new J(new No(0.34,10,8),skinM);hd.scale.set(0.86,0.76,1.28);hd.position.set(0,0.02,-1.44);g.add(hd);
+  for(let sx of [-1,1])addDetailedEye(g,sx*0.22,0.10,-1.68,0.09,0x0b1614,0xffe49c);
+  let fGeo=new No(0.55,8,6);fGeo.scale(1.68,0.16,0.56);fGeo.translate(0.75,0,0);
   let fR=new K;fR.position.set(0.72,-0.05,-0.55);fR.add(new J(fGeo,skinM));g.add(fR);
   let fL=new K;fL.position.set(-0.72,-0.05,-0.55);let fmL=new J(fGeo,skinM);fmL.scale.x=-1;fL.add(fmL);g.add(fL);
-  for(let sx of [-1,1]){let bf=new J(new No(0.3,6,6),skinM);bf.scale.set(1.1,0.16,0.7);bf.position.set(sx*0.62,-0.08,1.05);g.add(bf);}
+  for(let sx of [-1,1]){let bf=new J(new No(0.32,6,6),skinM);bf.scale.set(1.1,0.16,0.72);bf.position.set(sx*0.62,-0.08,1.05);g.add(bf);}
   return{group:g,fL,fR};
 }
 
 function buildJellyfishMesh(hex){
+  let tx=getAqCreatureTextures();
   let g=new K;
-  let bellM=new Z({color:hex,emissive:hex,emissiveIntensity:0.85,transparent:!0,opacity:0.72,roughness:0.18,side:2});
-  let tentM=new Z({color:hex,emissive:hex,emissiveIntensity:0.95,transparent:!0,opacity:0.68,roughness:0.25});
-  let bell=new J(new No(1.15,12,8,0,Math.PI*2,0,Math.PI*0.58),bellM);
+  // Radial-veined bioluminescent translucent bell + inner frilly glowing oral arms + 6 trailing tentacles!
+  let bellM=new Z({map:tx.jellyTex,alphaMap:tx.jellyTex,color:hex,emissive:hex,emissiveIntensity:0.95,transparent:!0,opacity:0.80,roughness:0.16,side:2});
+  let tentM=new Z({color:hex,emissive:hex,emissiveIntensity:1.05,transparent:!0,opacity:0.72,roughness:0.25});
+  let bell=new J(new No(1.18,16,10,0,Math.PI*2,0,Math.PI*0.60),bellM);
   bell.scale.set(1,0.85,1);
   g.add(bell);
-  let rim=new J(new X(1.06,1.18,0.22,12,1,!0),bellM);rim.position.y=-0.04;g.add(rim);
+  let rim=new J(new X(1.06,1.22,0.26,16,1,!0),bellM);rim.position.y=-0.04;g.add(rim);
+  // Glowing central core + frilly oral arms + 6 tentacles
+  let core=new J(new No(0.45,10,8),new Z({color:0xffffff,emissive:hex,emissiveIntensity:1.35,transparent:!0,opacity:0.85}));
+  core.position.y=0.35;g.add(core);
   let tGrp=new K;
-  let tGeo=new X(0.055,0.018,3.6,5);tGeo.translate(0,-1.8,0);
+  let tGeo=new X(0.06,0.018,3.8,5);tGeo.translate(0,-1.9,0);
   for(let k=0;k<6;k++){
-    let ang=k/6*Math.PI*2,rad=k===0?0.05:0.48;
+    let ang=k/6*Math.PI*2,rad=k===0?0.06:0.52;
     let t=new J(tGeo,tentM);t.position.set(Math.cos(ang)*rad,-0.1,Math.sin(ang)*rad);
-    t.rotation.z=(k%2===0?0.08:-0.08);
+    t.rotation.z=(k%2===0?0.09:-0.09);
     tGrp.add(t);
   }
   g.add(tGrp);
@@ -5969,39 +6277,49 @@ function buildAquariumWorld(samples,def,loopObjs,cx0,cz0,trkRad,animList,aqGroun
     turtles.push({tu,anchor,rx,rz,yOff,spd,ph});
   }
 
-  // ---- 7. 1,450+ ANIMATED FISH ACROSS 5 DISTINCT 3D FISH SPECIES & SILHOUETTES! ----
-  function mkFishGeo(pts,depth=0.18){
+  // ---- 7. 1,450+ ANIMATED FISH ACROSS 7 PATTERNED TROPICAL SPECIES (WITH STRIPES, SCALES, GILLS & GLOSSY EYES!) ----
+  let fTx=getAqCreatureTextures().fishTexes;
+  function mkFishGeo(pts,depth=0.22){
+    let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
     let sh=new Va;sh.moveTo(pts[0][0],pts[0][1]);
-    for(let i=1;i<pts.length;i++)sh.lineTo(pts[i][0],pts[i][1]);
+    for(let i=0;i<pts.length;i++){
+      let x=pts[i][0],y=pts[i][1];
+      if(i>0)sh.lineTo(x,y);
+      if(x<minX)minX=x;if(x>maxX)maxX=x;
+      if(y<minY)minY=y;if(y>maxY)maxY=y;
+    }
     sh.closePath();
-    let geo=new Eo(sh,{depth,curveSegments:2,bevelEnabled:!1});
+    let geo=new Eo(sh,{depth,curveSegments:2,bevelEnabled:!0,bevelSize:0.04,bevelThickness:0.05,bevelSegments:1});
+    // Map BOTH sides cleanly to [0..1] x [0..1] BEFORE rotating so painted eyes, stripes & tail align 100% accurately!
+    let posA=geo.attributes.position,uvA=geo.attributes.uv;
+    let dx=Math.max(0.01,maxX-minX),dy=Math.max(0.01,maxY-minY);
+    for(let i=0;i<posA.count;i++){
+      let u=(posA.getX(i)-minX)/dx;
+      let v=(posA.getY(i)-minY)/dy;
+      uvA.setXY(i,Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)));
+    }
     geo.center();geo.rotateY(-Math.PI/2);
     return geo;
   }
-  // Species 0: Clownfish / Coral Reef Fish (plump body + rounded tail)
-  let clownGeo=mkFishGeo([[0.82,0],[0.38,0.40],[-0.35,0.22],[-0.82,0.40],[-0.72,0],[-0.82,-0.40],[-0.35,-0.22],[0.38,-0.40]],0.22);
-  // Species 1: Royal Tang / Chromis (sleek oval + crisp V-fork tail)
-  let tangGeo=mkFishGeo([[0.90,0],[0.32,0.44],[-0.42,0.16],[-0.92,0.44],[-0.64,0],[-0.92,-0.44],[-0.42,-0.16],[0.32,-0.44]],0.18);
-  // Species 2: Moorish Idol / Angelfish (dramatic tall diamond body + sweeping dorsal streamer!)
-  let angelGeo=mkFishGeo([[0.78,0],[0.18,0.68],[-0.15,1.25],[-0.32,0.36],[-0.78,0.32],[-0.62,0],[-0.78,-0.32],[-0.32,-0.36],[0.02,-0.92],[0.35,-0.48]],0.14);
-  // Species 3: Sleek Silver Barracuda / Tuna (long predatory torpedo + sharp forked tail!)
-  let barracudaGeo=mkFishGeo([[1.55,0],[0.62,0.26],[-0.72,0.14],[-1.32,0.44],[-0.98,0],[-1.32,-0.44],[-0.72,-0.14],[0.62,-0.26]],0.16);
-  // Species 4: High-backed Golden Butterflyfish (disc silhouette + small tail)
-  let butterGeo=mkFishGeo([[0.76,0],[0.35,0.58],[-0.25,0.52],[-0.52,0.16],[-0.82,0.30],[-0.70,0],[-0.82,-0.30],[-0.52,-0.16],[-0.25,-0.52],[0.35,-0.58]],0.14);
+  let clownGeo=mkFishGeo([[0.86,0],[0.38,0.42],[-0.35,0.22],[-0.84,0.42],[-0.72,0],[-0.84,-0.42],[-0.35,-0.22],[0.38,-0.42]],0.24);
+  let tangGeo=mkFishGeo([[0.92,0],[0.32,0.46],[-0.42,0.16],[-0.94,0.46],[-0.64,0],[-0.94,-0.46],[-0.42,-0.16],[0.32,-0.46]],0.20);
+  let angelGeo=mkFishGeo([[0.80,0],[0.18,0.68],[-0.15,1.25],[-0.32,0.36],[-0.80,0.32],[-0.62,0],[-0.80,-0.32],[-0.32,-0.36],[0.02,-0.92],[0.35,-0.48]],0.16);
+  let barracudaGeo=mkFishGeo([[1.58,0],[0.62,0.28],[-0.72,0.14],[-1.34,0.46],[-0.98,0],[-1.34,-0.46],[-0.72,-0.14],[0.62,-0.28]],0.18);
+  let butterGeo=mkFishGeo([[0.78,0],[0.35,0.58],[-0.25,0.52],[-0.52,0.16],[-0.84,0.30],[-0.70,0],[-0.84,-0.30],[-0.52,-0.16],[-0.25,-0.52],[0.35,-0.58]],0.16);
 
   let speciesCfg=[
-    {geo:clownGeo,col:0xff6b1a,count:220,scMin:0.95,scAdd:0.85,spdBase:0.55},      // Clownfish Orange
-    {geo:tangGeo,col:0x1c9eff,count:240,scMin:0.90,scAdd:0.90,spdBase:0.65},       // Royal Blue Tang
-    {geo:angelGeo,col:0xffe433,count:210,scMin:1.10,scAdd:0.95,spdBase:0.48},      // Golden Angelfish / Moorish Idol
-    {geo:barracudaGeo,col:0xc8f4ff,count:220,scMin:1.15,scAdd:1.05,spdBase:0.92},  // Fast Silver Barracuda / Tuna
-    {geo:butterGeo,col:0xff58b0,count:190,scMin:0.95,scAdd:0.85,spdBase:0.52},     // Coral-Pink Butterflyfish
-    {geo:tangGeo,col:0x2cf5e4,count:200,scMin:0.85,scAdd:0.80,spdBase:0.70},       // Neon Aqua Chromis
-    {geo:angelGeo,col:0x9eff38,count:170,scMin:1.00,scAdd:0.85,spdBase:0.50}       // Lime-Gold Reef Bannerfish
+    {geo:clownGeo,tex:fTx[0],em:0x4a2008,count:220,scMin:1.05,scAdd:0.85,spdBase:0.55},     // Striped Clownfish (Nemo!)
+    {geo:tangGeo,tex:fTx[1],em:0x102858,count:240,scMin:1.00,scAdd:0.90,spdBase:0.65},      // Regal Blue Tang (Dory!)
+    {geo:angelGeo,tex:fTx[2],em:0x484010,count:210,scMin:1.15,scAdd:0.95,spdBase:0.48},     // Striped Moorish Idol / Angelfish
+    {geo:barracudaGeo,tex:fTx[3],em:0x224c60,count:220,scMin:1.20,scAdd:1.05,spdBase:0.92}, // Striped Silver Barracuda / Tuna
+    {geo:butterGeo,tex:fTx[4],em:0x481432,count:190,scMin:1.05,scAdd:0.85,spdBase:0.52},    // Royal Gramma / Butterflyfish
+    {geo:tangGeo,tex:fTx[5],em:0x10484c,count:200,scMin:0.95,scAdd:0.80,spdBase:0.70},      // Neon Aqua Chromis
+    {geo:angelGeo,tex:fTx[6],em:0x244614,count:170,scMin:1.05,scAdd:0.85,spdBase:0.50}      // Emperor Pinstripe Angelfish
   ];
   let fishSchools=[];
   for(let ci=0;ci<speciesCfg.length;ci++){
     let sp=speciesCfg[ci];
-    let fm=new Z({color:sp.col,emissive:sp.col,emissiveIntensity:ci===3?0.52:0.42,roughness:ci===3?0.18:0.32,metalness:ci===3?0.22:0.04});
+    let fm=new Z({map:sp.tex,emissiveMap:sp.tex,emissive:0xffffff,emissiveIntensity:ci===3?0.44:0.38,roughness:ci===3?0.18:0.28,metalness:ci===3?0.20:0.04});
     let inst=new ki(sp.geo,fm,sp.count);
     grp.add(inst);
     let members=[];
