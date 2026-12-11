@@ -10041,13 +10041,18 @@ vec3 cpSampleEnv(vec3 R,vec3 sunD,float isSt){
 
   float dmg=clamp(vCpDmg,0.0,1.0);
   if(dmg>0.02){
-    float scr1=cpNoise(vec2(vCpLPos.z*34.0,vCpLPos.y*9.0+vCpLPos.x*6.0));
-    float scr2=cpNoise(vec2(vCpLPos.z*85.0+vCpLPos.x*22.0,vCpLPos.y*28.0));
-    float scratch=smoothstep(0.32,0.82,scr1*0.65+scr2*0.35);
-    vec3 bareMetal=mix(vec3(0.16,0.17,0.19),vec3(0.62,0.65,0.70),scratch);
-    float scuffMix=smoothstep(0.06,0.72,dmg)*(0.45+0.55*scratch);
-    outgoingLight=mix(outgoingLight,bareMetal*(0.52+0.58*max(dot(cpN,sunD),0.15)),scuffMix);
-    outgoingLight*=1.0-dmg*0.24;
+    float scr1=cpNoise(vec2(vCpLPos.z*38.0,vCpLPos.y*12.0+vCpLPos.x*8.0));
+    float scr2=cpNoise(vec2(vCpLPos.z*96.0+vCpLPos.x*28.0,vCpLPos.y*34.0));
+    float crease=abs(sin(vCpLPos.z*26.0+vCpLPos.x*19.0));
+    float scratch=smoothstep(0.26,0.78,scr1*0.58+scr2*0.42);
+    float primerEdge=smoothstep(0.18,0.52,dmg)*(1.0-smoothstep(0.55,0.85,dmg));
+    vec3 bareSteel=mix(vec3(0.14,0.15,0.17),vec3(0.74,0.77,0.82),scratch);
+    vec3 primerGrey=vec3(0.46,0.48,0.52);
+    vec3 rawMetal=mix(bareSteel,primerGrey,primerEdge*0.45);
+    float scuffMix=smoothstep(0.05,0.68,dmg)*(0.48+0.52*scratch);
+    outgoingLight=mix(outgoingLight,rawMetal*(0.46+0.68*max(dot(cpN,sunD),0.14)),scuffMix);
+    // Darken deep crumpled steel fold valleys & impact soot
+    outgoingLight*=1.0-dmg*(0.18+0.26*(1.0-crease));
   }
 
   float ccAmt=${cc.toFixed(3)}*(1.0-dmg*0.88);
@@ -10135,17 +10140,21 @@ varying vec2 vCgUv;`)
   outgoingLight=mix(outgoingLight*0.55,envCol,fres*0.92);
 
   if(uCrack>0.03){
-    vec2 p=vCgUv-vec2(0.46,0.44);
-    float rad=length(p);
-    float ang=atan(p.y,p.x);
-    float rays=abs(sin(ang*11.0+sin(rad*18.0)*0.8));
-    float rayLine=smoothstep(0.955,0.996,rays)*smoothstep(0.62,0.02,rad);
-    float rings=abs(sin(rad*44.0+sin(ang*5.0)*1.3));
-    float ringLine=smoothstep(0.94,0.995,rings)*smoothstep(0.46,0.04,rad);
-    float core=smoothstep(0.09,0.0,rad)*0.85;
-    float crackAmt=clamp((rayLine+ringLine*0.85+core)*uCrack,0.0,1.0);
-    outgoingLight=mix(outgoingLight,vec3(0.92,0.96,1.0),crackAmt*0.88);
-    diffuseColor.a=clamp(diffuseColor.a+crackAmt*0.45,0.0,0.96);
+    // Multi-origin BeamNG laminated safety-glass spiderweb shatter network!
+    vec2 p1=vCgUv-vec2(0.32,0.42);
+    vec2 p2=vCgUv-vec2(0.68,0.58);
+    float r1=length(p1),a1=atan(p1.y,p1.x);
+    float r2=length(p2),a2=atan(p2.y,p2.x);
+    float rays1=smoothstep(0.935,0.995,abs(sin(a1*15.0+sin(r1*22.0)*0.9)))*smoothstep(0.88,0.02,r1);
+    float rings1=smoothstep(0.92,0.994,abs(sin(r1*52.0+sin(a1*7.0)*1.4)))*smoothstep(0.68,0.03,r1);
+    float core1=smoothstep(0.11,0.0,r1)*0.92;
+    float rays2=smoothstep(0.945,0.996,abs(sin(a2*13.0+sin(r2*19.0)*0.8)))*smoothstep(0.76,0.02,r2)*smoothstep(0.35,0.85,uCrack);
+    float rings2=smoothstep(0.93,0.995,abs(sin(r2*48.0+sin(a2*6.0)*1.2)))*smoothstep(0.55,0.03,r2)*smoothstep(0.35,0.85,uCrack);
+    float fineWeb=smoothstep(0.95,0.996,abs(sin((vCgUv.x*31.0+vCgUv.y*19.0)+sin(vCgUv.y*27.0)*1.1)))*smoothstep(0.45,0.95,uCrack)*0.65;
+    float crackAmt=clamp((rays1+rings1*0.9+core1+rays2*0.85+rings2*0.8+fineWeb)*min(1.35,uCrack*1.25),0.0,1.0);
+    float frost=smoothstep(0.28,0.0,min(r1,r2))*uCrack*0.42;
+    outgoingLight=mix(outgoingLight,vec3(0.88,0.93,0.98),clamp(crackAmt*0.92+frost,0.0,0.96));
+    diffuseColor.a=clamp(diffuseColor.a+crackAmt*0.52+frost*0.35,0.0,0.97);
   }
 }
 #include <opaque_fragment>`);
@@ -10856,7 +10865,7 @@ function Of(e,t={}){
   let n=bf[t.livery||`blue`]||bf.blue;
   let r=new K,i=new K;r.add(i);
   let envU=makeCarEnvUniforms();
-  let crackU={value:0};
+  let crackU={value:0},crackSideLU={value:0},crackSideRU={value:0},crackRearU={value:0};
 
   // Player badge above car (2P mode)
   let a=new $r(new zr({map:wf(n),transparent:!0,depthTest:!0,depthWrite:!1}));
@@ -10873,7 +10882,9 @@ function Of(e,t={}){
   let tiTipMat=applyCarPaintShader(new Z({color:0x9eb8dc,roughness:.14,metalness:.94}),envU,{clearcoat:0.95,metallic:0.95,flake:0.0,deformable:!1});
   let cageM=new Z({color:0xeef2f7,roughness:.28,metalness:.48});
   let f=applyCarGlassShader(new Z({color:0x080e17,roughness:.03,metalness:.72,transparent:!0,opacity:.68,side:2}),envU,crackU);
-  let fSide=applyCarGlassShader(new Z({color:0x070d16,roughness:.03,metalness:.70,transparent:!0,opacity:.64,side:2}),envU,{value:0});
+  let fSideL=applyCarGlassShader(new Z({color:0x070d16,roughness:.03,metalness:.70,transparent:!0,opacity:.64,side:2}),envU,crackSideLU);
+  let fSideR=applyCarGlassShader(new Z({color:0x070d16,roughness:.03,metalness:.70,transparent:!0,opacity:.64,side:2}),envU,crackSideRU);
+  let fSide=applyCarGlassShader(new Z({color:0x070d16,roughness:.03,metalness:.70,transparent:!0,opacity:.64,side:2}),envU,crackRearU);
   let fLens=applyCarGlassShader(new Z({color:0xc8dcff,roughness:.02,metalness:.80,transparent:!0,opacity:.34,side:2}),envU,{value:0});
   let hlLMat=new Z({color:0xf8fbff,emissive:0xeaf4ff,emissiveIntensity:2.8,roughness:.06,side:2});
   let hlRMat=new Z({color:0xf8fbff,emissive:0xeaf4ff,emissiveIntensity:2.8,roughness:.06,side:2});
@@ -10895,29 +10906,27 @@ function Of(e,t={}){
 
   // ---- DEFORMABLE MESH REGISTRY FOR BEAMNG SOFT-BODY CRUMPLING ----
   let deformMeshes=[];
-  function regDeform(mesh,offset){
+  function regDeform(mesh,offset,kind=`body`){
     let posA=mesh.geometry.getAttribute(`position`),dmgA=mesh.geometry.getAttribute(`aDmg`);
     if(!posA||!dmgA)return;
     deformMeshes.push({
-      mesh,posA,dmgA,
+      mesh,posA,dmgA,kind,
       orig:new Float32Array(posA.array),
       ox:offset?offset[0]:0,oy:offset?offset[1]:0,oz:offset?offset[2]:0
     });
   }
 
   // ---- 1. HIGH-RES ROUNDED WIDEBODY FLANKS, ROLLED WHEEL-ARCH FLARES & SCULPTED SIDE SKIRTS ----
-  let flankL=new J(buildGtrFlankGeo(-1),v);flankL.castShadow=!0;flankL.receiveShadow=!0;i.add(flankL);regDeform(flankL);
-  let flankR=new J(buildGtrFlankGeo(1),y);flankR.castShadow=!0;flankR.receiveShadow=!0;i.add(flankR);regDeform(flankR);
+  let flankL=new J(buildGtrFlankGeo(-1),v);flankL.castShadow=!0;flankL.receiveShadow=!0;i.add(flankL);regDeform(flankL,null,`flank`);
+  let flankR=new J(buildGtrFlankGeo(1),y);flankR.castShadow=!0;flankR.receiveShadow=!0;i.add(flankR);regDeform(flankR,null,`flank`);
 
-  // Underbody floor pan & smooth rounded wheel-arch fender flares + rounded side rocker skirts
+  // Underbody floor pan & smooth rounded wheel-arch fender flares + rounded side rocker skirts (all soft-body deformable!)
   let floorPan=new J(new Y(1.66,.09,3.72),u);floorPan.position.set(0,.28,.04);i.add(floorPan);
   for(let sx of [-1,1]){
-    // Sculpted rounded orange widebody side sill + lower rounded carbon aero skirt (no sharp rectangular bars!)
-    let sill=new J(buildRoundedSideSkirtGeo(sx,.31,.052,.058,-.86,.82),c);sill.castShadow=!0;i.add(sill);
-    let skirt=new J(buildRoundedSideSkirtGeo(sx,.245,.022,.078,-.90,.86),l);i.add(skirt);
-    // Smooth 3D rolled wheel-arch fender flares around front & rear cutouts!
-    let fArch=new J(buildWheelArchFlareGeo(sx,-1.32,0.478,0.415),oRigid);fArch.castShadow=!0;i.add(fArch);
-    let rArch=new J(buildWheelArchFlareGeo(sx,1.28,0.488,0.415),oRigid);rArch.castShadow=!0;i.add(rArch);
+    let sill=new J(buildRoundedSideSkirtGeo(sx,.31,.052,.058,-.86,.82),c);sill.castShadow=!0;i.add(sill);regDeform(sill,null,`trim`);
+    let skirt=new J(buildRoundedSideSkirtGeo(sx,.245,.022,.078,-.90,.86),l);i.add(skirt);regDeform(skirt,null,`trim`);
+    let fArch=new J(buildWheelArchFlareGeo(sx,-1.32,0.478,0.415),o);fArch.castShadow=!0;i.add(fArch);regDeform(fArch,null,`flank`);
+    let rArch=new J(buildWheelArchFlareGeo(sx,1.28,0.488,0.415),o);rArch.castShadow=!0;i.add(rArch);regDeform(rArch,null,`flank`);
   }
   let ne=[{name:`FL`,x:-.94,z:-1.32,front:!0},{name:`FR`,x:.94,z:-1.32,front:!0},{name:`RL`,x:-.94,z:1.28,front:!1},{name:`RR`,x:.94,z:1.28,front:!1}];
   let archTubGeo=new X(.462,.462,.40,22,1,!0,0,Math.PI);archTubGeo.rotateZ(Math.PI/2);archTubGeo.rotateX(Math.PI/2);
@@ -10928,19 +10937,47 @@ function Of(e,t={}){
     let mud=new J(mudGeo,l);mud.position.set(w.x*.94,.24,w.z+.46);mud.rotation.x=.10;i.add(mud);
   }
 
-  // ---- 2. SMOOTH SCULPTED HINGED HOOD + ENGINE BAY + AERODYNAMIC 4-POD RALLY LIGHT BAR (BEAMNG DETACHABLE!) ----
+  // ---- 2. SMOOTH SCULPTED HINGED HOOD + DETAILED BEAMNG ENGINE BAY, RADIATOR CORE & DEFORMABLE CRASH BAR! ----
   let engBay=new K;i.add(engBay);
-  let engFloor=new J(new Y(1.36,.16,1.02),u);engFloor.position.set(0,.46,-1.36);engBay.add(engFloor);
-  let engBlock=new J(new Y(.68,.30,.64),l);engBlock.position.set(0,.68,-1.36);engBay.add(engBlock);
+  let engFloor=new J(new Y(1.36,.16,1.10),u);engFloor.position.set(0,.45,-1.42);engBay.add(engFloor);
+  let engBlock=new J(new Y(.68,.30,.66),l);engBlock.position.set(0,.67,-1.34);engBay.add(engBlock);
+  let intakePlen=new J(new Y(.46,.12,.52),d);intakePlen.position.set(0,.84,-1.34);engBay.add(intakePlen);
   for(let sx of [-1,1]){
-    let valveCov=new J(new Y(.22,.08,.56),c);valveCov.position.set(sx*.22,.84,-1.36);valveCov.rotation.z=-sx*.22;engBay.add(valveCov);
-    let turboPipe=new J(new X(.036,.036,.52,12),d);turboPipe.rotation.x=Math.PI/2;turboPipe.position.set(sx*.36,.78,-1.44);engBay.add(turboPipe);
+    let valveCov=new J(new Y(.22,.09,.58),c);valveCov.position.set(sx*.24,.81,-1.34);valveCov.rotation.z=-sx*.22;engBay.add(valveCov);
+    let turboPipe=new J(new X(.036,.036,.56,12),d);turboPipe.rotation.x=Math.PI/2;turboPipe.position.set(sx*.38,.77,-1.48);engBay.add(turboPipe);
+    // Longitudinal front steel frame rails supporting the crash bar & radiator!
+    let rail=new J(new Y(.10,.12,.88),l);rail.position.set(sx*.48,.50,-1.56);engBay.add(rail);
+    // Curved rubber coolant hoses running from engine to radiator
+    let hose=new J(new X(.024,.024,.34,10),u);hose.rotation.x=Math.PI/2+.22;hose.position.set(sx*.30,.73,-1.64);engBay.add(hose);
+    // Twin radiator cooling fan shrouds behind the silver radiator core
+    let fan=new J(new Po(.13,.016,8,18),u);fan.position.set(sx*.19,.58,-1.74);engBay.add(fan);
   }
-  let strutBar=new J(new X(.022,.022,1.28,12),d);strutBar.rotation.z=Math.PI/2;strutBar.position.set(0,.87,-1.32);engBay.add(strutBar);
+  let strutBar=new J(new X(.024,.024,1.28,12),d);strutBar.rotation.z=Math.PI/2;strutBar.position.set(0,.87,-1.28);engBay.add(strutBar);
+  let battBox=new J(new Y(.22,.16,.24),u);battBox.position.set(-.54,.68,-1.14);engBay.add(battBox);
+  let battCap=new J(new Y(.07,.04,.07),c);battCap.position.set(-.50,.77,-1.18);engBay.add(battCap);
+  let coolTank=new J(new No(.085,12,10),cageM);coolTank.position.set(.52,.72,-1.22);engBay.add(coolTank);
+
+  // Exposed BeamNG Deformable Finned Silver Radiator Core (visible when bumper droops/rips or hood buckles!)
+  let radCoreGeo=buildDeformGridGeo(18,12,(u2,v2)=>{
+    let sx=(u2-0.5)*2;
+    return{x:sx*0.44,y:0.39+v2*0.36,z:-1.78-Math.cos(sx*Math.PI*0.5)*0.025,u:u2,v:v2};
+  },!1);
+  let radCoreMesh=new J(radCoreGeo,icMat);engBay.add(radCoreMesh);regDeform(radCoreMesh,null,`mech`);
+  let radTopBar=new J(new Y(.92,.055,.08),u);radTopBar.position.set(0,.76,-1.78);engBay.add(radTopBar);
+
+  // Exposed BeamNG Deformable Heavy Steel Front Crash-Bar Beam (bends in V-shape behind smashed front bumper!)
+  let crashBarGeo=buildDeformGridGeo(22,8,(u2,v2)=>{
+    let sx=(u2-0.5)*2,a=v2*Math.PI*2;
+    let x=sx*0.66;
+    let y=0.50+Math.sin(a)*0.052;
+    let z=-1.92+sx*sx*0.075+Math.cos(a)*0.042;
+    return{x,y,z,u:u2,v:v2};
+  },!1);
+  let crashBarMesh=new J(crashBarGeo,l);engBay.add(crashBarMesh);regDeform(crashBarMesh,null,`mech`);
 
   let hoodPivot=new K;hoodPivot.position.set(0,.96,-.82);i.add(hoodPivot);
   let hoodMesh=new J(buildGtrHoodGeo(),b);hoodMesh.castShadow=!0;hoodMesh.receiveShadow=!0;hoodPivot.add(hoodMesh);
-  regDeform(hoodMesh,[0,.96,-.82]);
+  regDeform(hoodMesh,[0,.96,-.82],`hood`);
 
   // Sculpted Aerodynamic Rounded 4-Pod Rally Hood Light Bar (nested deeply on nose of hood, sleek fiberglass pod!)
   let lightPodGroup=new K;lightPodGroup.position.set(0,-.10,-0.93);hoodPivot.add(lightPodGroup);
@@ -10960,7 +10997,7 @@ function Of(e,t={}){
   // ---- 3. SMOOTH WRAP-AROUND FRONT BUMPER, ICONIC GT-R TRAPEZOIDAL GRILLE & CURVED CARBON SPLITTER ----
   let frontBumperGroup=new K;frontBumperGroup.position.set(0,.56,-1.94);i.add(frontBumperGroup);
   let fbMesh=new J(buildGtrFrontBumperGeo(),o);fbMesh.castShadow=!0;fbMesh.receiveShadow=!0;frontBumperGroup.add(fbMesh);
-  regDeform(fbMesh,[0,.56,-1.94]);
+  regDeform(fbMesh,[0,.56,-1.94],`fbumper`);
 
   // Iconic GT-R trapezoidal honeycomb grille opening + exposed finned intercooler seated cleanly ON the curved bumper nose!
   let grilleFrameGeo=buildDeformGridGeo(22,8,(u,v)=>{
@@ -10971,7 +11008,7 @@ function Of(e,t={}){
     let z=-0.02-Math.cos(ang)*0.272+Math.pow(v,2)*0.028;
     return{x,y,z,u,v};
   },!1);
-  let grilleBack=new J(grilleFrameGeo,grilleMat);frontBumperGroup.add(grilleBack);
+  let grilleBack=new J(grilleFrameGeo,grilleMat);frontBumperGroup.add(grilleBack);regDeform(grilleBack,[0,.56,-1.94],`fbumper`);
   let icGeo=buildDeformGridGeo(18,6,(u,v)=>{
     let sx=(u-0.5)*2,ang=Math.asin(Et.clamp(sx*0.42,-0.99,0.99));
     let x=sx*0.37;
@@ -10979,8 +11016,7 @@ function Of(e,t={}){
     let z=-0.02-Math.cos(ang)*0.280+v*0.008;
     return{x,y,z,u,v};
   },!1);
-  let intercooler=new J(icGeo,icMat);frontBumperGroup.add(intercooler);
-  // Smooth rounded horizontal GT-R bumper crossbar + sleek oval GT-R badge
+  let intercooler=new J(icGeo,icMat);frontBumperGroup.add(intercooler);regDeform(intercooler,[0,.56,-1.94],`fbumper`);
   let gtrBarGeo=buildDeformGridGeo(24,12,(u,v)=>{
     let sx=(u-0.5)*2,a=v*Math.PI*2;
     let ang=Math.asin(Et.clamp(sx*0.54,-0.99,0.99));
@@ -10989,13 +11025,12 @@ function Of(e,t={}){
     let z=-0.02-Math.cos(ang)*0.282+Math.cos(a)*0.026;
     return{x,y,z,u,v};
   },!1);
-  let gtrBar=new J(gtrBarGeo,l);frontBumperGroup.add(gtrBar);
+  let gtrBar=new J(gtrBarGeo,l);frontBumperGroup.add(gtrBar);regDeform(gtrBar,[0,.56,-1.94],`fbumper`);
   let gtrEmblem=new J(new No(.040,16,12),c);gtrEmblem.scale.set(1.25,.80,.36);gtrEmblem.position.set(0,.074,-.286);frontBumperGroup.add(gtrEmblem);
 
-  // Smooth curved glossy orange lower lip + TRUE curved half-ellipse carbon chin splitter (ZERO protruding box corners!)
-  let orangeLip=new J(buildCurvedFrontLipGeo(-.272,.078,.024,.004),c);frontBumperGroup.add(orangeLip);
-  let splitterWall=new J(buildCurvedFrontLipGeo(-.318,.048,.072,.030),l);splitterWall.castShadow=!0;frontBumperGroup.add(splitterWall);
-  let splitterFloor=new J(buildCurvedSplitterPlateGeo(-.316,.072,.030),l);frontBumperGroup.add(splitterFloor);
+  let orangeLip=new J(buildCurvedFrontLipGeo(-.272,.078,.024,.004),c);frontBumperGroup.add(orangeLip);regDeform(orangeLip,[0,.56,-1.94],`fbumper`);
+  let splitterWall=new J(buildCurvedFrontLipGeo(-.318,.048,.072,.030),l);splitterWall.castShadow=!0;frontBumperGroup.add(splitterWall);regDeform(splitterWall,[0,.56,-1.94],`fbumper`);
+  let splitterFloor=new J(buildCurvedSplitterPlateGeo(-.316,.072,.030),l);frontBumperGroup.add(splitterFloor);regDeform(splitterFloor,[0,.56,-1.94],`fbumper`);
 
   // Smoothly faired circular bumper fog-light bezels + curved glass lenses
   let fogCupGeo=new X(.068,.078,.07,20);fogCupGeo.rotateX(Math.PI/2);
@@ -11008,28 +11043,25 @@ function Of(e,t={}){
     let fl=new J(fogLensGeo,sx<0?hlLMat:hlRMat);fl.scale.set(1,1,0.52);fl.position.z=-.030;fg.add(fl);
   }
 
-  // ---- 4. SLEEK FLUSH-MOUNTED ROUNDED SWEPT-BACK GT-R HEADLIGHTS (SMOOTHLY CONTOURED ONTO FENDERS!) ----
+  // ---- 4. SLEEK FLUSH-MOUNTED ROUNDED SWEPT-BACK GT-R HEADLIGHTS (SHATTERABLE ON FRONT CORNER HITS!) ----
+  let hlBreakL=[],hlBreakR=[];
   for(let sx of [-1,1]){
-    let hlMat=sx<0?hlLMat:hlRMat;
-    // Dark smoked contoured bezel frame flush on the curved fender
-    let hlBezel=new J(buildSculptedHeadlightGeo(sx,0.008,0.0),l);i.add(hlBezel);
-    // Bright sculpted swept-back GT-R crystalline reflector + DRL lens (matches GT-R photo!)
-    let hlGlow=new J(buildSculptedHeadlightGeo(sx,0.017,0.12),hlMat);i.add(hlGlow);
-    // Dark chrome Bi-Xenon projector pupil inside the front bowl of each headlight!
+    let hlMat=sx<0?hlLMat:hlRMat,brk=sx<0?hlBreakL:hlBreakR;
+    let hlBezel=new J(buildSculptedHeadlightGeo(sx,0.008,0.0),l);i.add(hlBezel);regDeform(hlBezel,null,`flank`);
+    let hlGlow=new J(buildSculptedHeadlightGeo(sx,0.017,0.12),hlMat);i.add(hlGlow);regDeform(hlGlow,null,`flank`);brk.push(hlGlow);
     let hlProj=new J(new No(.040,14,10),l);hlProj.scale.set(1.0,.62,1.15);hlProj.position.set(sx*.67,.812,-1.84);i.add(hlProj);
-    let hlCore=new J(new No(.024,12,8),d);hlCore.scale.set(1.0,.65,1.1);hlCore.position.set(sx*.668,.824,-1.855);i.add(hlCore);
-    // Flush domed transparent polycarbonate headlight cover catching razor-sharp clearcoat highlights!
-    let hlGlass=new J(buildSculptedHeadlightGeo(sx,0.025,0.02),fLens);i.add(hlGlass);
+    let hlCore=new J(new No(.024,12,8),d);hlCore.scale.set(1.0,.65,1.1);hlCore.position.set(sx*.668,.824,-1.855);i.add(hlCore);brk.push(hlCore);
+    let hlGlass=new J(buildSculptedHeadlightGeo(sx,0.025,0.02),fLens);i.add(hlGlass);regDeform(hlGlass,null,`flank`);brk.push(hlGlass);
   }
 
   // ---- 5. SCULPTED FASTBACK CABIN, ROLLED ROOF, CURVED 3D SIDE GLASS, TEARDROP SCOOP & WHITE ROLL CAGE ----
   let ae=new K;i.add(ae);
   let roofMat=applyCarPaintShader(new Z({map:mkGtrRoofTex(n),roughness:.15,metalness:.54}),envU,{clearcoat:1.0,metallic:0.58,flake:0.24,deformable:!0});
-  let roofMesh=new J(buildGtrRoofGeo(),roofMat);roofMesh.castShadow=!0;roofMesh.receiveShadow=!0;ae.add(roofMesh);regDeform(roofMesh);
-  let trunkMesh=new J(buildGtrTrunkDeckGeo(),o);trunkMesh.castShadow=!0;trunkMesh.receiveShadow=!0;i.add(trunkMesh);regDeform(trunkMesh);
+  let roofMesh=new J(buildGtrRoofGeo(),roofMat);roofMesh.castShadow=!0;roofMesh.receiveShadow=!0;ae.add(roofMesh);regDeform(roofMesh,null,`roof`);
+  let trunkMesh=new J(buildGtrTrunkDeckGeo(),o);trunkMesh.castShadow=!0;trunkMesh.receiveShadow=!0;i.add(trunkMesh);regDeform(trunkMesh,null,`trunk`);
   for(let sx of [-1,1]){
-    let cp=new J(buildGtrCPillarGeo(sx),o);cp.castShadow=!0;cp.receiveShadow=!0;ae.add(cp);regDeform(cp);
-    let ap=new J(buildGtrAPillarGeo(sx),o);ap.castShadow=!0;ae.add(ap);regDeform(ap);
+    let cp=new J(buildGtrCPillarGeo(sx),o);cp.castShadow=!0;cp.receiveShadow=!0;ae.add(cp);regDeform(cp,null,`pillar`);
+    let ap=new J(buildGtrAPillarGeo(sx),o);ap.castShadow=!0;ae.add(ap);regDeform(ap,null,`pillar`);
   }
   let cabDark=new J(new Y(1.22,.36,1.35),u);cabDark.position.set(0,.68,.24);ae.add(cabDark);
   for(let sx of [-.28,.28]){
@@ -11050,7 +11082,7 @@ function Of(e,t={}){
   let rgMesh=new J(buildCurvedRearGlassGeo(),fSide);ae.add(rgMesh);
 
   for(let sx of [-1,1]){
-    let sw=new J(buildCurvedSideWindowGeo(sx),fSide);ae.add(sw);
+    let sw=new J(buildCurvedSideWindowGeo(sx),sx<0?fSideL:fSideR);ae.add(sw);
     let bPil=new J(new X(.026,.032,.39,10),l);bPil.position.set(sx*.695,1.17,.26);bPil.rotation.z=-sx*.34;ae.add(bPil);
   }
 
@@ -11087,7 +11119,7 @@ function Of(e,t={}){
   // ---- 6. SCULPTED ROUNDED REAR BUMPER, CURVED DIFFUSER, CHAMFERED QUAD TITANIUM EXHAUSTS & 3D GT-R TAILLIGHTS ----
   let rearBumperGroup=new K;rearBumperGroup.position.set(0,.62,2.02);i.add(rearBumperGroup);
   let rbMesh=new J(buildGtrRearBumperGeo(),o);rbMesh.castShadow=!0;rbMesh.receiveShadow=!0;rearBumperGroup.add(rbMesh);
-  regDeform(rbMesh,[0,.62,2.02]);
+  regDeform(rbMesh,[0,.62,2.02],`rbumper`);
 
   // Smooth curved aero rear diffuser + beveled vertical diffuser strakes
   let diffGeo=buildDeformGridGeo(24,8,(u,v)=>{
@@ -11097,7 +11129,7 @@ function Of(e,t={}){
     let z=0.04+Math.cos(ang)*(0.175-v*0.032);
     return{x,y,z,u,v};
   },!0);
-  let diff=new J(diffGeo,l);rearBumperGroup.add(diff);
+  let diff=new J(diffGeo,l);rearBumperGroup.add(diff);regDeform(diff,[0,.62,2.02],`rbumper`);
   let finGeo=Df([[-.09,-.08],[.11,-.08],[.08,.07],[-.09,.07]],.026,.008);
   for(let dx of [-.48,-.16,.16,.48]){let fin=new J(finGeo,l);fin.position.set(dx,-.27,.14);rearBumperGroup.add(fin);}
 
@@ -11319,40 +11351,93 @@ function Of(e,t={}){
     return !0;
   }
 
-  // ---- 12. BEAMNG SOFT-BODY DEFORMATION & PANEL DAMAGE STATE ----
+  // ---- 11b. GROUND OIL / COOLANT SPLATTER POOL (DROPS UNDER SMASHED RADIATOR!) ----
+  let oilPool=[],oilIdx=0,oilCooldown=0;
+  let oilMat=new Z({color:0x090b10,roughness:0.12,metalness:0.45,transparent:!0,opacity:0.82,depthWrite:!1});
+  let oilGeo=new X(0.45,0.45,0.014,16);
+  for(let k=0;k<12;k++){
+    let om=new J(oilGeo,oilMat);om.visible=!1;e.add(om);
+    oilPool.push({mesh:om,active:!1,age:0,life:18});
+  }
+  function spawnOilPuddle(worldPos,scale=1){
+    let o2=oilPool[oilIdx];oilIdx=(oilIdx+1)%oilPool.length;
+    o2.active=!0;o2.age=0;o2.life=16+Math.random()*8;
+    o2.mesh.position.set(worldPos.x+(Math.random()-.5)*.65,worldPos.y+0.03,worldPos.z+(Math.random()-.5)*.65);
+    let sx=scale*(0.7+Math.random()*0.95),sz=scale*(0.7+Math.random()*1.15);
+    o2.mesh.scale.set(sx,1,sz);o2.mesh.rotation.y=Math.random()*Math.PI*2;
+    o2.mesh.visible=!0;
+  }
+
+  // ---- 12. EXTREME BEAMNG SOFT-BODY DEFORMATION, ACCORDION HOOD BUCKLING & PANEL DAMAGE STATE ----
   let dmgState={
-    fl:0,fr:0,front:0,left:0,right:0,rl:0,rr:0,rear:0,roof:0,engine:0,susp:[0,0,0,0],total:0,
+    fl:0,fr:0,front:0,left:0,right:0,rl:0,rr:0,rear:0,roof:0,radiator:0,engine:0,susp:[0,0,0,0],total:0,
     hoodDetached:!1,fBumperDetached:!1,lightPodDetached:!1,wingDetached:!1,rBumperDetached:!1,mirrorLDetached:!1,mirrorRDetached:!1,
-    hoodPopped:!1
+    hoodPopped:!1,hlShatteredL:!1,hlShatteredR:!1,
+    sentRad:!1,sentEng:!1,sentWs:!1,sentSusp:!1,sentBumperHang:!1
   };
-  let flickerT=0,hoodBounceAng=0,hoodBounceVel=0;
+  let flickerT=0,hoodBounceAng=0,hoodBounceVel=0,radSteamAccum=0;
 
   function deformVertices(lx,ly,lz,dx,dy,dz,severity){
-    let radius=0.62+severity*0.92;
-    let maxDepth=0.08+severity*0.26;
+    let radius=0.82+severity*1.28;
+    let maxDepth=0.14+severity*0.42;
+    let isFrHit=lz<-0.78;
     for(let dm2 of deformMeshes){
       if(!dm2.mesh.visible)continue;
       let arr=dm2.posA.array,orig=dm2.orig,da=dm2.dmgA.array,changed=!1;
-      let ox=dm2.ox,oy=dm2.oy,oz=dm2.oz;
+      let ox=dm2.ox,oy=dm2.oy,oz=dm2.oz,kind=dm2.kind;
       for(let vi=0,nV=da.length;vi<nV;vi++){
         let i3=vi*3;
         let vx=arr[i3]+ox,vy=arr[i3+1]+oy,vz=arr[i3+2]+oz;
         let dist=Math.hypot(vx-lx,vy-ly,vz-lz);
-        if(dist>=radius)continue;
-        let falloff=Math.pow(1-dist/radius,1.65);
-        // Authentic crinkled sheet-metal buckling wave!
-        let crinkle=Math.sin(vx*19+vz*13)*Math.cos(vy*17+vz*11)*0.036*severity*falloff;
-        let push=maxDepth*falloff;
-        let nx=arr[i3]+dx*push+crinkle;
-        let ny=arr[i3+1]+dy*push+Math.abs(crinkle)*0.55;
-        let nz=arr[i3+2]+dz*push+crinkle;
-        // Clamp max displacement from pristine orig so car stays structurally coherent (BeamNG roll-cage stops cabin collapse!)
+
+        // Special BeamNG Accordion V-Buckling across the ENTIRE HOOD on frontal collisions!
+        let hoodBuckleY=0,hoodCrunchZ=0,hoodFalloff=0;
+        if(kind===`hood`&&isFrHit){
+          // Longitudinal position along hood: 0 at windshield cowl (z=-0.82) -> 1 at front nose (z=-2.05)
+          let hz=Et.clamp((-0.82-vz)/1.23,0,1);
+          // V-tent fold peaks sharply near middle of hood (hz ~ 0.48), folding UP like an accordion!
+          let tent=Math.pow(Math.max(0,1-Math.abs(hz-0.46)/0.44),1.45);
+          // Asymmetric twist biased toward impact side (lx)
+          let sideBias=0.68+0.52*Math.exp(-Math.pow((vx-lx)/0.95,2));
+          hoodFalloff=Et.clamp(severity*sideBias,0,1.2);
+          // Sharp multi-crease steel fold wave!
+          let foldWave=(1.0-Math.abs(Math.sin(vx*13.5+vz*17.0)))*0.048*severity;
+          hoodBuckleY=(tent*0.24*severity*sideBias)+foldWave*tent;
+          // Front half of hood compresses strongly backward toward windshield!
+          hoodCrunchZ=Math.pow(hz,1.35)*0.22*severity*sideBias;
+        }
+
+        if(dist>=radius&&hoodFalloff<=0.02)continue;
+        let falloff=dist<radius?Math.pow(1-dist/radius,1.38):0;
+
+        // Sharp ridged sheet-metal crumple creases (real folded steel, NOT soft pillows!)
+        let r1=1.0-Math.abs(Math.sin(vx*16.5+vz*12.5+vy*9.0));
+        let r2=Math.sin(vx*29.0-vz*23.0)*Math.cos(vy*21.0+vz*15.0);
+        let crinkle=((r1-0.5)*0.072+r2*0.032)*severity*Math.max(falloff,hoodFalloff*0.55);
+
+        let push=maxDepth*falloff*(kind===`mech`?0.72:1.0);
+        let nx=arr[i3]+dx*push+crinkle*(kind===`flank`?1.25:0.85);
+        let ny=arr[i3+1]+dy*push+hoodBuckleY+Math.abs(crinkle)*(kind===`hood`?0.95:0.55);
+        let nz=arr[i3+2]+dz*push+hoodCrunchZ+crinkle*0.8;
+
+        // Structural max displacement limits (deep crumple zones front/rear/sides; roll cage protects main cabin!)
         let ddx=nx-orig[i3],ddy=ny-orig[i3+1],ddz=nz-orig[i3+2];
-        let maxDisp=(Math.abs(vz)<0.75&&vy>0.95)?0.22:0.38;
+        let maxDisp=
+          (kind===`roof`||kind===`pillar`)?0.26:
+          (kind===`hood`)?0.58:
+          (kind===`fbumper`||kind===`rbumper`)?0.64:
+          (kind===`mech`)?0.42:
+          (vz<-0.85||vz>0.95)?0.58:0.46;
         let totD=Math.hypot(ddx,ddy,ddz);
         if(totD>maxDisp){let sc=maxDisp/totD;ddx*=sc;ddy*=sc;ddz*=sc;}
+
+        // Keep bottom edge from sinking below road surface
+        let finalY=orig[i3+1]+ddy;
+        if(finalY+oy<0.10&&kind!==`fbumper`)ddy=0.10-oy-orig[i3+1];
+
         arr[i3]=orig[i3]+ddx;arr[i3+1]=orig[i3+1]+ddy;arr[i3+2]=orig[i3+2]+ddz;
-        da[vi]=Math.min(1,da[vi]+falloff*(0.45+severity*0.85));
+        let dAdd=Math.max(falloff*(0.52+severity*0.95),hoodFalloff*0.42);
+        da[vi]=Math.min(1,da[vi]+dAdd);
         changed=!0;
       }
       if(changed){
@@ -11364,93 +11449,121 @@ function Of(e,t={}){
   }
 
   function applyImpact(ev,worldVel){
-    let sev=Et.clamp(ev.intensity,0.12,1.25);
+    let sev=Et.clamp(ev.intensity,0.14,1.35);
     let lx=ev.lx,ly=ev.ly,lz=ev.lz,dx=ev.dx,dy=ev.dy,dz=ev.dz;
     deformVertices(lx,ly,lz,dx,dy,dz,sev);
 
-    // Accumulate structural zone damage
     let alerts=[];
-    let isFront=lz<-0.75,isRear=lz>0.75,isLeft=lx<-0.28,isRight=lx>0.28,isRoof=ly>1.12;
-    let add=sev*0.42;
+    let isFront=lz<-0.65,isRear=lz>0.65,isLeft=lx<-0.24,isRight=lx>0.24,isRoof=ly>1.10;
+    let add=sev*0.48;
     if(isFront){
       dmgState.front=Math.min(1,dmgState.front+add);
-      dmgState.engine=Math.min(1,dmgState.engine+add*0.72);
-      if(lx<=0.18){dmgState.fl=Math.min(1,dmgState.fl+add*0.95);dmgState.susp[0]=Math.min(1,dmgState.susp[0]+add*0.65);}
-      if(lx>=-0.18){dmgState.fr=Math.min(1,dmgState.fr+add*0.95);dmgState.susp[1]=Math.min(1,dmgState.susp[1]+add*0.65);}
-      hoodBounceVel+=2.4*sev;
+      dmgState.radiator=Math.min(1,dmgState.radiator+add*0.92);
+      dmgState.engine=Math.min(1,dmgState.engine+add*0.76);
+      if(lx<=0.24){dmgState.fl=Math.min(1,dmgState.fl+add*1.08);dmgState.susp[0]=Math.min(1,dmgState.susp[0]+add*0.88);}
+      if(lx>=-0.24){dmgState.fr=Math.min(1,dmgState.fr+add*1.08);dmgState.susp[1]=Math.min(1,dmgState.susp[1]+add*0.88);}
+      hoodBounceVel+=3.2*sev;
     }else if(isRear){
       dmgState.rear=Math.min(1,dmgState.rear+add);
-      if(lx<=0.18){dmgState.rl=Math.min(1,dmgState.rl+add*0.9);dmgState.susp[2]=Math.min(1,dmgState.susp[2]+add*0.55);}
-      if(lx>=-0.18){dmgState.rr=Math.min(1,dmgState.rr+add*0.9);dmgState.susp[3]=Math.min(1,dmgState.susp[3]+add*0.55);}
+      if(lx<=0.24){dmgState.rl=Math.min(1,dmgState.rl+add*0.98);dmgState.susp[2]=Math.min(1,dmgState.susp[2]+add*0.68);}
+      if(lx>=-0.24){dmgState.rr=Math.min(1,dmgState.rr+add*0.98);dmgState.susp[3]=Math.min(1,dmgState.susp[3]+add*0.68);}
     }
     if(isLeft){
-      dmgState.left=Math.min(1,dmgState.left+add*0.85);
-      if(!isFront&&!isRear){dmgState.susp[0]=Math.min(1,dmgState.susp[0]+add*0.32);dmgState.susp[2]=Math.min(1,dmgState.susp[2]+add*0.32);}
+      dmgState.left=Math.min(1,dmgState.left+add*0.92);
+      if(!isFront&&!isRear){dmgState.susp[0]=Math.min(1,dmgState.susp[0]+add*0.52);dmgState.susp[2]=Math.min(1,dmgState.susp[2]+add*0.45);}
     }
     if(isRight){
-      dmgState.right=Math.min(1,dmgState.right+add*0.85);
-      if(!isFront&&!isRear){dmgState.susp[1]=Math.min(1,dmgState.susp[1]+add*0.32);dmgState.susp[3]=Math.min(1,dmgState.susp[3]+add*0.32);}
+      dmgState.right=Math.min(1,dmgState.right+add*0.92);
+      if(!isFront&&!isRear){dmgState.susp[1]=Math.min(1,dmgState.susp[1]+add*0.52);dmgState.susp[3]=Math.min(1,dmgState.susp[3]+add*0.45);}
     }
     if(isRoof){
-      dmgState.roof=Math.min(1,dmgState.roof+add*0.95);
+      dmgState.roof=Math.min(1,dmgState.roof+add*0.98);
     }
 
-    // Windshield spiderweb cracking!
-    crackU.value=Math.min(1,Math.max(crackU.value,dmgState.front*0.65+dmgState.roof*0.85-(dmgState.front+dmgState.roof<0.45?0.45:0)));
+    // Multi-zone laminated glass spiderweb shattering (windshield + left/right side glass + rear glass!)
+    let prevWs=crackU.value;
+    crackU.value=Math.min(1,Math.max(crackU.value,dmgState.front*0.82+dmgState.roof*0.95-0.18));
+    crackSideLU.value=Math.min(1,Math.max(crackSideLU.value,dmgState.left*0.88+dmgState.fl*0.35-0.24));
+    crackSideRU.value=Math.min(1,Math.max(crackSideRU.value,dmgState.right*0.88+dmgState.fr*0.35-0.24));
+    crackRearU.value=Math.min(1,Math.max(crackRearU.value,dmgState.rear*0.75+dmgState.roof*0.85-0.26));
 
-    // BeamNG Detachable Body Parts!
+    // Shatter front headlight lenses on hard corner impacts (exposing dark hollow headlight sockets!)
+    if(dmgState.fl>0.46&&!dmgState.hlShatteredL){
+      dmgState.hlShatteredL=!0;for(let m2 of hlBreakL)m2.visible=!1;
+      alerts.push(`dmgHeadlight`);
+    }
+    if(dmgState.fr>0.46&&!dmgState.hlShatteredR){
+      dmgState.hlShatteredR=!0;for(let m2 of hlBreakR)m2.visible=!1;
+      if(!alerts.includes(`dmgHeadlight`))alerts.push(`dmgHeadlight`);
+    }
+
+    // BeamNG-style progressive structural alerts (just like BeamNG top-left toast stack!)
+    if(dmgState.radiator>0.32&&!dmgState.sentRad){dmgState.sentRad=!0;alerts.push(`dmgRadiator`);}
+    if(dmgState.engine>0.54&&!dmgState.sentEng){dmgState.sentEng=!0;alerts.push(`dmgEngine`);}
+    if(crackU.value>0.32&&prevWs<=0.32&&!dmgState.sentWs){dmgState.sentWs=!0;alerts.push(`dmgWindshield`);}
+    if(Math.max(...dmgState.susp)>0.42&&!dmgState.sentSusp){dmgState.sentSusp=!0;alerts.push(`dmgSusp`);}
+
+    // BeamNG Detachable Body Parts (bumper hangs dramatically first, then rips completely off on extreme hits!)
     let kick=new G(-dx,0.5,-dz).normalize();
-    if(dmgState.front>0.44&&!dmgState.hoodPopped&&!dmgState.hoodDetached){
+    if(dmgState.front>0.32&&!dmgState.hoodPopped&&!dmgState.hoodDetached){
       dmgState.hoodPopped=!0;alerts.push(`dmgHoodPop`);
     }
-    if(dmgState.front>0.62&&!dmgState.lightPodDetached){
+    if(dmgState.front>0.36&&!dmgState.sentBumperHang&&!dmgState.fBumperDetached){
+      dmgState.sentBumperHang=!0;alerts.push(`dmgBumperHang`);
+    }
+    if(dmgState.front>0.58&&!dmgState.lightPodDetached){
       if(detachPart(lightPodGroup,worldVel,kick,sev)){dmgState.lightPodDetached=!0;alerts.push(`dmgLightBar`);}
     }
-    if(dmgState.front>0.76&&!dmgState.fBumperDetached){
+    if(dmgState.front>0.90&&!dmgState.fBumperDetached){
       if(detachPart(frontBumperGroup,worldVel,kick,sev)){dmgState.fBumperDetached=!0;alerts.push(`dmgBumper`);}
     }
-    if(dmgState.front>0.88&&!dmgState.hoodDetached){
+    if(dmgState.front>0.96&&!dmgState.hoodDetached){
       if(detachPart(hoodPivot,worldVel,kick,sev)){dmgState.hoodDetached=!0;alerts.push(`dmgHoodOff`);}
     }
-    if((dmgState.rear>0.80||dmgState.roof>0.78)&&!dmgState.wingDetached){
+    if((dmgState.rear>0.76||dmgState.roof>0.74)&&!dmgState.wingDetached){
       if(detachPart(wingGroup,worldVel,kick,sev)){dmgState.wingDetached=!0;alerts.push(`dmgWing`);}
     }
     if(dmgState.rear>0.86&&!dmgState.rBumperDetached){
       if(detachPart(rearBumperGroup,worldVel,kick,sev)){dmgState.rBumperDetached=!0;alerts.push(`dmgRearBumper`);}
     }
-    if(dmgState.left>0.42&&!dmgState.mirrorLDetached){
+    if(dmgState.left>0.36&&!dmgState.mirrorLDetached){
       if(detachPart(mirrorL,worldVel,new G(-1,.4,0),sev)){dmgState.mirrorLDetached=!0;}
     }
-    if(dmgState.right>0.42&&!dmgState.mirrorRDetached){
+    if(dmgState.right>0.36&&!dmgState.mirrorRDetached){
       if(detachPart(mirrorR,worldVel,new G(1,.4,0),sev)){dmgState.mirrorRDetached=!0;}
     }
 
-    // Panel sag / crooked mounts when damaged but still attached
+    // DRAMATIC BeamNG Half-Torn Hanging Front Bumper (droops down onto asphalt on damaged side, exposing crash-bar & radiator!)
     if(!dmgState.fBumperDetached){
-      let sag=Math.max(0,dmgState.front-0.25)*0.22;
-      let skew=(dmgState.fl-dmgState.fr)*0.16;
-      frontBumperGroup.position.set(0,.56-sag,-1.94+sag*0.35);
-      frontBumperGroup.rotation.set(sag*0.45,skew*0.4,skew);
+      let hang=Et.clamp((dmgState.front-0.20)/0.68,0,1);
+      let sag=hang*0.33;
+      let sideDiff=dmgState.fl-dmgState.fr;
+      let skew=sideDiff*0.34+(Math.abs(sideDiff)<0.08?hang*0.16:0);
+      frontBumperGroup.position.set(sideDiff*0.10,.56-sag,-1.94-hang*0.18);
+      frontBumperGroup.rotation.set(hang*0.32,skew*0.55,skew);
     }
     if(!dmgState.wingDetached){
       let wDmg=Math.max(dmgState.rear,dmgState.roof);
-      let bend=Math.max(0,wDmg-0.32)*0.32;
-      wingGroup.rotation.set(-bend*0.35,bend*0.25,(dmgState.rl-dmgState.rr)*0.28+bend*0.22);
+      let bend=Math.max(0,wDmg-0.25)*0.38;
+      wingGroup.rotation.set(-bend*0.35,bend*0.25,(dmgState.rl-dmgState.rr)*0.32+bend*0.24);
     }
     if(!dmgState.rBumperDetached){
-      let rSag=Math.max(0,dmgState.rear-0.3)*0.18;
-      rearBumperGroup.position.set(0,.62-rSag,2.02-rSag*0.3);
-      rearBumperGroup.rotation.set(-rSag*0.35,0,(dmgState.rl-dmgState.rr)*0.15);
+      let rHang=Et.clamp((dmgState.rear-0.24)/0.65,0,1);
+      let rSag=rHang*0.26;
+      rearBumperGroup.position.set(0,.62-rSag,2.02+rHang*0.12);
+      rearBumperGroup.rotation.set(-rHang*0.32,0,(dmgState.rl-dmgState.rr)*0.26);
     }
 
-    // Spawn flying 3D crash shards
-    if(sev>0.30&&ev.worldPos){
-      spawnShards(ev.worldPos,worldVel,Math.min(10,Math.round(3+sev*7)),sev);
+    // Spawn flying 3D crash shards + dark oil/coolant splatter on road under smashed radiator!
+    if(sev>0.24&&ev.worldPos){
+      spawnShards(ev.worldPos,worldVel,Math.min(14,Math.round(4+sev*9)),sev);
+      if(dmgState.radiator>0.38&&oilCooldown<=0){
+        spawnOilPuddle(new G(ev.worldPos.x,r.position.y,ev.worldPos.z),0.8+dmgState.radiator*0.9);
+        oilCooldown=0.85;
+      }
     }
-    dmgState.total=Math.min(1,(dmgState.front*1.3+dmgState.rear*0.9+dmgState.left*0.7+dmgState.right*0.7+dmgState.roof*0.9+dmgState.engine*1.2)/5.7);
-    if(dmgState.engine>0.55&&alerts.length===0&&sev>0.48)alerts.push(`dmgEngine`);
-    else if(Math.max(...dmgState.susp)>0.52&&alerts.length===0&&sev>0.48)alerts.push(`dmgSusp`);
-    return{alerts,hasGlass:crackU.value>0.12||dmgState.fl>0.55||dmgState.fr>0.55};
+    dmgState.total=Math.min(1,(dmgState.front*1.25+dmgState.rear*0.85+dmgState.left*0.72+dmgState.right*0.72+dmgState.roof*0.85+dmgState.radiator*0.95+dmgState.engine*1.15)/6.49);
+    return{alerts,hasGlass:crackU.value>0.12||crackSideLU.value>0.15||crackSideRU.value>0.15||dmgState.fl>0.46||dmgState.fr>0.46};
   }
 
   function repair(){
@@ -11467,20 +11580,32 @@ function Of(e,t={}){
     rearBumperGroup.visible=!0;rearBumperGroup.position.set(0,.62,2.02);rearBumperGroup.rotation.set(0,0,0);
     wingGroup.visible=!0;wingGroup.position.set(0,1.02,1.94);wingGroup.rotation.set(0,0,0);
     mirrorL.visible=!0;mirrorR.visible=!0;
-    crackU.value=0;
+    for(let m2 of hlBreakL)m2.visible=!0;
+    for(let m2 of hlBreakR)m2.visible=!0;
+    crackU.value=0;crackSideLU.value=0;crackSideRU.value=0;crackRearU.value=0;
     hoodBounceAng=0;hoodBounceVel=0;
-    for(let w of Ie){w.camberGroup.rotation.set(0,0,0);}
+    for(let w of Ie){
+      w.camberGroup.rotation.set(0,0,0);
+      w.steerGroup.position.set(w.localPos.x,w.baseY,w.localPos.z);
+    }
     for(let pd of panelDebris){e.remove(pd.mesh);}panelDebris.length=0;
     for(let d2 of debrisPool){d2.active=!1;d2.mesh.visible=!1;}
     for(let sm of smokePool){sm.active=!1;sm.sprite.visible=!1;}
+    for(let op of oilPool){op.active=!1;op.mesh.visible=!1;}
     Object.assign(dmgState,{
-      fl:0,fr:0,front:0,left:0,right:0,rl:0,rr:0,rear:0,roof:0,engine:0,susp:[0,0,0,0],total:0,
+      fl:0,fr:0,front:0,left:0,right:0,rl:0,rr:0,rear:0,roof:0,radiator:0,engine:0,susp:[0,0,0,0],total:0,
       hoodDetached:!1,fBumperDetached:!1,lightPodDetached:!1,wingDetached:!1,rBumperDetached:!1,mirrorLDetached:!1,mirrorRDetached:!1,
-      hoodPopped:!1
+      hoodPopped:!1,hlShatteredL:!1,hlShatteredR:!1,
+      sentRad:!1,sentEng:!1,sentWs:!1,sentSusp:!1,sentBumperHang:!1
     });
   }
 
   function updateDebris(dt,track){
+    if(oilCooldown>0)oilCooldown=Math.max(0,oilCooldown-dt);
+    for(let op of oilPool){
+      if(!op.active)continue;
+      op.age+=dt;if(op.age>=op.life){op.active=!1;op.mesh.visible=!1;}
+    }
     let grav=track&&track.definition?track.definition.gravity:9.81;
     let stepList=list=>{
       for(let k=list.length-1;k>=0;k--){
@@ -11569,45 +11694,61 @@ function Of(e,t={}){
       tlLMat.emissiveIntensity=dmgState.rl>0.68?0:brkI;
       tlRMat.emissiveIntensity=dmgState.rr>0.68?0:brkI;
 
-      // Popped hood aerodynamic flutter (pure BeamNG joy!)
+      // Popped & buckled hood aerodynamic flutter (authentic BeamNG spring bounce!)
       if(dmgState.hoodPopped&&!dmgState.hoodDetached){
-        let targetAng=0.11+Math.min(0.28,speedKmh/160*0.24)+Math.sin(flickerT*(9+speedKmh*0.14))*0.032;
-        hoodBounceVel+=(-32*(hoodBounceAng-targetAng)-5.5*hoodBounceVel)*dt;
-        hoodBounceAng=Et.clamp(hoodBounceAng+hoodBounceVel*dt,0.04,0.48);
+        let targetAng=0.14+dmgState.front*0.16+Math.min(0.28,speedKmh/160*0.24)+Math.sin(flickerT*(9+speedKmh*0.14))*0.036;
+        hoodBounceVel+=(-30*(hoodBounceAng-targetAng)-5.2*hoodBounceVel)*dt;
+        hoodBounceAng=Et.clamp(hoodBounceAng+hoodBounceVel*dt,0.06,0.58);
         hoodPivot.rotation.x=hoodBounceAng;
-        hoodPivot.rotation.z=(dmgState.fl-dmgState.fr)*0.07;
+        hoodPivot.rotation.z=(dmgState.fl-dmgState.fr)*0.11;
       }
 
       // Whip rally antennas flex back with speed!
       let antBend=0.14+Math.min(0.45,speedKmh/165*0.38)+Math.sin(flickerT*12)*0.03;
       ant1.rotation.x=antBend;ant2.rotation.x=antBend*1.12;ant3.rotation.x=antBend*1.2;
 
-      // Wheels + BeamNG bent suspension camber/toe wobble!
+      // Wheels + DRAMATIC BeamNG bent/splayed suspension camber, toe-out, wheel tuck & bent-axle wobble!
       for(let wi=0;wi<Ie.length;wi++){
         let w=Ie[wi];
         if(w.front)w.steerGroup.rotation.y=steerAngle;
         w.spinGroup.rotation.x-=wheelSpinDelta;
         let comp=wheelCompression[wi]||0;
-        w.steerGroup.position.y=w.baseY+Math.max(-.24,Math.min(.26,comp));
         let sd=dmgState.susp[wi]||0;
-        if(sd>0.05){
-          let wob=Math.sin(w.spinGroup.rotation.x)*sd*0.14;
-          w.camberGroup.rotation.z=w.sgn*sd*0.24+wob*0.6;
-          w.camberGroup.rotation.y=w.sgn*sd*0.12+wob;
+        let collapseY=sd>0.18?-(sd-0.18)*0.11:0;
+        let tuckX=sd>0.22?-w.sgn*(sd-0.22)*0.14:0;
+        let pushZ=(w.front&&sd>0.22)?(sd-0.22)*0.16:0;
+        w.steerGroup.position.set(w.localPos.x+tuckX,w.baseY+Math.max(-.24,Math.min(.26,comp))+collapseY,w.localPos.z+pushZ);
+        if(sd>0.06){
+          let wob=Math.sin(w.spinGroup.rotation.x)*sd*0.18;
+          // Heavily splayed/canted broken wheel geometry matching BeamNG reference!
+          w.camberGroup.rotation.z=w.sgn*(sd*0.44+sd*sd*0.14)+wob*0.65;
+          w.camberGroup.rotation.y=w.sgn*(sd*0.34)+wob;
         }else{
           w.camberGroup.rotation.set(0,0,0);
         }
       }
 
-      // BeamNG Radiator Steam & Engine Smoke from under the hood!
-      if(dmgState.engine>0.32){
-        let rate=6+dmgState.engine*18;
+      // Thick Billowing White Radiator Steam directly from the smashed front radiator core!
+      if(dmgState.radiator>0.24){
+        let sRate=9+dmgState.radiator*24;
+        radSteamAccum+=dt*sRate;
+        if(radSteamAccum>=1){
+          radSteamAccum-=1;
+          hoodWorldPos.set((Math.random()-.5)*.46,0.74+Math.random()*.18,-1.74).applyMatrix4(i.matrixWorld);
+          let sv=carForward.clone().multiplyScalar(speedKmh*0.035).add(new G((Math.random()-.5)*0.95,2.4+dmgState.radiator*2.2+Math.random()*.9,(Math.random()-.5)*0.95));
+          // Pure white-grey steam (low darkness = 0.08..0.24!)
+          spawnSmoke(hoodWorldPos,sv,0.08+dmgState.radiator*0.16);
+        }
+      }
+      // Darker oily engine smoke rising from under the buckled hood when engine is severely damaged!
+      if(dmgState.engine>0.46){
+        let rate=5+dmgState.engine*15;
         smokeAccum+=dt*rate;
         if(smokeAccum>=1){
           smokeAccum-=1;
-          hoodWorldPos.set((Math.random()-.5)*.45,1.02,-1.45).applyMatrix4(i.matrixWorld);
-          let sv=carForward.clone().multiplyScalar(speedKmh*0.04).add(new G((Math.random()-.5)*1.1,2.2+dmgState.engine*1.8+(Math.random()*.8),(Math.random()-.5)*1.1));
-          spawnSmoke(hoodWorldPos,sv,dmgState.engine);
+          hoodWorldPos.set((Math.random()-.5)*.48,1.02,-1.38).applyMatrix4(i.matrixWorld);
+          let sv=carForward.clone().multiplyScalar(speedKmh*0.04).add(new G((Math.random()-.5)*1.1,2.2+dmgState.engine*1.9+(Math.random()*.8),(Math.random()-.5)*1.1));
+          spawnSmoke(hoodWorldPos,sv,0.38+dmgState.engine*0.58);
         }
       }
 
@@ -12021,7 +12162,7 @@ e.crashEvents.push({lx:Et.clamp(hlx,-.95,.95),ly:.68,lz:Et.clamp(hlz,-2.05,2.05)
       hit_boulder:`BOULDER!`,hit_meteor:`METEORITE!`,hit_cane:`CANDY CANE!`,hit_log:`LOG!`,
       rst_loop:`LOOP EJECT — RESET...`,rst_cork:`CORKSCREW EJECT — RESET...`,rst_hole:`ROTTEN PLANK — RESET...`,rst_curve:`OFF THE CURVE — RESET...`,rst_fall:`FALL — RESET...`,
       ej_loop:`LOOP EJECT!`,ej_cork:`CORKSCREW EJECT!`,ej_hole:`ROTTEN PLANK!`,ej_curve:`OFF THE CURVE!`,
-      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgEngine:`🔥 ENGINE DAMAGED!`,dmgSusp:`🛞 SUSPENSION BENT!`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading GT-R Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · GT-R Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`
+      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgRadiator:`Radiator damaged`,dmgBumperHang:`Front bumper loose`,dmgHeadlight:`Headlight shattered`,dmgWindshield:`Windshield shattered`,dmgEngine:`Engine broken`,dmgSusp:`Front suspension damaged`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading GT-R Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · GT-R Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`
     },
     de:{
       eyebrow:`WRC · PUMPTRACK · 360° LOOPING & SCHRAUBEN`,
@@ -12061,7 +12202,7 @@ e.crashEvents.push({lx:Et.clamp(hlx,-.95,.95),ly:.68,lz:Et.clamp(hlz,-2.05,2.05)
       hit_boulder:`FELSBROCKEN!`,hit_meteor:`METEORIT!`,hit_cane:`ZUCKERSTANGE!`,hit_log:`BAUMSTAMM!`,
       rst_loop:`AUS DEM LOOPING — RESET...`,rst_cork:`AUS DER SCHRAUBE — RESET...`,rst_hole:`MORSCHES BRETT — RESET...`,rst_curve:`AUS DER KURVE — RESET...`,rst_fall:`ABSTURZ — RESET...`,
       ej_loop:`AUS DEM LOOPING!`,ej_cork:`AUS DER SCHRAUBE!`,ej_hole:`MORSCHES BRETT!`,ej_curve:`AUS DER KURVE!`,
-      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgEngine:`🔥 MOTORSCHADEN!`,dmgSusp:`🛞 AUFHÄNGUNG VERBOGEN!`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`GT-R Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · GT-R Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`
+      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgRadiator:`Kühler beschädigt`,dmgBumperHang:`Stoßstange hängt lose`,dmgHeadlight:`Scheinwerfer zersplittert`,dmgWindshield:`Windschutzscheibe gesplittert`,dmgEngine:`Motorschaden`,dmgSusp:`Radaufhängung verbogen`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`GT-R Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · GT-R Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`
     }
   };
   let lang=`en`;
@@ -12283,7 +12424,7 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
       let cr=car2.applyImpact(cev,st2.vel);
       if(cev.worldPos)np.burst(cev.worldPos,new G(0,1,0),new G(1,0,0),Math.min(1.8,cev.intensity*1.25),st2.vel,st2.pos.y);
       if(xm<=0){rp.playCrash(cev.intensity,cr.hasGlass);xm=.14;}
-      if(cr.alerts&&cr.alerts.length)ban2(window.__t(cr.alerts[0]),1.9,!0);
+      if(cr.alerts&&cr.alerts.length){if(car2===Qf&&window.__pushDmgToast){for(let ak of cr.alerts)window.__pushDmgToast(window.__t(ak),ak===`dmgEngine`||ak===`dmgRadiator`||ak===`dmgHoodOff`||ak===`dmgBumper`);}ban2(window.__t(cr.alerts[0]),1.9,!0);}
     }
     st2.crashEvents.length=0;
     if(car2===Qf&&window.__syncDmgHud)window.__syncDmgHud(Qf.getDamageState());
@@ -12392,28 +12533,43 @@ ih(Qf,y,e),r&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){let r=Math.fl
   let card=document.getElementById(`hud-damage-card`);
   let pctEl=document.getElementById(`dmg-pct`);
   let btnRep=document.getElementById(`btn-repair`);
+  let toastBox=document.getElementById(`beamng-dmg-log`);
   let zFront=document.getElementById(`dmg-z-front`),zHood=document.getElementById(`dmg-z-hood`),
+      zRad=document.getElementById(`dmg-z-rad`),zEng=document.getElementById(`dmg-z-eng`),
       zRoof=document.getElementById(`dmg-z-roof`),zLeft=document.getElementById(`dmg-z-left`),
       zRight=document.getElementById(`dmg-z-right`),zRear=document.getElementById(`dmg-z-rear`),
       wEls=[document.getElementById(`dmg-w-fl`),document.getElementById(`dmg-w-fr`),document.getElementById(`dmg-w-rl`),document.getElementById(`dmg-w-rr`)];
   function col(v){
     if(v<.08)return`#22c55e`;
     if(v<.34)return`#eab308`;
-    if(v<.64)return`#f97316`;
+    if(v<.62)return`#f97316`;
     return`#ef4444`;
+  }
+  function pushToast(text,critical=!1){
+    if(!toastBox||!text)return;
+    let row=document.createElement(`div`);
+    row.className=`bng-toast`+(critical?` is-crit`:``);
+    row.innerHTML=`<span class="bng-ico">!</span><span class="bng-msg"></span>`;
+    row.querySelector(`.bng-msg`).textContent=text;
+    toastBox.prepend(row);
+    while(toastBox.children.length>4)toastBox.lastElementChild.remove();
+    setTimeout(()=>{row.classList.add(`is-out`);setTimeout(()=>row.remove(),320);},4200);
   }
   function sync(d){
     if(!d)return;
     let hp=Math.max(0,Math.round((1-d.total)*100));
     if(pctEl){pctEl.textContent=`${hp}%`;pctEl.style.color=col(d.total);}
     if(zFront)zFront.setAttribute(`fill`,col(d.front));
-    if(zHood)zHood.setAttribute(`fill`,col(Math.max(d.engine,d.front*.8)));
+    if(zHood)zHood.setAttribute(`fill`,col(Math.max(d.front*.88,d.fl*.55,d.fr*.55)));
+    if(zRad)zRad.setAttribute(`fill`,col(d.radiator||0));
+    if(zEng)zEng.setAttribute(`fill`,col(d.engine||0));
     if(zRoof)zRoof.setAttribute(`fill`,col(d.roof));
-    if(zLeft)zLeft.setAttribute(`fill`,col(Math.max(d.left,d.fl*.5,d.rl*.5)));
-    if(zRight)zRight.setAttribute(`fill`,col(Math.max(d.right,d.fr*.5,d.rr*.5)));
+    if(zLeft)zLeft.setAttribute(`fill`,col(Math.max(d.left,d.fl*.6,d.rl*.5)));
+    if(zRight)zRight.setAttribute(`fill`,col(Math.max(d.right,d.fr*.6,d.rr*.5)));
     if(zRear)zRear.setAttribute(`fill`,col(d.rear));
     for(let k=0;k<4;k++)if(wEls[k])wEls[k].setAttribute(`fill`,col(d.susp[k]||0));
     if(card)card.classList.toggle(`is-damaged`,d.total>.04);
+    if(d.total<.01&&toastBox&&toastBox.children.length)toastBox.innerHTML=``;
   }
   let doRepair=()=>{
     if(typeof dm===`undefined`||!dm||hm===`finished`)return;
@@ -12423,6 +12579,7 @@ ih(Qf,y,e),r&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){let r=Math.fl
   btnRep&&btnRep.addEventListener(`click`,doRepair);
   card&&card.addEventListener(`click`,doRepair);
   window.__syncDmgHud=sync;
+  window.__pushDmgToast=pushToast;
   sync(Qf.getDamageState());
 })();
 
@@ -13420,6 +13577,11 @@ body[data-track=halloween]{--bg-glass:#1a0a29d4;--bg-glass-strong:#180926f0;--ac
 .dmg-card{background:var(--bg-glass);-webkit-backdrop-filter:blur(12px);border:1px solid var(--border-subtle);border-radius:10px;padding:6px 8px;display:flex;align-items:center;gap:8px;cursor:pointer;transition:border-color .18s,background .18s,opacity .18s;opacity:.82}
 .dmg-card:hover,.dmg-card.is-damaged{opacity:1;border-color:#f9731688}
 .dmg-card svg{width:34px;height:62px;display:block;flex-shrink:0}
+.bng-toast-stack{display:flex;flex-direction:column;gap:5px;margin-top:4px;pointer-events:none;max-width:240px}
+.bng-toast{display:flex;align-items:center;gap:8px;background:rgba(16,18,22,0.86);backdrop-filter:blur(8px);border-left:3px solid #f97316;border-radius:4px;padding:5px 10px;font-size:12px;font-weight:700;color:#f3f4f6;letter-spacing:.01em;box-shadow:0 4px 14px rgba(0,0,0,.45);transition:opacity .28s,transform .28s}
+.bng-toast.is-crit{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(127,29,29,0.72),rgba(16,18,22,0.88))}
+.bng-toast.is-out{opacity:0;transform:translateX(-12px)}
+.bng-ico{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.14);font-weight:900;font-size:11px;flex-shrink:0}
 .dmg-meta{display:flex;flex-direction:column;gap:2px;line-height:1.15}
 .dmg-title{font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--text-muted);text-transform:uppercase}
 .dmg-pct{font-size:15px;font-weight:900;color:#22c55e}
@@ -13722,6 +13884,8 @@ body[data-loading="1"] .touch-controls{opacity:0!important;visibility:hidden!imp
           <rect id="dmg-w-rr" x="49" y="72" width="9" height="20" rx="3" fill="#22c55e"/>
           <path id="dmg-z-front" d="M16 5 Q30 1 44 5 L47 16 L13 16 Z" fill="#22c55e" stroke="#0d0c0b" stroke-width="1.5"/>
           <path id="dmg-z-hood" d="M14 17 L46 17 L44 41 L16 41 Z" fill="#22c55e" stroke="#0d0c0b" stroke-width="1.5"/>
+          <rect id="dmg-z-rad" x="20" y="18.5" width="20" height="5" rx="1.5" fill="#22c55e" stroke="#0d0c0b" stroke-width="1"/>
+          <rect id="dmg-z-eng" x="22" y="25" width="16" height="13" rx="2.5" fill="#22c55e" stroke="#0d0c0b" stroke-width="1"/>
           <path id="dmg-z-left" d="M12 18 L16 42 L16 84 L12 94 Z" fill="#22c55e" stroke="#0d0c0b" stroke-width="1.5"/>
           <path id="dmg-z-right" d="M48 18 L44 42 L44 84 L48 94 Z" fill="#22c55e" stroke="#0d0c0b" stroke-width="1.5"/>
           <path id="dmg-z-roof" d="M17 42 L43 42 L42 82 L18 82 Z" fill="#22c55e" stroke="#0d0c0b" stroke-width="1.5"/>
@@ -13733,6 +13897,7 @@ body[data-loading="1"] .touch-controls{opacity:0!important;visibility:hidden!imp
           <span class="dmg-hint" data-i18n="dmgRepairHint">[F] Repair</span>
         </div>
       </div>
+      <div id="beamng-dmg-log" class="bng-toast-stack" aria-live="polite"></div>
     </section>
 
     <!-- Top-Center: Clean Minimalist Rally Navigation -->
