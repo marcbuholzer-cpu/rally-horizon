@@ -12907,23 +12907,28 @@ function Of(e,t={}){
   e.add(r);
   let Ze=new G,hoodWorldPos=new G;
 
-  // Articulated Driver-Side (Left) Door Panel for smooth Enter & Exit Car animations!
-  let driverDoorPivot=new K;driverDoorPivot.position.set(-0.96,0.68,-0.74);i.add(driverDoorPivot);
-  let doorPanelMat=new Z({color:0x132240,roughness:0.24,metalness:0.55});
-  let doorStripeMat=new Z({color:0xf97316,roughness:0.35,metalness:0.18});
-  let doorGlassMat=new Z({color:0x0f172a,roughness:0.08,metalness:0.75,transparent:!0,opacity:0.58});
-  let dBody=new J(new Y(0.08,0.52,1.18),doorPanelMat);dBody.position.set(0.02,0.02,0.59);dBody.castShadow=!0;driverDoorPivot.add(dBody);
-  let dTrim=new J(new Y(0.095,0.09,1.16),doorStripeMat);dTrim.position.set(0.015,-0.10,0.59);driverDoorPivot.add(dTrim);
-  let dWin=new J(new Y(0.045,0.34,0.92),doorGlassMat);dWin.position.set(0.08,0.42,0.62);dWin.rotation.z=-0.24;driverDoorPivot.add(dWin);
-  let dHandle=new J(new Y(0.05,0.05,0.16),d);dHandle.position.set(-0.02,0.12,0.92);driverDoorPivot.add(dHandle);
+  // Articulated Driver-Side (Left) Door Panel for realistic Enter & Exit Car animations!
+  let driverDoorPivot=new K;driverDoorPivot.position.set(-0.96,0.70,-0.74);i.add(driverDoorPivot);
+  let doorPanelMat=new Z({color:0x1b2e52,roughness:0.16,metalness:0.68});
+  let doorInnerMat=new Z({color:0x111827,roughness:0.78,metalness:0.18});
+  let doorStripeMat=new Z({color:0xf97316,roughness:0.28,metalness:0.22});
+  let doorWhiteMat=new Z({color:0xf1f5f9,roughness:0.25,metalness:0.15});
+  let doorGlassMat=new Z({color:0x0b1324,roughness:0.06,metalness:0.82,transparent:!0,opacity:0.62});
+  let dBody=new J(new Y(0.07,0.52,1.16),doorPanelMat);dBody.position.set(0.01,0.02,0.58);dBody.castShadow=!0;driverDoorPivot.add(dBody);
+  let dInner=new J(new Y(0.035,0.46,1.08),doorInnerMat);dInner.position.set(0.055,0.02,0.58);driverDoorPivot.add(dInner);
+  let dTrim=new J(new Y(0.082,0.085,1.14),doorStripeMat);dTrim.position.set(0.006,-0.10,0.58);driverDoorPivot.add(dTrim);
+  let dLineW=new J(new Y(0.080,0.032,1.14),doorWhiteMat);dLineW.position.set(0.007,-0.03,0.58);driverDoorPivot.add(dLineW);
+  let dWin=new J(new Y(0.04,0.34,0.90),doorGlassMat);dWin.position.set(0.075,0.41,0.60);dWin.rotation.z=-0.24;driverDoorPivot.add(dWin);
+  let dFrame=new J(new Y(0.048,0.038,0.92),doorInnerMat);dFrame.position.set(0.115,0.57,0.60);driverDoorPivot.add(dFrame);
+  let dHandle=new J(new Y(0.045,0.042,0.16),doorWhiteMat);dHandle.position.set(-0.035,0.12,0.92);driverDoorPivot.add(dHandle);
   driverDoorPivot.visible=!1;
 
   return{
     root:r,bodyGroup:i,wheels:Ie,wheelRadius:Fe,
     setDoorOpen(frac){
       let cl=Et.clamp(frac,0,1);
-      driverDoorPivot.visible=cl>0.015;
-      driverDoorPivot.rotation.y=-cl*1.08;
+      driverDoorPivot.visible=cl>0.012;
+      driverDoorPivot.rotation.y=-cl*1.20; // Wide 69° realistic door swing!
     },
     applyImpact,repair,updateDebris,
     getDamageState:()=>dmgState,
@@ -13811,10 +13816,6 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
       if(nd.name===`bolt_action_rifle_7_62_bullet_54mm`)ng.visible=!1;
       rg.add(ng);
     }
-    // Tactical dark leather/nylon carrying sling strap along bottom of rifle
-    let slingMat=new Z({color:0x1c1917,roughness:0.9});
-    let sling=new J(new Y(0.76,0.014,0.026),slingMat);sling.position.set(-0.08,-0.082,0.018);rg.add(sling);
-
     // Normalize Poly Haven rifle orientation:
     // Original Poly Haven rifle points along +X (buttstock at x=-0.63, muzzle tip at x=+0.60, receiver center ~x=-0.15, y=0).
     // Wrap inside `orientGrp` so local -Z = MUZZLE FORWARD, +Y = UP, +X = RIGHT!
@@ -13829,8 +13830,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
       boltAOrigPos:boltA?boltA.position.clone():new G,
       boltBOrigPos:boltB?boltB.position.clone():new G,
       boltAOrigRot:boltA?boltA.rotation.clone():new cn,
-      muzzleLocal:new G(0,0.042,-0.74),
-      ejectLocal:new G(0.032,0.055,-0.09)
+      muzzleLocal:new G(0,0.042,-0.476),
+      ejectLocal:new G(0.038,0.052,0.34)
     };
   }
 
@@ -13921,14 +13922,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     let clipRun=clips.Run||clipWalk;
 
     // Reusable scratch math objects (zero per-frame GC!)
-    let tmpQ=new Dt,tmpQ2=new Dt,tmpQ3=new Dt,tmpV=new G,tmpV2=new G,tmpV3=new G,tmpE=new cn;
-    // Pre-computed exact clean Mixamo Aiming Arm Quaternions (right hand on rifle grip, left hand supporting wrapped forend!)
-    let qAimRSh=new Dt().setFromEuler(new cn(0.08,0.18,0.14,`YXZ`));
-    let qAimRArm=new Dt().setFromEuler(new cn(1.18,-0.26,0.34,`YXZ`));
-    let qAimRFore=new Dt().setFromEuler(new cn(0.68,0.18,-0.82,`YXZ`));
-    let qAimLSh=new Dt().setFromEuler(new cn(-0.10,-0.16,0.12,`YXZ`));
-    let qAimLArm=new Dt().setFromEuler(new cn(-1.12,0.22,0.28,`YXZ`));
-    let qAimLFore=new Dt().setFromEuler(new cn(-0.78,-0.12,0.42,`YXZ`));
+    let tmpQ=new Dt,tmpQ2=new Dt,tmpQ3=new Dt,tmpQ4=new Dt,tmpV=new G,tmpV2=new G,tmpV3=new G,tmpE=new cn;
+    // Idle clip has hips turned -43.3° around vertical (+Z in N0 space); pre-correct so driver faces 100% straight forward (-Z)!
+    let qIdleFix=new Dt().setFromAxisAngle(new G(0,0,1),0.756);
+    // Finger bone IDs for curling hands naturally around rifle grip & wooden forend!
+    let rFingerIds=[42,43,44,46,47,48,50,51,52,54,55,56];
+    let lFingerIds=[18,19,20,22,23,24,26,27,28,30,31,32];
 
     function sampleTrack(tr,t){
       let times=tr.times,n=times.length;
@@ -13957,8 +13956,74 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
       return!0;
     }
 
-    function updateSkin(idleT,walkPhase,moveBlend,runBlend,airBlend,aimBlend,drawBlend,aimPitch,recoilAmt,boltCycleAmt,sitBlend,isFirstPerson){
-      // 1. Sample REAL Mixamo clips: Idle <-> Walk <-> Run (smooth athletic human motion, ZERO T-pose!)
+    function updateSubtreeMatrices(rootIdx){
+      let stack=[rootIdx];
+      while(stack.length){
+        let idx=stack.pop(),nd=nodes[idx];
+        nd.localM.compose(nd.curT,nd.curR,nd.curS);
+        if(nd.parent>=3)nd.worldM.multiplyMatrices(nodes[nd.parent].worldM,nd.localM);
+        else nd.worldM.copy(nd.localM);
+        for(let c of nd.children)stack.push(c);
+      }
+    }
+
+    // Exact 2-Bone Analytical Arm IK in N0-cm space (places Hand millimeter-exact on Rifle Grip / Forend / Bolt Handle / Door Handle!)
+    let ikA=new G,ikB=new G,ikC=new G,ikD=new G,ikDir=new G,ikPole=new G,ikBend=new G,ikGoalB=new G;
+    let ikCurU=new G,ikDesU=new G,ikCurL=new G,ikDesL=new G;
+    let ikPQ=new Dt,ikPQInv=new Dt,ikDQ=new Dt,ikLocD=new Dt,ikTargetQ=new Dt,ikScl=new G,ikPos=new G;
+    function toN0Cm(vMeters,out){return out.set(vMeters.x*100,-vMeters.z*100,vMeters.y*100);}
+    function solveTwoBoneIK(upperIdx,lowerIdx,handIdx,targetM,poleM,blend){
+      if(blend<0.01)return;
+      let uNd=nodes[upperIdx],lNd=nodes[lowerIdx],hNd=nodes[handIdx];
+      let tN0=toN0Cm(targetM,new G),pN0=toN0Cm(poleM,new G);
+      ikA.setFromMatrixPosition(uNd.worldM);
+      ikB.setFromMatrixPosition(lNd.worldM);
+      ikC.setFromMatrixPosition(hNd.worldM);
+      let len1=ikA.distanceTo(ikB),len2=ikB.distanceTo(ikC);
+      if(len1<1||len2<1)return;
+
+      ikD.subVectors(tN0,ikA);
+      let rawD=ikD.length();
+      if(rawD<1e-3)return;
+      ikDir.copy(ikD).divideScalar(rawD);
+      let d=Et.clamp(rawD,Math.abs(len1-len2)+1.5,(len1+len2)*0.992);
+      let cosA=Et.clamp((len1*len1+d*d-len2*len2)/(2*len1*d),-1,1);
+      let sinA=Math.sqrt(Math.max(0,1-cosA*cosA));
+
+      // Project pole vector perpendicular to shoulder->target line so elbow bends naturally downward!
+      ikPole.subVectors(pN0,ikA);
+      ikBend.copy(ikPole).addScaledVector(ikDir,-ikPole.dot(ikDir));
+      if(ikBend.lengthSq()<1e-4)ikBend.set(0,0,-1);
+      ikBend.normalize();
+      ikGoalB.copy(ikA).addScaledVector(ikDir,len1*cosA).addScaledVector(ikBend,len1*sinA);
+
+      // Step 1: Rotate Upper Arm so A->B points exactly to A->ikGoalB!
+      ikCurU.subVectors(ikB,ikA).normalize();
+      ikDesU.subVectors(ikGoalB,ikA).normalize();
+      ikDQ.setFromUnitVectors(ikCurU,ikDesU);
+      nodes[uNd.parent].worldM.decompose(ikPos,ikPQ,ikScl);
+      ikPQInv.copy(ikPQ).invert();
+      ikLocD.copy(ikPQInv).multiply(ikDQ).multiply(ikPQ);
+      ikTargetQ.copy(ikLocD).multiply(uNd.curR);
+      uNd.curR.slerp(ikTargetQ,blend);
+      updateSubtreeMatrices(upperIdx);
+
+      // Step 2: Rotate Forearm so B2->C2 points exactly to B2->tN0!
+      ikB.setFromMatrixPosition(lNd.worldM);
+      ikC.setFromMatrixPosition(hNd.worldM);
+      ikCurL.subVectors(ikC,ikB).normalize();
+      ikDesL.subVectors(tN0,ikB).normalize();
+      ikDQ.setFromUnitVectors(ikCurL,ikDesL);
+      uNd.worldM.decompose(ikPos,ikPQ,ikScl);
+      ikPQInv.copy(ikPQ).invert();
+      ikLocD.copy(ikPQInv).multiply(ikDQ).multiply(ikPQ);
+      ikTargetQ.copy(ikLocD).multiply(lNd.curR);
+      lNd.curR.slerp(ikTargetQ,blend);
+      updateSubtreeMatrices(lowerIdx);
+    }
+
+    function updateSkin(idleT,walkPhase,moveBlend,runBlend,airBlend,aimBlend,drawBlend,aimPitch,recoilAmt,boltCycleAmt,sitBlend,isFirstPerson,ikCfg){
+      // 1. Sample REAL Mixamo clips: Idle (yaw-corrected straight forward!) <-> Walk <-> Run!
       let it=((idleT%clipIdle.duration)+clipIdle.duration)%clipIdle.duration;
       let wt=((walkPhase*clipWalk.duration)%clipWalk.duration+clipWalk.duration)%clipWalk.duration;
       let rt=((walkPhase*clipRun.duration)%clipRun.duration+clipRun.duration)%clipRun.duration;
@@ -13966,6 +14031,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         let nd=nodes[i];
         nd.curT.copy(nd.restT);nd.curR.copy(nd.restR);nd.curS.copy(nd.restS);
         evalClipNode(clipIdle,i,it,nd.curT,nd.curR);
+        // Cancel Soldier.glb Idle's -43.3° sideways stance twist so driver ALWAYS faces straight forward!
+        if(i===3)nd.curR.premultiply(qIdleFix);
         if(moveBlend>0.01){
           tmpV3.copy(nd.curT);tmpQ3.copy(nd.curR);
           let hasW=evalClipNode(clipWalk,i,wt,tmpV3,tmpQ3);
@@ -13983,67 +14050,53 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         }
       }
 
-      // Square hips cleanly toward forward (-Z) when aiming or entering/exiting car so chest aligns straight with target!
-      let squareAmt=Math.max(aimBlend,sitBlend,drawBlend*0.65)*(1-moveBlend*0.45);
-      if(squareAmt>0.01){
-        nodes[3].curR.slerp(nodes[3].restR,squareAmt*0.85);
-      }
-
       // 2. Jump / Airborne athletic leg tuck!
       if(airBlend>0.01){
-        tmpQ.setFromEuler(tmpE.set(-0.48*airBlend,0,0));nodes[63].curR.multiply(tmpQ); // R thigh forward
-        tmpQ.setFromEuler(tmpE.set(0.72*airBlend,0,0));nodes[64].curR.multiply(tmpQ);  // R knee bent
-        tmpQ.setFromEuler(tmpE.set(-0.30*airBlend,0,0));nodes[58].curR.multiply(tmpQ); // L thigh forward
-        tmpQ.setFromEuler(tmpE.set(0.55*airBlend,0,0));nodes[59].curR.multiply(tmpQ);  // L knee bent
+        tmpQ.setFromEuler(tmpE.set(-0.48*airBlend,0,0));nodes[63].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(0.72*airBlend,0,0));nodes[64].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(-0.30*airBlend,0,0));nodes[58].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(0.55*airBlend,0,0));nodes[59].curR.multiply(tmpQ);
       }
 
-      // 3. Car Enter / Exit crouching & seated driving pose!
-      if(sitBlend>0.01){
-        nodes[3].curT.z-=26*sitBlend; // drop hips 26 cm into driver bucket seat
-        tmpQ.setFromEuler(tmpE.set(0.20*sitBlend,0,0));nodes[4].curR.multiply(tmpQ);   // slight forward duck under door frame
-        tmpQ.setFromEuler(tmpE.set(-1.18*sitBlend,0,0));nodes[58].curR.multiply(tmpQ); // L thigh seated
-        tmpQ.setFromEuler(tmpE.set(1.22*sitBlend,0,0));nodes[59].curR.multiply(tmpQ);  // L knee bent
-        tmpQ.setFromEuler(tmpE.set(-1.18*sitBlend,0,0));nodes[63].curR.multiply(tmpQ); // R thigh seated
-        tmpQ.setFromEuler(tmpE.set(1.22*sitBlend,0,0));nodes[64].curR.multiply(tmpQ);  // R knee bent
+      // 3. Car Enter / Exit realistic ducking & bucket-seat driving posture!
+      let duckAmt=(ikCfg&&ikCfg.duckBlend)||0;
+      if(sitBlend>0.01||duckAmt>0.01){
+        nodes[3].curT.z-=26*sitBlend+8*duckAmt;
+        tmpQ.setFromEuler(tmpE.set((0.18*sitBlend+0.34*duckAmt),0,0));nodes[4].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(0.20*duckAmt,0,0));nodes[5].curR.multiply(tmpQ);
+        if(sitBlend>0.01){
+          tmpQ.setFromEuler(tmpE.set(-1.20*sitBlend,0,0));nodes[58].curR.multiply(tmpQ);
+          tmpQ.setFromEuler(tmpE.set(1.24*sitBlend,0,0));nodes[59].curR.multiply(tmpQ);
+          tmpQ.setFromEuler(tmpE.set(-1.20*sitBlend,0,0));nodes[63].curR.multiply(tmpQ);
+          tmpQ.setFromEuler(tmpE.set(1.24*sitBlend,0,0));nodes[64].curR.multiply(tmpQ);
+        }
       }
 
-      // 4. Cool Over-The-Shoulder Rifle Draw / Holster Arm Reach (`drawBlend`)!
-      if(drawBlend>0.01){
-        let reach=Math.sin(drawBlend*Math.PI);
+      // 4. Cool Over-The-Shoulder Rifle Draw / Holster Reach (`drawBlend`)!
+      if(drawBlend>0.01&&aimBlend<0.85){
+        let reach=Math.sin(drawBlend*Math.PI)*(1-aimBlend*0.6);
         tmpQ.copy(nodes[35].restR).multiply(tmpQ2.setFromEuler(tmpE.set(-0.55,0.45,-1.25,`YXZ`)));
-        nodes[35].curR.slerp(tmpQ,reach*0.92);
+        nodes[35].curR.slerp(tmpQ,reach*0.90);
         tmpQ.copy(nodes[36].restR).multiply(tmpQ2.setFromEuler(tmpE.set(0.45,0,-1.45,`YXZ`)));
-        nodes[36].curR.slerp(tmpQ,reach*0.92);
+        nodes[36].curR.slerp(tmpQ,reach*0.90);
       }
 
-      // 5. Two-Handed Rifle Aim Stance + Pitch Tracking + Recoil + Bolt-Action Hand Cycling!
+      // 5. Realistic Bladed Marksman Torso & Cheek-Weld Head Alignment when Aiming!
       if(aimBlend>0.01){
         let pCl=Et.clamp(aimPitch,-0.62,0.62);
-        let boltLift=Math.sin(boltCycleAmt*Math.PI);
-        // Spine2 & Neck/Head track vertical aim pitch + sharp recoil kick!
-        tmpQ.setFromEuler(tmpE.set((-pCl*0.42+recoilAmt*0.14)*aimBlend,-0.18*aimBlend,0,`YXZ`));
-        nodes[6].curR.multiply(tmpQ);
-        tmpQ.setFromEuler(tmpE.set(-pCl*0.35*aimBlend,0.16*aimBlend,0,`YXZ`));
-        nodes[7].curR.multiply(tmpQ);
-        // Right shoulder + arm raised cleanly to rifle grip & stock (animates bolt-cycle lift!)
-        tmpQ.copy(nodes[34].restR).multiply(qAimRSh);
-        nodes[34].curR.slerp(tmpQ,aimBlend);
-        tmpQ.copy(nodes[35].restR).multiply(qAimRArm);
-        if(boltLift>0.01)tmpQ.multiply(tmpQ2.setFromEuler(tmpE.set(-0.22*boltLift,0.28*boltLift,-0.18*boltLift)));
-        nodes[35].curR.slerp(tmpQ,aimBlend);
-        tmpQ.copy(nodes[36].restR).multiply(qAimRFore);
-        if(boltLift>0.01)tmpQ.multiply(tmpQ2.setFromEuler(tmpE.set(0.32*boltLift,0,-0.35*boltLift)));
-        nodes[36].curR.slerp(tmpQ,aimBlend);
-        // Left shoulder + support arm extended cleanly under the Poly Haven wrapped forend!
-        tmpQ.copy(nodes[10].restR).multiply(qAimLSh);
-        nodes[10].curR.slerp(tmpQ,aimBlend);
-        tmpQ.copy(nodes[11].restR).multiply(qAimLArm);
-        nodes[11].curR.slerp(tmpQ,aimBlend);
-        tmpQ.copy(nodes[12].restR).multiply(qAimLFore);
-        nodes[12].curR.slerp(tmpQ,aimBlend);
+        // Slightly blade torso (+24° right so left shoulder pushes forward to support forend & right shoulder pocket receives buttstock!)
+        tmpQ.setFromEuler(tmpE.set(0.08*aimBlend,-0.22*aimBlend,0,`YXZ`));nodes[4].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set((-pCl*0.44+recoilAmt*0.12)*aimBlend,-0.22*aimBlend,0,`YXZ`));nodes[6].curR.multiply(tmpQ);
+        // Counter-rotate Neck/Head back onto the scope + slight right cheek-weld tilt!
+        tmpQ.setFromEuler(tmpE.set(-pCl*0.32*aimBlend,0.40*aimBlend,0.14*aimBlend,`YXZ`));nodes[7].curR.multiply(tmpQ);
+        // Curl fingers cleanly around pistol grip (right) & wooden forend (left)!
+        let fQ=tmpQ4.setFromEuler(tmpE.set(0,0,0.88*aimBlend));
+        for(let fid of rFingerIds)nodes[fid].curR.multiply(fQ);
+        let lFQ=tmpQ4.setFromEuler(tmpE.set(0,0,0.62*aimBlend));
+        for(let fid of lFingerIds)nodes[fid].curR.multiply(lFQ);
       }
 
-      // 6. Compute skeleton world matrices in N0 (cm) space (topological order: parent < child for i >= 3!)
+      // 6. Compute base skeleton world matrices in N0 (cm) space!
       for(let i=3;i<nodes.length;i++){
         let nd=nodes[i];
         nd.localM.compose(nd.curT,nd.curR,nd.curS);
@@ -14051,13 +14104,37 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         else nd.worldM.copy(nd.localM);
       }
 
-      // 7. Fast 60 FPS CPU Linear-Blend Skinning for Body + Glossy Reflective Visor!
-      for(let part of skinnedParts){
-        // Hide helmet visor cleanly in First Person so camera never clips inside helmet!
-        if(part.isVisor){
-          part.mesh.visible=!isFirstPerson;
-          if(isFirstPerson)continue;
+      // 6b. Exact 2-Bone Analytical Arm IK: Lock BOTH hands directly onto Rifle Grip/Bolt & Forend (or Car Door Handle!)
+      if(aimBlend>0.01&&ikCfg&&ikCfg.rHand&&ikCfg.lHand){
+        solveTwoBoneIK(35,36,37,ikCfg.rHand,ikCfg.rPole,aimBlend);
+        solveTwoBoneIK(11,12,13,ikCfg.lHand,ikCfg.lPole,aimBlend);
+        // Orient RightHand (N37) cleanly forward & downward along rifle stock wrist/trigger guard (no upright salute!)
+        if(nodes[37]&&nodes[46]){
+          ikA.setFromMatrixPosition(nodes[37].worldM);
+          ikB.setFromMatrixPosition(nodes[46].worldM);
+          ikCurU.subVectors(ikB,ikA).normalize();
+          toN0Cm(new G(-0.15,-0.55,-0.82),ikDesU).normalize();
+          ikDQ.setFromUnitVectors(ikCurU,ikDesU);
+          nodes[36].worldM.decompose(ikPos,ikPQ,ikScl);
+          ikPQInv.copy(ikPQ).invert();
+          ikLocD.copy(ikPQInv).multiply(ikDQ).multiply(ikPQ);
+          ikTargetQ.copy(ikLocD).multiply(nodes[37].curR);
+          nodes[37].curR.slerp(ikTargetQ,aimBlend);
+          updateSubtreeMatrices(37);
         }
+      }else if(ikCfg&&ikCfg.doorReach>0.01&&ikCfg.doorTarget){
+        if(ikCfg.doorUseRight)solveTwoBoneIK(35,36,37,ikCfg.doorTarget,new G(0.45,1.05,0.10),ikCfg.doorReach);
+        else solveTwoBoneIK(11,12,13,ikCfg.doorTarget,new G(-0.45,1.05,0.10),ikCfg.doorReach);
+      }
+
+      // 7. Fast 60 FPS CPU Linear-Blend Skinning for Body + Glossy Reflective Visor!
+      let hideAllIn1PAim=(isFirstPerson&&aimBlend>0.05);
+      for(let part of skinnedParts){
+        if(hideAllIn1PAim||part.isVisor&&isFirstPerson){
+          part.mesh.visible=!1;
+          continue;
+        }
+        part.mesh.visible=!0;
         let sJ=part.skinJoints,iB=part.invBind,jM=part.jointMats;
         for(let j=0;j<sJ.length;j++){
           jM[j].multiplyMatrices(nodes[sJ[j]].worldM,iB[j]);
@@ -14067,7 +14144,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         for(let v=0;v<vc;v++){
           let v3=v*3,v4=v*4;
           let rx=rP[v3],ry=rP[v3+1],rz=rP[v3+2];
-          // Hide helmet/head vertices (Z > 152 cm in bind pose) cleanly in First Person!
+          // Hide helmet/head vertices (Z > 150 cm in bind pose) cleanly in First Person!
           if(isFirstPerson&&rz>150){pArr[v3]=0;pArr[v3+1]=-9999;pArr[v3+2]=0;continue;}
           let nx=rN[v3],ny=rN[v3+1],nz=rN[v3+2];
           let px=0,py=0,pz=0,onx=0,ony=0,onz=0;
@@ -14106,9 +14183,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
   // ---- ON-FOOT & RIFLE STATE MACHINE ----
   let st={
     mode:`car`, // 'car' | 'exiting_car' | 'foot' | 'entering_car'
-    animT:0,animDur:0.95,
+    animT:0,animDur:1.48,
     pos:new G,vel:new G,yaw:0,bodyYaw:0,aimPitch:0,
-    grounded:!0,walkPhase:0,stepAccum:0,moveBlend:0,airBlend:0,
+    orbitPitch:0.18,orbitDist:0,
+    grounded:!0,walkPhase:0,stepAccum:0,moveBlend:0,runBlend:0,airBlend:0,
     // Rifle state: 'back' | 'drawing' | 'aim' | 'holstering'
     rifleState:`back`,rifleT:0,
     ammo:5,maxAmmo:5,reloading:!1,reloadT:0,
@@ -14117,17 +14195,18 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     enterStartPos:new G,enterStartYaw:0,
     camPos:new G,camLook:new G,
     hitFeedbackT:0,
-    mouseDragging:!1,mouseAiming:!1,lastMouseX:0,lastMouseY:0
+    mouseDragging:!1,hasLastMouse:!1,lastMouseX:0,lastMouseY:0
   };
 
-  // Helper: driver-side door exit world position beside the car
+  // Helper: realistic driver-side door waypoints (standPos sits cleanly BEHIND the 69° open door swing so driver NEVER clips the door!)
   function getCarDoorSpot(){
     let cPos=carPhys.state.pos,ch=carPhys.state.heading;
     let fwd=new G(-Math.sin(ch),0,-Math.cos(ch));
     let right=new G(Math.cos(ch),0,-Math.sin(ch));
-    let seatPos=cPos.clone().addScaledVector(right,-0.42).addScaledVector(fwd,0.05).add(new G(0,0.42,0));
-    let standPos=cPos.clone().addScaledVector(right,-1.78).addScaledVector(fwd,0.05);
-    return{seatPos,standPos,fwd,right,carYaw:ch};
+    let seatPos=cPos.clone().addScaledVector(right,-0.44).addScaledVector(fwd,-0.12).add(new G(0,0.34,0));
+    let sillPos=cPos.clone().addScaledVector(right,-1.18).addScaledVector(fwd,-0.32).add(new G(0,0.06,0));
+    let standPos=cPos.clone().addScaledVector(right,-1.82).addScaledVector(fwd,-0.46);
+    return{seatPos,sillPos,standPos,fwd,right,carYaw:ch};
   }
 
   function distToCar(){
@@ -14143,33 +14222,36 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     if(st.mode===`car`){
       // Cannot exit while upside down in loop/corkscrew or flying high in air!
       if(cSt.inLoop||cSt.inCorkscrew||cSt.airborne||cSt.isAbyssFall)return!0;
-      st.mode=`exiting_car`;st.animT=0;st.animDur=0.92;
+      st.mode=`exiting_car`;st.animT=0;st.animDur=1.48;
       st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;
       let sp=getCarDoorSpot();
       let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,cSt.sampleIndex,cSt.pos.y);
       sp.standPos.y=gSt.height;
       st.pos.copy(sp.seatPos);st.vel.set(0,0,0);
-      st.yaw=sp.carYaw;st.bodyYaw=sp.carYaw+Math.PI*0.5;st.aimPitch=0;
+      st.bodyYaw=sp.carYaw;
+      st.yaw=sp.carYaw+0.55; // Nice cinematic side-3/4 angle showing driver opening door & stepping out!
+      st.orbitPitch=0.22;st.orbitDist=0.2;st.aimPitch=0;
+      st.camPos.set(0,0,0);
       root.visible=!0;
       audioFx.playCarDoor&&audioFx.playCarDoor(!0);
-      Om(window.__t(`humExitCar`),1.4,!1);
+      Om(window.__t(`humExitCar`),1.5,!1);
       return!0;
     }
 
     if(st.mode===`foot`){
-      // NEAR CAR (<= 4.3m) -> ENTER CAR! (Auto-slings rifle onto back!)
+      // NEAR CAR (<= 4.3m) -> REALISTIC 5-PHASE ENTER CAR! (Auto-slings rifle onto back!)
       if(distToCar()<=4.3){
-        st.mode=`entering_car`;st.animT=0;st.animDur=0.92;
+        st.mode=`entering_car`;st.animT=0;st.animDur=1.52;
         st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;st.boltCycling=!1;st.reloading=!1;
         st.enterStartPos.copy(st.pos);st.enterStartYaw=st.bodyYaw;
-        audioFx.playCarDoor&&audioFx.playCarDoor(!0);
-        Om(window.__t(`humEnterCar`),1.4,!1);
+        Om(window.__t(`humEnterCar`),1.5,!1);
         if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)document.exitPointerLock();
         return!0;
       }
       // AWAY FROM CAR (> 4.3m) -> COOL RIFLE DRAW / HOLSTER ANIMATION + AUTO AIM MODE!
       if(st.rifleState===`back`||st.rifleState===`holstering`){
         st.rifleState=`drawing`;
+        st.aimPitch=Et.clamp(-st.orbitPitch*0.35,-0.35,0.35);
         audioFx.playBoltCycle&&audioFx.playBoltCycle();
         Om(window.__t(`humEquipRifle`),1.4,!1);
       }else if(st.rifleState===`aim`||st.rifleState===`drawing`){
@@ -14332,39 +14414,68 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     }
   }
 
-  // ---- MOUSE AIMING & SHOOTING HOOKS ON FOOT ----
+  // ---- CAR-STYLE MOUSE DRAG ORBIT + ZOOM + RIFLE AIM & SHOOT HOOKS ON FOOT ----
   let cvs=Vf&&Vf.domElement;
   if(cvs){
+    function stopHumDrag(){st.mouseDragging=!1;cvs.style.cursor=``;}
     cvs.addEventListener(`mousedown`,e=>{
-      if(st.mode!==`foot`||mm||window.__isLoading)return;
-      if(st.rifleState===`aim`){
+      if(st.mode===`car`||mm||window.__isLoading)return;
+      if(st.mode===`foot`&&st.rifleState===`aim`){
         if(e.button===0){
           e.preventDefault();e.stopPropagation();
           fireRifle(dm,Uf);
-          // Request smooth pointer lock on aim click if available (safe no-op if blocked!)
           try{if(document.pointerLockElement!==cvs&&cvs.requestPointerLock)cvs.requestPointerLock();}catch{}
         }else if(e.button===2){
           e.preventDefault();e.stopPropagation();
           st.scopeZoom=!st.scopeZoom;
         }
       }else if(e.button===0||e.button===2){
-        st.mouseDragging=!0;st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
+        // Hold Left (or Right) Mouse Button & drag to orbit 360° around the character (just like the car!)
+        e.preventDefault();e.stopPropagation();
+        st.mouseDragging=!0;st.hasLastMouse=!0;st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
+        cvs.style.cursor=`grabbing`;
       }
     },!0);
-    window.addEventListener(`mousemove`,e=>{
-      if(st.mode!==`foot`||mm)return;
-      let isLocked=(document.pointerLockElement===cvs);
-      let isAim=(st.rifleState===`aim`);
-      if(!isLocked&&!st.mouseDragging&&!isAim)return;
-      let dx=isLocked?(e.movementX||0):(e.movementX!==void 0&&isAim?e.movementX:(e.clientX-st.lastMouseX));
-      let dy=isLocked?(e.movementY||0):(e.movementY!==void 0&&isAim?e.movementY:(e.clientY-st.lastMouseY));
-      st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
-      if(Math.abs(dx)>120||Math.abs(dy)>120)return;
-      let sens=st.scopeZoom?0.0016:(isAim?0.0034:0.0052);
-      st.yaw-=dx*sens;
-      st.aimPitch=Et.clamp(st.aimPitch-dy*sens,-1.05,1.05);
+    cvs.addEventListener(`contextmenu`,e=>{
+      if(st.mode!==`car`&&!mm)e.preventDefault();
     });
-    window.addEventListener(`mouseup`,()=>{st.mouseDragging=!1;});
+    cvs.addEventListener(`wheel`,e=>{
+      if(st.mode===`car`||mm||wm.view===`first`||st.rifleState===`aim`)return;
+      e.preventDefault();
+      st.orbitDist=Et.clamp(st.orbitDist+e.deltaY*0.0025,-1.5,2.6);
+    },{passive:!1});
+    window.addEventListener(`mousemove`,e=>{
+      if(st.mode===`car`||mm)return;
+      let isLocked=(document.pointerLockElement===cvs);
+      let isAim=(st.mode===`foot`&&st.rifleState===`aim`);
+      if(st.mouseDragging&&!isAim&&(e.buttons&3)===0){stopHumDrag();return;}
+      if(!isLocked&&!st.mouseDragging&&!isAim)return;
+      let dx=0,dy=0;
+      if(isLocked){
+        dx=e.movementX||0;dy=e.movementY||0;
+      }else{
+        if(!st.hasLastMouse){st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;st.hasLastMouse=!0;return;}
+        dx=e.clientX-st.lastMouseX;dy=e.clientY-st.lastMouseY;
+      }
+      st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
+      if(Math.abs(dx)>140||Math.abs(dy)>140)return;
+
+      if(isAim){
+        let sens=st.scopeZoom?0.0016:0.0036;
+        st.yaw-=dx*sens;
+        st.aimPitch=Et.clamp(st.aimPitch-dy*sens,-1.05,1.05);
+      }else if(wm.view===`first`){
+        let sens=0.0058;
+        st.yaw-=dx*sens;
+        st.aimPitch=Et.clamp(st.aimPitch-dy*sens,-1.05,1.05);
+      }else{
+        // Exact car-style 360° orbit drag in 3rd Person!
+        st.yaw-=dx*0.0074;
+        st.orbitPitch=Et.clamp(st.orbitPitch+dy*0.0054,-0.22,0.96);
+      }
+    });
+    window.addEventListener(`mouseup`,stopHumDrag);
+    window.addEventListener(`blur`,()=>{stopHumDrag();st.hasLastMouse=!1;});
   }
 
   function update(dt,track,cam,aspect){
@@ -14396,49 +14507,127 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
 
     let is1P=(wm.view===`first`);
     let grav=track.definition.gravity||9.81;
-    let sitBlend=0,drawBlend=0,aimBlend=0;
+    let sitBlend=0,drawBlend=0,aimBlend=0,duckBlend=0,doorReach=0,doorUseRight=!1,doorTarget=null;
+    let ss=x=>x*x*(3-2*x);
+    let lerpAng=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
-    // ---- STATE 1: EXITING CAR ANIMATION ----
+    // ---- STATE 1: REALISTIC 5-PHASE EXITING CAR ANIMATION (ZERO DOOR CLIPPING!) ----
     if(st.mode===`exiting_car`){
+      let prevU=st.animT/st.animDur;
       st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
       let sp=getCarDoorSpot();
       let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
-      sp.standPos.y=gSt.height;
-      // Door opens (0..0.28), stays open (0.28..0.68), shuts (0.68..1.0)!
-      let doorF=u<0.28?(u/0.28):(u<0.68?1:(1-(u-0.68)/0.32));
+      let gSl=track.sampleGround(sp.sillPos.x,sp.sillPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      sp.standPos.y=gSt.height;sp.sillPos.y=gSl.height+0.06;
+
+      // Door opens wide smoothly (0..0.24), stays wide open while driver steps out behind it (0.24..0.76), then driver pushes it shut (0.76..0.96)!
+      let doorF=u<0.24?ss(u/0.24):(u<0.76?1:1-ss(Et.clamp((u-0.76)/0.20,0,1)));
       carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
-      if(u>=0.92&&st.animT-dt<0.92*st.animDur)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
-      // Driver slides & steps out from seatPos -> standPos!
-      let mv=Et.clamp((u-0.18)/0.56,0,1);mv=mv*mv*(3-2*mv);
-      st.pos.lerpVectors(sp.seatPos,sp.standPos,mv);
-      st.pos.y+=Math.sin(mv*Math.PI)*0.12;
-      sitBlend=1-mv;
-      st.bodyYaw=sp.carYaw+Math.PI*0.5*(1-mv*0.5);
-      st.yaw=st.bodyYaw;
+      if(u>=0.94&&prevU<0.94)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
+
+      if(u<0.24){
+        // Phase 1: Seated inside, left hand pushes driver door wide open!
+        let f=ss(u/0.24);
+        st.pos.copy(sp.seatPos);
+        sitBlend=1;st.moveBlend=0;st.runBlend=0;
+        st.bodyYaw=lerpAng(sp.carYaw,sp.carYaw+0.35,f);
+        doorReach=Math.sin(f*Math.PI);doorUseRight=!1;
+        doorTarget=new G(-0.34-f*0.24,1.02,-0.25);
+      }else if(u<0.54){
+        // Phase 2: Swing legs outward, duck head cleanly under roofline & plant feet on asphalt at sillPos!
+        let f=ss((u-0.24)/0.30);
+        st.pos.lerpVectors(sp.seatPos,sp.sillPos,f);
+        st.pos.y+=Math.sin(f*Math.PI)*0.06;
+        sitBlend=1-f*0.58;
+        duckBlend=Math.sin(f*Math.PI)*0.95;
+        st.moveBlend=f*0.35;st.walkPhase+=dt*0.75;
+        st.bodyYaw=lerpAng(sp.carYaw+0.35,sp.carYaw+1.48,f);
+      }else if(u<0.76){
+        // Phase 3: Step cleanly away from car behind open door & stand upright!
+        let f=ss((u-0.54)/0.22);
+        st.pos.lerpVectors(sp.sillPos,sp.standPos,f);
+        sitBlend=0.42*(1-f);
+        duckBlend=0.25*(1-f);
+        st.moveBlend=Math.sin(f*Math.PI)*0.78;
+        st.walkPhase+=dt*1.1;
+        st.bodyYaw=lerpAng(sp.carYaw+1.48,sp.carYaw+0.55,f);
+        if(u>=0.62&&prevU<0.62)audioFx.playFootstep&&audioFx.playFootstep(!gSt.onRoad);
+      }else{
+        // Phase 4: Turn toward door & push it firmly shut with right hand, then face forward ready!
+        let f=ss((u-0.76)/0.24);
+        st.pos.copy(sp.standPos);
+        sitBlend=0;duckBlend=0;st.moveBlend=0;st.runBlend=0;
+        let turnBack=f<0.65?lerpAng(sp.carYaw+0.55,sp.carYaw-0.55,ss(f/0.65)):lerpAng(sp.carYaw-0.55,sp.carYaw,ss((f-0.65)/0.35));
+        st.bodyYaw=turnBack;
+        doorReach=f<0.82?Math.sin((f/0.82)*Math.PI):0;
+        doorUseRight=!0;
+        doorTarget=new G(0.18,1.08,-0.46-(1-doorF)*0.12);
+      }
+      if(!st.mouseDragging)st.yaw=lerpAng(st.yaw,sp.carYaw+0.25,Math.min(1,dt*2.4));
       if(u>=1){
         st.mode=`foot`;st.pos.copy(sp.standPos);st.grounded=!0;st.vel.set(0,0,0);
+        st.bodyYaw=sp.carYaw;if(!st.mouseDragging)st.yaw=sp.carYaw;
         carObj.setDoorOpen&&carObj.setDoorOpen(0);
       }
     }
-    // ---- STATE 2: ENTERING CAR ANIMATION ----
+    // ---- STATE 2: REALISTIC 5-PHASE ENTERING CAR ANIMATION ----
     else if(st.mode===`entering_car`){
+      let prevU=st.animT/st.animDur;
       st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
       let sp=getCarDoorSpot();
       let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
-      sp.standPos.y=gSt.height;
-      let doorF=u<0.30?(u/0.30):(u<0.72?1:(1-(u-0.72)/0.28));
+      let gSl=track.sampleGround(sp.sillPos.x,sp.sillPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      sp.standPos.y=gSt.height;sp.sillPos.y=gSl.height+0.06;
+
+      // Door stays closed while walking up (0..0.32), swings open when driver grabs handle (0.32..0.54), stays open while climbing in (0.54..0.82), slams shut from inside (0.82..0.98)!
+      let doorF=u<0.32?0:(u<0.54?ss((u-0.32)/0.22):(u<0.82?1:1-ss(Et.clamp((u-0.82)/0.16,0,1))));
       carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
-      if(u>=0.92&&st.animT-dt<0.92*st.animDur)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
-      if(u<0.35){
-        let f=u/0.35;f=f*f*(3-2*f);
+      if(u>=0.34&&prevU<0.34)audioFx.playCarDoor&&audioFx.playCarDoor(!0);
+      if(u>=0.96&&prevU<0.96)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
+
+      if(u<0.34){
+        // Phase 1: Walk smoothly from current spot -> doorway beside car, automatically facing walking direction!
+        let f=ss(u/0.34);
         st.pos.lerpVectors(st.enterStartPos,sp.standPos,f);
-        st.walkPhase+=dt*2.4;st.moveBlend=0.7;
+        let dxW=sp.standPos.x-st.enterStartPos.x,dzW=sp.standPos.z-st.enterStartPos.z;
+        let walkDist=Math.hypot(dxW,dzW);
+        let walkYaw=walkDist>0.25?Math.atan2(-dxW,-dzW):(sp.carYaw-1.25);
+        st.bodyYaw=lerpAng(st.enterStartYaw,walkYaw,Math.min(1,f*2.2));
+        st.moveBlend=walkDist>0.2?0.82:0.25;st.runBlend=0;
+        st.walkPhase+=dt*1.25;
+      }else if(u<0.54){
+        // Phase 2: Face car door, reach hand to grab handle & pull door wide open!
+        let f=ss((u-0.34)/0.20);
+        st.pos.copy(sp.standPos);
+        st.bodyYaw=lerpAng(st.bodyYaw,sp.carYaw-1.35,Math.min(1,dt*12));
+        st.moveBlend=0;st.runBlend=0;
+        doorReach=Math.sin(f*Math.PI);doorUseRight=!1;
+        doorTarget=new G(-0.18,1.06,-0.52+f*0.18);
+      }else if(u<0.82){
+        // Phase 3: Duck head cleanly under roof edge, step across sill -> slide into bucket seat turning forward!
+        let f=ss((u-0.54)/0.28);
+        if(f<0.45){
+          let f2=f/0.45;
+          st.pos.lerpVectors(sp.standPos,sp.sillPos,f2);
+          sitBlend=f2*0.42;duckBlend=f2*0.95;
+          st.bodyYaw=lerpAng(sp.carYaw-1.35,sp.carYaw-0.75,f2);
+        }else{
+          let f2=(f-0.45)/0.55;
+          st.pos.lerpVectors(sp.sillPos,sp.seatPos,f2);
+          sitBlend=0.42+f2*0.58;duckBlend=(1-f2)*0.95;
+          st.bodyYaw=lerpAng(sp.carYaw-0.75,sp.carYaw,f2);
+        }
+        st.moveBlend=0;st.runBlend=0;
       }else{
-        let f=Et.clamp((u-0.35)/0.45,0,1);f=f*f*(3-2*f);
-        st.pos.lerpVectors(sp.standPos,sp.seatPos,f);
-        sitBlend=f;st.moveBlend=0;
+        // Phase 4: Seated inside bucket seat, reach left hand out to pull door shut!
+        let f=ss((u-0.82)/0.18);
+        st.pos.copy(sp.seatPos);
+        sitBlend=1;duckBlend=0;st.moveBlend=0;st.runBlend=0;
+        st.bodyYaw=sp.carYaw;
+        doorReach=Math.sin(f*Math.PI);doorUseRight=!1;
+        doorTarget=new G(-0.56+f*0.26,1.02,-0.22);
       }
-      st.bodyYaw=sp.carYaw-Math.PI*0.45;st.yaw=sp.carYaw;
+      if(!st.mouseDragging)st.yaw=lerpAng(st.yaw,sp.carYaw,Math.min(1,dt*3.2));
       if(u>=1){
         st.mode=`car`;root.visible=!1;fpRifleGroup.visible=!1;
         carObj.setDoorOpen&&carObj.setDoorOpen(0);
@@ -14454,7 +14643,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
       if(st.rifleState===`drawing`){
         st.rifleT=Math.min(1,st.rifleT+dt/0.72);
         drawBlend=Math.sin(st.rifleT*Math.PI);
-        aimBlend=Et.clamp((st.rifleT-0.55)/0.45,0,1);
+        aimBlend=Et.clamp((st.rifleT-0.52)/0.48,0,1);
         if(st.rifleT>=1){st.rifleState=`aim`;st.rifleT=1;}
       }else if(st.rifleState===`holstering`){
         st.rifleT=Math.max(0,st.rifleT-dt/0.68);
@@ -14470,7 +14659,6 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         st.reloadT-=dt;
         if(st.reloadT<=0){st.reloading=!1;st.ammo=st.maxAmmo;}
       }
-      let boltAmt=0;
       if(st.boltCycling){
         st.boltCycleT+=dt/0.82;
         if(st.boltCycleT>=0.44&&!st.boltEjected){
@@ -14478,23 +14666,22 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
           ejectShellCasing(is1P?rifleModel1P:rifleModel3P,cam);
         }
         if(st.boltCycleT>=1){st.boltCycling=!1;st.boltCycleT=0;}
-        else boltAmt=st.boltCycleT;
       }
 
       // Keyboard movement: WASD + Arrow Keys + Shift Sprint + Space Jump!
       let fwdIn=(Am.has(`KeyW`)||Am.has(`ArrowUp`)?1:0)-(Am.has(`KeyS`)||Am.has(`ArrowDown`)?1:0);
       let strIn=(Am.has(`KeyD`)||Am.has(`ArrowRight`)?1:0)-(Am.has(`KeyA`)||Am.has(`ArrowLeft`)?1:0);
-      let sprinting=(Am.has(`ShiftLeft`)||Am.has(`ShiftRight`))&&st.rifleState===`back`&&fwdIn>0;
+      let sprinting=(Am.has(`ShiftLeft`)||Am.has(`ShiftRight`))&&st.rifleState===`back`&&(fwdIn!==0||strIn!==0);
       let wantJump=Am.has(`Space`);
 
-      // Camera-relative horizontal basis
+      // Camera-relative horizontal movement basis
       let camFwd=new G(-Math.sin(st.yaw),0,-Math.cos(st.yaw));
       let camRight=new G(Math.cos(st.yaw),0,-Math.sin(st.yaw));
       let moveVec=new G().addScaledVector(camFwd,fwdIn).addScaledVector(camRight,strIn);
       let moveMag=moveVec.length();
       if(moveMag>0.01)moveVec.divideScalar(moveMag);
 
-      let maxSpd=st.rifleState===`aim`?2.65:(sprinting?7.4:4.1);
+      let maxSpd=st.rifleState===`aim`?2.65:(sprinting?7.4:4.2);
       let targetVx=moveVec.x*maxSpd,targetVz=moveVec.z*maxSpd;
       let accel=st.grounded?14.0:3.5;
       st.vel.x+=(targetVx-st.vel.x)*Math.min(1,dt*accel);
@@ -14530,17 +14717,22 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         st.grounded=!1;
       }
 
-      // Character facing direction:
+      // AUTOMATIC CHARACTER ALIGNMENT TO WALKING DIRECTION!
       // - Aiming or 1P: face exact camera aim yaw immediately!
-      // - 3P normal walking: turn smoothly toward walking direction!
+      // - 3P normal walking: automatically & snappily rotate character to match walking direction (all 8 directions!)
       let hSpd=Math.hypot(st.vel.x,st.vel.z);
       if(st.rifleState===`aim`||st.rifleState===`drawing`||is1P){
         let dAng=Math.atan2(Math.sin(st.yaw-st.bodyYaw),Math.cos(st.yaw-st.bodyYaw));
-        st.bodyYaw+=dAng*Math.min(1,dt*18);
-      }else if(moveMag>0.05){
-        let wantYaw=Math.atan2(-moveVec.x,-moveVec.z);
+        st.bodyYaw+=dAng*(1-Math.exp(-20*dt));
+      }else if(moveMag>0.05||hSpd>0.35){
+        let dxM=moveMag>0.05?moveVec.x:st.vel.x,dzM=moveMag>0.05?moveVec.z:st.vel.z;
+        let wantYaw=Math.atan2(-dxM,-dzM);
         let dAng=Math.atan2(Math.sin(wantYaw-st.bodyYaw),Math.cos(wantYaw-st.bodyYaw));
-        st.bodyYaw+=dAng*Math.min(1,dt*11);
+        st.bodyYaw+=dAng*(1-Math.exp(-16*dt));
+        // Gentle camera auto-follow behind strafing turns when NOT dragging with mouse!
+        if(!st.mouseDragging&&Math.abs(strIn)>0.1&&fwdIn>=0){
+          st.yaw-=strIn*dt*1.05;
+        }
       }
 
       // Walk/Run animation cadence + subtle footstep audio!
@@ -14563,31 +14755,29 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     root.rotation.set(0,st.bodyYaw,0);
 
     let boltAnimAmt=st.boltCycling?st.boltCycleT:0;
-    st.idleT=(st.idleT||0)+dt;
-    if(driverRig){
-      driverRig.updateSkin(st.idleT,st.walkPhase,st.moveBlend,st.runBlend||0,st.airBlend,aimBlend,drawBlend,st.aimPitch,st.recoil,boltAnimAmt,sitBlend,is1P&&st.mode===`foot`);
+    let boltPull=0,boltLift=0;
+    if(boltAnimAmt>0){
+      if(boltAnimAmt<0.22)boltLift=boltAnimAmt/0.22;
+      else if(boltAnimAmt<0.52){boltLift=1;boltPull=(boltAnimAmt-0.22)/0.30;}
+      else if(boltAnimAmt<0.80){boltLift=1;boltPull=1-(boltAnimAmt-0.52)/0.28;}
+      else{boltLift=1-(boltAnimAmt-0.80)/0.20;boltPull=0;}
     }
 
     // Animate Poly Haven Rifle 3D Bolt Handle & Trigger on BOTH 3P & 1P rifle instances!
     function animateRifleParts(rif){
       if(!rif)return;
       if(rif.boltA&&rif.boltB){
-        // Realistic 4-phase bolt-action motion: 0..0.22 lift 65°, 0.22..0.52 pull back -0.105m, 0.52..0.80 push forward, 0.80..1.0 lock down!
-        let lift=0,pull=0;
-        if(boltAnimAmt>0){
-          if(boltAnimAmt<0.22)lift=boltAnimAmt/0.22;
-          else if(boltAnimAmt<0.52){lift=1;pull=(boltAnimAmt-0.22)/0.30;}
-          else if(boltAnimAmt<0.80){lift=1;pull=1-(boltAnimAmt-0.52)/0.28;}
-          else{lift=1-(boltAnimAmt-0.80)/0.20;pull=0;}
-        }
-        rif.boltA.position.copy(rif.boltAOrigPos);rif.boltA.position.x-=pull*0.105;
-        rif.boltA.rotation.copy(rif.boltAOrigRot);rif.boltA.rotation.x=-lift*1.12;
-        rif.boltB.position.copy(rif.boltBOrigPos);rif.boltB.position.x-=pull*0.105;
+        rif.boltA.position.copy(rif.boltAOrigPos);rif.boltA.position.x-=boltPull*0.105;
+        rif.boltA.rotation.copy(rif.boltAOrigRot);rif.boltA.rotation.x=-boltLift*1.12;
+        rif.boltB.position.copy(rif.boltBOrigPos);rif.boltB.position.x-=boltPull*0.105;
       }
       if(rif.trigger)rif.trigger.rotation.z=st.recoil*0.28;
     }
 
-    // Position 3P Poly Haven Rifle: smoothly blends from Diagonal Back Sling -> Two-Handed Aim Stance!
+    // Compute exact 3P Poly Haven Rifle pose FIRST so 2-Bone Arm IK locks BOTH hands millimeter-exact onto the rifle!
+    // Measured GLB coords in rifleModel3P.root: buttstock pad Z=+0.745, grip/trigger Z=+0.44, bolt handle Z=+0.34, forend Z=+0.15, muzzle Z=-0.476!
+    let aimPos=new G(0.155,1.455,-0.675+st.recoil*0.07);
+    let aimQuat=new Dt().setFromEuler(new cn(Et.clamp(st.aimPitch,-0.65,0.65)+st.recoil*0.065,0.03,0,`YXZ`));
     if(rifleModel3P){
       animateRifleParts(rifleModel3P);
       let show3PRifle=!(is1P&&st.mode===`foot`&&(st.rifleState===`aim`||st.rifleState===`drawing`));
@@ -14597,11 +14787,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         let backPos=new G(-0.02,1.30,0.245);
         let backQuat=new Dt().setFromEuler(new cn(0.95,0.22,-0.58,`YXZ`));
         // Over-shoulder mid-arc pose (during cool draw/holster animation!)
-        let arcPos=new G(0.32,1.62,-0.06);
+        let arcPos=new G(0.32,1.62,-0.08);
         let arcQuat=new Dt().setFromEuler(new cn(0.45,-0.55,-0.32,`YXZ`));
-        // Shouldered 2-Handed Aim pose tucked cleanly against right shoulder!
-        let aimPos=new G(0.20,1.40,-0.44+st.recoil*0.09);
-        let aimQuat=new Dt().setFromEuler(new cn(st.aimPitch+st.recoil*0.08,0,0,`YXZ`));
 
         let tR=st.rifleT;
         if(tR<=0.001){
@@ -14609,18 +14796,38 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         }else if(tR>=0.999){
           rifleDrawPivot.position.copy(aimPos);rifleDrawPivot.quaternion.copy(aimQuat);
         }else if(tR<0.5){
-          let f=tR*2;f=f*f*(3-2*f);
+          let f=ss(tR*2);
           rifleDrawPivot.position.lerpVectors(backPos,arcPos,f);
           rifleDrawPivot.quaternion.copy(backQuat).slerp(arcQuat,f);
         }else{
-          let f=(tR-0.5)*2;f=f*f*(3-2*f);
+          let f=ss((tR-0.5)*2);
           rifleDrawPivot.position.lerpVectors(arcPos,aimPos,f);
           rifleDrawPivot.quaternion.copy(arcQuat).slerp(aimQuat,f);
         }
       }
     }
 
-    // ---- CAMERA CONTROLLER (1ST PERSON & 3RD PERSON, WALKING & AIMING!) ----
+    // Compute millimeter-exact Right Hand (grip <-> bolt handle!) & Left Hand (wooden forend!) IK targets in character-local meters!
+    let ikCfg={duckBlend,doorReach,doorUseRight,doorTarget,rHand:null,lHand:null,rPole:null,lPole:null};
+    if(aimBlend>0.01){
+      // Right hand sits on rifle wrist/trigger grip, and physically lifts onto the bolt knob to cycle the bolt after every shot!
+      let rGripLoc=new G(0.016,-0.056,0.455);
+      let rBoltLoc=new G(0.044,0.045,0.34+boltPull*0.105);
+      let rLoc=rGripLoc.lerp(rBoltLoc,boltLift);
+      // Left support hand cradles underneath the oiled walnut forend just ahead of the receiver!
+      let lForeLoc=new G(-0.016,-0.026,0.16);
+      ikCfg.rHand=rLoc.applyQuaternion(aimQuat).add(aimPos);
+      ikCfg.lHand=lForeLoc.applyQuaternion(aimQuat).add(aimPos);
+      ikCfg.rPole=new G(0.44,1.12,-0.06);  // Natural tucked-down right shooting elbow!
+      ikCfg.lPole=new G(-0.10,1.06,-0.36); // Natural support elbow tucked underneath rifle!
+    }
+
+    st.idleT=(st.idleT||0)+dt;
+    if(driverRig){
+      driverRig.updateSkin(st.idleT,st.walkPhase,st.moveBlend,st.runBlend||0,st.airBlend,aimBlend,drawBlend,st.aimPitch,st.recoil,boltAnimAmt,sitBlend,is1P&&st.mode===`foot`,ikCfg);
+    }
+
+    // ---- CAMERA CONTROLLER (1ST PERSON & 3RD PERSON, CAR-STYLE ORBIT DRAG & AIM CAMERA!) ----
     let aimFwd=new G(-Math.sin(st.yaw)*Math.cos(st.aimPitch),Math.sin(st.aimPitch),-Math.cos(st.yaw)*Math.cos(st.aimPitch)).normalize();
     let aimRight=new G(Math.cos(st.yaw),0,-Math.sin(st.yaw));
     let bob=st.grounded&&st.moveBlend>0.05?Math.sin(st.walkPhase*Math.PI*2)*0.045*st.moveBlend:0;
@@ -14628,7 +14835,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     if(is1P&&st.mode===`foot`){
       // FIRST PERSON ON FOOT! (Eye height 1.66m matches 1.83m Rally Driver visor level!)
       let eyePos=st.pos.clone().add(new G(0,1.66+bob,0));
-      let targetFov=st.rifleState===`aim`?(st.scopeZoom?17:56):72;
+      let targetFov=st.rifleState===`aim`?(st.scopeZoom?17:52):72;
       cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*12);
       if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
       cam.updateProjectionMatrix();
@@ -14647,31 +14854,43 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
           let drawDrop=(1-st.rifleT)*0.35;
           fpRifleGroup.position.copy(eyePos);
           fpRifleGroup.quaternion.copy(cam.quaternion);
-          // Frame Poly Haven 7.62 Scope, Walnut Stock, Steel Receiver & Animated Bolt Handle cleanly in view!
-          rifleModel1P.root.position.set(0.145+swayX,-0.195-drawDrop-swayY,-0.46+st.recoil*0.075);
-          rifleModel1P.root.rotation.set(st.recoil*0.095,-0.04,0);
+          // Exact measured framing: scope & animated bolt sit at z=-0.34m cleanly in view, walnut barrel stretching forward!
+          rifleModel1P.root.position.set(0.115+swayX,-0.165-drawDrop-swayY,-0.68+st.recoil*0.065);
+          rifleModel1P.root.rotation.set(st.recoil*0.085,-0.025,0);
         }
       }
     }else{
-      // THIRD PERSON ON FOOT (Normal Chase OR Tight Over-The-Shoulder Aim Camera!)
+      // THIRD PERSON ON FOOT:
+      // - Aiming: Tight Over-The-Shoulder Tactical Aim Camera!
+      // - Walking / Idle / Car Enter-Exit: Car-Style 360° Sphere Orbit Camera (drag mouse freely to look around & view character from front!)
       fpRifleGroup.visible=!1;
-      let isAimCam=(st.rifleState===`aim`||st.rifleState===`drawing`);
-      let dist=isAimCam?1.85:4.15;
-      let shOff=isAimCam?0.68:0.35;
-      let hOff=isAimCam?1.58:1.85;
-      let targetFov=isAimCam?46:64;
+      let isAimCam=(st.mode===`foot`&&(st.rifleState===`aim`||st.rifleState===`drawing`));
+      let wantPos,wantLook,targetFov;
+      if(isAimCam){
+        targetFov=46;
+        let anchor=st.pos.clone().add(new G(0,1.58,0)).addScaledVector(aimRight,0.62);
+        wantPos=anchor.clone().addScaledVector(aimFwd,-1.78);
+        wantLook=anchor.clone().addScaledVector(aimFwd,35);
+      }else{
+        targetFov=62;
+        let dist=Et.clamp(4.0+st.orbitDist,2.2,6.6);
+        let cp=Math.cos(st.orbitPitch),sp2=Math.sin(st.orbitPitch);
+        wantLook=st.pos.clone().add(new G(0,1.38,0));
+        wantPos=new G(
+          wantLook.x+Math.sin(st.yaw)*cp*dist,
+          wantLook.y+sp2*dist+0.25,
+          wantLook.z+Math.cos(st.yaw)*cp*dist
+        );
+      }
       cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*10);
       if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
       cam.updateProjectionMatrix();
 
-      let anchor=st.pos.clone().add(new G(0,hOff,0)).addScaledVector(aimRight,shOff);
-      let wantPos=anchor.clone().addScaledVector(aimFwd,-dist);
       let gCam=track.sampleGround(wantPos.x,wantPos.z,carPhys.state.sampleIndex,wantPos.y);
-      if(wantPos.y<gCam.height+0.45)wantPos.y=gCam.height+0.45;
-      let wantLook=anchor.clone().addScaledVector(aimFwd,35);
+      if(wantPos.y<gCam.height+0.42)wantPos.y=gCam.height+0.42;
 
       if(st.camPos.lengthSq()<0.01){st.camPos.copy(wantPos);st.camLook.copy(wantLook);}
-      let sm=1-Math.exp(-14*dt);
+      let sm=st.mouseDragging?(1-Math.exp(-26*dt)):(1-Math.exp(-14*dt));
       st.camPos.lerp(wantPos,sm);st.camLook.lerp(wantLook,sm);
       cam.position.copy(st.camPos);cam.up.set(0,1,0);cam.lookAt(st.camLook);
     }
