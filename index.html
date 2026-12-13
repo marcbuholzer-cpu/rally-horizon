@@ -12907,8 +12907,24 @@ function Of(e,t={}){
   e.add(r);
   let Ze=new G,hoodWorldPos=new G;
 
+  // Articulated Driver-Side (Left) Door Panel for smooth Enter & Exit Car animations!
+  let driverDoorPivot=new K;driverDoorPivot.position.set(-0.96,0.68,-0.74);i.add(driverDoorPivot);
+  let doorPanelMat=new Z({color:0x132240,roughness:0.24,metalness:0.55});
+  let doorStripeMat=new Z({color:0xf97316,roughness:0.35,metalness:0.18});
+  let doorGlassMat=new Z({color:0x0f172a,roughness:0.08,metalness:0.75,transparent:!0,opacity:0.58});
+  let dBody=new J(new Y(0.08,0.52,1.18),doorPanelMat);dBody.position.set(0.02,0.02,0.59);dBody.castShadow=!0;driverDoorPivot.add(dBody);
+  let dTrim=new J(new Y(0.095,0.09,1.16),doorStripeMat);dTrim.position.set(0.015,-0.10,0.59);driverDoorPivot.add(dTrim);
+  let dWin=new J(new Y(0.045,0.34,0.92),doorGlassMat);dWin.position.set(0.08,0.42,0.62);dWin.rotation.z=-0.24;driverDoorPivot.add(dWin);
+  let dHandle=new J(new Y(0.05,0.05,0.16),d);dHandle.position.set(-0.02,0.12,0.92);driverDoorPivot.add(dHandle);
+  driverDoorPivot.visible=!1;
+
   return{
     root:r,bodyGroup:i,wheels:Ie,wheelRadius:Fe,
+    setDoorOpen(frac){
+      let cl=Et.clamp(frac,0,1);
+      driverDoorPivot.visible=cl>0.015;
+      driverDoorPivot.rotation.y=-cl*1.08;
+    },
     applyImpact,repair,updateDebris,
     getDamageState:()=>dmgState,
     setVisible(vis){r.visible=vis;qe.visible=vis;},
@@ -13548,8 +13564,1143 @@ if(o.definition.isFreeride){
       o1.connect(g1);g1.connect(t);o1.start(s0);o1.stop(s0+.26);
     });
   }
-  return{init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
-}function Ff(e){if(!Number.isFinite(e)||e<0)return`--:--.---`;let t=Math.round(e),n=Math.floor(t/6e4),r=Math.floor(t%6e4/1e3),i=t%1e3;return`${String(n).padStart(2,`0`)}:${String(r).padStart(2,`0`)}.${String(i).padStart(3,`0`)}`}function If(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec&&Number.isFinite(rec.timeMs)&&rec.timeMs>0)return rec.timeMs;}try{let t=localStorage.getItem(`rally_horizon_best_${e}`);if(!t)return null;let n=parseFloat(t);return Number.isFinite(n)&&n>0?n:null}catch{return null}}function IfRec(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec)return rec;}let ms=If(e);return ms===null?null:{timeMs:ms,username:``};}function fmtRecBadge(rec,withCup){if(!rec)return withCup?`🏆 --:--.---`:`--:--.---`;let tm=Ff(rec.timeMs),who=rec.username?` · ${rec.username}`:``;return `${withCup?`🏆 `:``}${tm}${who}`;}function Lf(e,t,spd=0,jmp=0){if(window.__auth&&window.__auth.recordRun)window.__auth.recordRun(e,t,spd,jmp);try{let prev=localStorage.getItem(`rally_horizon_best_${e}`),pn=prev?parseFloat(prev):null;if(!Number.isFinite(pn)||t<pn)localStorage.setItem(`rally_horizon_best_${e}`,String(Math.round(t)));}catch{}}function refreshMenuStats(){let list=[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`];if(ACTIVE_EVENT)list.push(ACTIVE_EVENT);for(let tid of list){let el=document.getElementById(tid===ACTIVE_EVENT?`menu-rec-event`:`menu-rec-${tid}`);if(!el)continue;let rec=IfRec(tid);el.textContent=fmtRecBadge(rec,!0);el.classList.toggle(`has-rec`,rec!==null);let optBody=el.closest(`.opt-body`);if(optBody){let pod=optBody.querySelector(`.menu-podium`);if(!pod){pod=document.createElement(`span`);pod.className=`menu-podium mono`;optBody.appendChild(pod);}let rows=(window.__auth&&window.__auth.getTrackLeaderboard)?window.__auth.getTrackLeaderboard(tid):[];let medals=[`🥇`,`🥈`,`🥉`];pod.innerHTML=``;for(let pi=0;pi<3;pi++){let r2=rows[pi]||null,sp=document.createElement(`span`);sp.className=`menu-pod-item p${pi+1}`+(r2?` filled`:``);sp.textContent=r2?`${medals[pi]} ${r2.username} ${Ff(r2.timeMs)}`:`${medals[pi]} —`;pod.appendChild(sp);}}}if(typeof Ep!==`undefined`&&Ep&&typeof fm!==`undefined`){let curR=IfRec(fm);_m=curR?curR.timeMs:null;Ep.textContent=fmtRecBadge(curR,!1);}}function Rf(e,t,n,r,i){if(!e||!t)return;if(e.definition&&e.definition.isFreeride){let degN=(t.heading*180/Math.PI);n&&(n.style.transform=`rotate(${degN.toFixed(1)}deg)`);let drDeg=Math.round(Math.abs(t.driftAngle||0)*180/Math.PI);let zKey=t.freerideZone||`highway`;if(r){if(drDeg>=10&&t.speedKmh>22&&t.grounded)r.textContent=`🔥 DRIFT ${drDeg}°`;else r.textContent=window.__t(`frz_`+zKey)||`FREERIDE`;}if(i)i.style.width=`${Math.min(100,drDeg*1.75).toFixed(1)}%`;return;}let a=Math.min(e.finishS,t.s+38),o=e.getSampleAtDistance(a).pos,s=o.x-t.pos.x,c=o.z-t.pos.z,l=Math.sin(t.heading),u=Math.cos(t.heading),d=s*-l+c*-u,f=s*u+c*-l,p=Math.atan2(f,d)*180/Math.PI;n&&(n.style.transform=`rotate(${p.toFixed(1)}deg)`);let m=Math.max(0,e.finishS-t.s);r&&(r.textContent=m>=1e3?`${(m/1e3).toFixed(2)} km`:`${Math.round(m)} m`);let h=Math.max(0,Math.min(100,(t.s-e.startS)/Math.max(1,e.finishS-e.startS)*100));i&&(i.style.width=`${h.toFixed(1)}%`)}function zf({minimapCanvas:e,arrowEl:t,distToGoalEl:n,progressFillEl:r}){let i=e.getContext(`2d`),a=null;function o(e){if(e.freerideRoads&&e.freerideRoads.bounds){a={...e.freerideRoads.bounds};return;}let t=1/0,n=-1/0,r=1/0,i=-1/0;for(let a2 of e.samples)a2.pos.x<t&&(t=a2.pos.x),a2.pos.x>n&&(n=a2.pos.x),a2.pos.z<r&&(r=a2.pos.z),a2.pos.z>i&&(i=a2.pos.z);a={minX:t-42,maxX:n+42,minZ:r-42,maxZ:i+42}}function s(e,t,n,r){let[a,o]=e(t.pos.x,t.pos.z),s=Math.sin(t.heading),c=Math.cos(t.heading);i.save(),i.translate(a,o),i.rotate(Math.atan2(-s,c)),i.fillStyle=n,i.beginPath(),i.moveTo(0,-7.8),i.lineTo(5.4,6),i.lineTo(0,3.2),i.lineTo(-5.4,6),i.closePath(),i.fill(),i.strokeStyle=r,i.lineWidth=1.4,i.stroke(),i.restore()}function c(o,c,l=null){if(!o||!a)return;Rf(o,c,t,n,r);let u=e.width,d=e.height;i.clearRect(0,0,u,d);let f=a.maxX-a.minX,p=a.maxZ-a.minZ,m=Math.min((u-20)/f,(d-20)/p),h=(u-f*m)*.5,g=(d-p*m)*.5,_=(e,t)=>[h+(e-a.minX)*m,g+(t-a.minZ)*m],v=o.definition.id===`moon`,y=o.definition.id===`jungle`,kC=o.definition.id===`candy`,isSn=o.definition.id===`snow_peak`,isMg=o.definition.id===`magma_rift`,isAq=o.definition.id===`aquarium`,isDn=o.definition.id===`dino_volcano`,evId=o.definition.eventId,b=isDn?`#f59e0b`:isAq?`#22d3ee`:isMg?`#ff6a1a`:isSn?`#38bdf8`:evId===`halloween`?`#f97316`:evId===`christmas`?`#ef4444`:evId===`easter`?`#a3e635`:kC?`#f472b6`:v?`#68b5e8`:y?`#22c55e`:`#e06b35`;if(o.freerideRoads){let fr=o.freerideRoads;i.lineCap=`round`,i.lineJoin=`round`;let[cx0,cz0]=_(0,0);i.strokeStyle=`rgba(224,107,53,0.18)`;i.lineWidth=1.5;i.beginPath();i.arc(cx0,cz0,730*m,0,Math.PI*2);i.stroke();if(fr.dirtTrails){i.setLineDash([3,3]);for(let dtPts of fr.dirtTrails){i.beginPath();for(let k=0;k<dtPts.length;k+=2){let[nx,nz]=_(dtPts[k].x,dtPts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(218,162,118,0.62)`;i.lineWidth=1.8;i.stroke();}i.setLineDash([]);}for(let sr of fr.sideRoads){i.beginPath();for(let k=0;k<sr.pts.length;k+=2){let[nx,nz]=_(sr.pts[k].x,sr.pts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=sr.isBridge?`rgba(253,224,71,0.72)`:`rgba(255,255,255,0.42)`;i.lineWidth=sr.isBridge?2.8:2.2;i.stroke();}i.beginPath();for(let k=0;k<fr.highway.length;k+=2){let[nx,nz]=_(fr.highway[k].x,fr.highway[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(235,112,48,0.88)`;i.lineWidth=5.0;i.stroke();for(let br of fr.bridges){let[bx1,bz1]=_(br.cx-26,br.cz),[bx2,bz2]=_(br.cx+26,br.cz);i.strokeStyle=`#ffffff`;i.lineWidth=4.0;i.beginPath();i.moveTo(bx1,bz1);i.lineTo(bx2,bz2);i.stroke();}s(_,c,`#f97316`,`#0b0d12`);l&&s(_,l,`#ef4444`,`#ffffff`);return;}i.lineCap=`round`,i.lineJoin=`round`,i.beginPath();for(let e=0;e<o.samples.length;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=`rgba(255,255,255,0.26)`,i.lineWidth=4.6,i.stroke();let x=l?Math.min(o.samples.length-1,Math.max(c.sampleIndex,l.sampleIndex)):Math.min(o.samples.length-1,c.sampleIndex);i.beginPath();for(let e=0;e<=x;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=b,i.lineWidth=3.6,i.stroke(),i.fillStyle=`#fde047`;for(let e of o.definition.jumps){let t=o.samples[Math.round(e.tPeak*(o.samples.length-1))],[n,r]=_(t.pos.x,t.pos.z);i.beginPath(),i.arc(n,r,2.8,0,Math.PI*2),i.fill()}for(let lp of (o.loops&&o.loops.length?o.loops:(o.loop?[o.loop]:[]))){let[e,t]=_(lp.origin.x,lp.origin.z);i.strokeStyle=isAq?`#67e8f9`:v?`#38bdf8`:y?`#4ade80`:`#fb923c`,i.lineWidth=2,i.beginPath(),i.arc(e,t,5.2,0,Math.PI*2),i.stroke()}let S=o.getSampleAtDistance(o.finishS),[C,w]=_(S.pos.x,S.pos.z);i.fillStyle=`#22c55e`,i.beginPath(),i.arc(C,w,5,0,Math.PI*2),i.fill(),i.strokeStyle=`#ffffff`,i.lineWidth=1.4,i.stroke(),l?(s(_,l,`#ef4444`,`#fde047`),s(_,c,`#3b82f6`,`#cef51b`)):s(_,c,`#ffffff`,`#09090b`)}return{setTrack:o,update:c}}var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreference:`high-performance`});Vf.setPixelRatio(Math.min(window.devicePixelRatio,2)),Vf.setSize(window.innerWidth,window.innerHeight),Vf.toneMapping=4,Vf.toneMappingExposure=1.08,Vf.shadowMap.enabled=!0,Vf.shadowMap.type=2,Bf.appendChild(Vf.domElement);var Hf=new Fn,Uf=new Ps(68,window.innerWidth/window.innerHeight,.12,2600),Wf=new Ps(68,window.innerWidth*.5/window.innerHeight,.12,2600),Gf=new Vs(16770238,3);Gf.castShadow=!0,Gf.shadow.mapSize.set(2048,2048),Gf.shadow.camera.near=20,Gf.shadow.camera.far=850;var Kf=185;Gf.shadow.camera.left=-185,Gf.shadow.camera.right=Kf,Gf.shadow.camera.top=Kf,Gf.shadow.camera.bottom=-185,Gf.shadow.bias=-5e-4,Hf.add(Gf),Hf.add(Gf.target);var qf=new Ss(16765606,8139805,.85);Hf.add(qf);var Jf=new bs,Yf=Vf.capabilities.getMaxAnisotropy(),Xf={};function Zf(e){return Xf[e.id]||(Xf[e.id]=vf(Jf,Yf,e.textureSet,e.terrainTextureSet||null)),Xf[e.id]}var Qf=Of(Hf,{livery:`blue`}),$f=Of(Hf,{livery:`red`});$f.setVisible(!1);var ep=Af(),tp=Af(),np=Nf(Hf),rp=Pf();ep.state.dmgRef=Qf.getDamageState();tp.state.dmgRef=$f.getDamageState();var ip=document.getElementById(`start-menu`),ap=document.getElementById(`split-divider`),op=document.getElementById(`hud-1p`),sp=document.getElementById(`hud-2p`),cp=document.getElementById(`menu-mode-1p`),lp=document.getElementById(`menu-mode-2p`),up=document.getElementById(`menu-track-canyon`),dp=document.getElementById(`menu-track-moon`),fp=document.getElementById(`menu-track-jungle`),fpC=document.getElementById(`menu-track-candy`),fpS=document.getElementById(`menu-track-snow`),fpM=document.getElementById(`menu-track-magma`),fpA=document.getElementById(`menu-track-aquarium`),fpD=document.getElementById(`menu-track-dino`),fpF=document.getElementById(`menu-track-freeride`),pp=document.getElementById(`menu-controls-1p`),mp=document.getElementById(`menu-controls-2p`),hp=document.getElementById(`btn-start-race`),gp=document.getElementById(`btn-track-canyon`),_p=document.getElementById(`btn-track-moon`),vp=document.getElementById(`btn-track-jungle`),vpC=document.getElementById(`btn-track-candy`),vpS=document.getElementById(`btn-track-snow`),vpM=document.getElementById(`btn-track-magma`),vpA=document.getElementById(`btn-track-aquarium`),vpD=document.getElementById(`btn-track-dino`),vpF=document.getElementById(`btn-track-freeride`),yp=document.getElementById(`btn-menu-1p`),bp=document.getElementById(`btn-camera`),xp=document.getElementById(`camera-label`),Sp=document.getElementById(`btn-respawn`),Cp=document.getElementById(`btn-restart`),wp=document.getElementById(`btn-mute`),Tp=document.getElementById(`race-timer`),Ep=document.getElementById(`race-record`),Dp=document.getElementById(`stage-gravity`),Op=document.getElementById(`event-banner`),kp=document.getElementById(`speed-val`),Ap=document.getElementById(`gear-val`),jp=document.getElementById(`rpm-fill`),Mp=document.getElementById(`badge-air`),Np=document.getElementById(`badge-drift`),Pp=document.getElementById(`badge-bump`),Fp=document.getElementById(`badge-hazard`),Ip=document.getElementById(`btn-menu-2p`),Lp=document.getElementById(`btn-restart-2p`),Rp=document.getElementById(`btn-mute-2p`),zp=document.getElementById(`race-timer-2p`),Bp={arrow:document.getElementById(`p1-navi-arrow`),dist:document.getElementById(`p1-dist-goal`),progress:document.getElementById(`p1-progress-fill`),btnCam:document.getElementById(`btn-p1-cam`),camLabel:document.getElementById(`p1-cam-label`),btnRespawn:document.getElementById(`btn-p1-respawn`),banner:document.getElementById(`p1-event-banner`),speed:document.getElementById(`p1-speed-val`),gear:document.getElementById(`p1-gear-val`),rpm:document.getElementById(`p1-rpm-fill`),badgeRam:document.getElementById(`p1-badge-ram`),badgeAir:document.getElementById(`p1-badge-air`),badgeDrift:document.getElementById(`p1-badge-drift`),badgeHazard:document.getElementById(`p1-badge-hazard`)},Vp={arrow:document.getElementById(`p2-navi-arrow`),dist:document.getElementById(`p2-dist-goal`),progress:document.getElementById(`p2-progress-fill`),btnCam:document.getElementById(`btn-p2-cam`),camLabel:document.getElementById(`p2-cam-label`),btnRespawn:document.getElementById(`btn-p2-respawn`),banner:document.getElementById(`p2-event-banner`),speed:document.getElementById(`p2-speed-val`),gear:document.getElementById(`p2-gear-val`),rpm:document.getElementById(`p2-rpm-fill`),badgeRam:document.getElementById(`p2-badge-ram`),badgeAir:document.getElementById(`p2-badge-air`),badgeDrift:document.getElementById(`p2-badge-drift`),badgeHazard:document.getElementById(`p2-badge-hazard`)},Hp=document.getElementById(`finish-modal`),Up=document.getElementById(`finish-badge`),Wp=document.getElementById(`finish-heading`),Gp=document.getElementById(`finish-body-1p`),Kp=document.getElementById(`finish-body-2p`),qp=document.getElementById(`finish-time`),Jp=document.getElementById(`finish-delta`),Yp=document.getElementById(`finish-record`),Xp=document.getElementById(`finish-topspeed`),Zp=document.getElementById(`finish-jump`),Qp=document.getElementById(`duel-card-p1`),$p=document.getElementById(`duel-card-p2`),em=document.getElementById(`duel-p1-time`),tm=document.getElementById(`duel-p1-speed`),nm=document.getElementById(`duel-p1-jump`),rm=document.getElementById(`duel-p2-time`),im=document.getElementById(`duel-p2-speed`),am=document.getElementById(`duel-p2-jump`),om=document.getElementById(`btn-finish-retry`),sm=document.getElementById(`btn-finish-other`),cm=document.getElementById(`btn-finish-menu`),lm=zf({minimapCanvas:document.getElementById(`minimap-canvas`),arrowEl:document.getElementById(`navi-arrow`),distToGoalEl:document.getElementById(`dist-to-goal`),progressFillEl:document.getElementById(`progress-fill`)}),um=zf({minimapCanvas:document.getElementById(`minimap-canvas-2p`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),dm=null,fm=`grand_canyon`,pm=`1p`,mm=!0,hm=`ready`,gm=0,_m=null,vm=null,ym=null,bm=-1,xm=0,Sm=0;function Cm(){return{view:`third`,chasePos:new G,chaseLook:new G,chaseUp:new G(0,1,0),fpShake:{y:0,vy:0,roll:0,pitch:0},orbitYaw:0,orbitPitch:0,orbitDist:0,orbitHold:0,orbitDragging:!1}}var wm=Cm(),Tm=Cm(),Em=0,Dm=0;function Om(e,t=2,n=!1){let r=pm===`2p`?Bp.banner:Op;r.textContent=e,r.classList.toggle(`danger`,n),r.classList.remove(`hidden`),Em=t}function km(e,t=2,n=!1){Vp.banner.textContent=e,Vp.banner.classList.toggle(`danger`,n),Vp.banner.classList.remove(`hidden`),Dm=t}var Am=new Set;var TCH={throttle:!1,brake:!1,left:!1,right:!1};function jm(){return pm===`1p`?{throttle:Am.has(`KeyW`)||Am.has(`ArrowUp`)||TCH.throttle,brake:Am.has(`KeyS`)||Am.has(`ArrowDown`)||TCH.brake,left:Am.has(`KeyA`)||Am.has(`ArrowLeft`)||TCH.left,right:Am.has(`KeyD`)||Am.has(`ArrowRight`)||TCH.right,handbrake:Am.has(`Space`)}:{throttle:Am.has(`KeyW`),brake:Am.has(`KeyS`),left:Am.has(`KeyA`),right:Am.has(`KeyD`),handbrake:Am.has(`ShiftLeft`)||Am.has(`Space`)}}function Mm(){return{throttle:Am.has(`ArrowUp`),brake:Am.has(`ArrowDown`),left:Am.has(`ArrowLeft`),right:Am.has(`ArrowRight`),handbrake:Am.has(`ShiftRight`)||Am.has(`Enter`)}}function Nm(e,t){let n=e===1?wm:Tm,r=e===1?ep:tp;n.view=t;n.orbitYaw=0;n.orbitPitch=0;n.orbitDist=0;n.orbitHold=0;n.orbitDragging=!1;let i=t===`first`;e===1?(xp.textContent=i?`1st`:`3rd`,Bp.camLabel.textContent=i?`1st`:`3rd`,(document.getElementById(`touch-cam-label`)||{}).textContent=i?`1st Person`:`3rd Person`):Vp.camLabel.textContent=i?`1st`:`3rd`;let a=r.state;if(i)n.fpShake.y=0,n.fpShake.vy=0,n.fpShake.pitch=a.pitch,n.fpShake.roll=a.roll*.72;else{let e=new G(-Math.sin(a.heading),0,-Math.cos(a.heading));n.chasePos.copy(a.pos).addScaledVector(e,-7.8).add(new G(0,3.2,0)),n.chaseLook.copy(a.pos).addScaledVector(e,10).add(new G(0,1.3,0)),n.chaseUp.set(0,1,0)}}function Pm(e){Nm(e,(e===1?wm:Tm).view===`third`?`first`:`third`)}function Fm(e,t){e.orbitYaw=0,e.orbitPitch=0,e.orbitDist=0,e.orbitHold=0,e.orbitDragging=!1,e.fpShake.y=0,e.fpShake.vy=0,e.fpShake.pitch=t.pitch,e.fpShake.roll=t.roll*.72;let n=new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.chasePos.copy(t.pos).addScaledVector(n,-8.2).add(new G(0,3.3,0)),e.chaseLook.copy(t.pos).addScaledVector(n,12).add(new G(0,1.3,0)),e.chaseUp.set(0,1,0)}var Im=new cn(0,0,0,`YXZ`);function Lm(e,t){e.root.position.copy(t.pos),t.inLoop||t.inCorkscrew?e.root.quaternion.copy(t.loopQuat):(Im.set(t.pitch,t.heading,t.roll,`YXZ`),e.root.quaternion.setFromEuler(Im))}function Rm(){let e=pm===`2p`;document.body.dataset.mode=pm,op.classList.toggle(`hidden`,e),sp.classList.toggle(`hidden`,!e),ap.classList.toggle(`hidden`,!e),$f.setVisible(e),Qf.setBadgeVisible(!1),$f.setBadgeVisible(e),cp.classList.toggle(`active`,!e),lp.classList.toggle(`active`,e),pp.classList.toggle(`hidden`,e),mp.classList.toggle(`hidden`,!e)}function zm(){mm=!0,document.body.dataset.menu=`open`,ip.classList.remove(`hidden`),Hp.classList.add(`hidden`),Am.clear(),refreshMenuStats(),Rm(),window.__auth&&window.__auth.syncLeaderboard&&window.__auth.syncLeaderboard(),window.__cg&&window.__cg.gameplayStop()}function Bm(){if(window.__auth&&!window.__auth.currentUser()){window.__auth.openAuthModal();return;}rp.init(),mm=!1,document.body.dataset.menu=`closed`,ip.classList.add(`hidden`),Rm(),Vm(),window.__cg&&window.__cg.gameplayStart()}function Vm(){if(!dm)return;!mm&&window.__cg&&window.__cg.gameplayStart();dm.hazards&&dm.hazards.reset(),hm=`ready`,gm=0,vm=null,ym=null,bm=-1,xm=0,Sm=0,Tp.textContent=`00:00.000`,zp.textContent=`00:00.000`,Hp.classList.add(`hidden`),Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`),Vp.banner.classList.add(`hidden`),Em=0,Dm=0;let e=pm===`2p`;ep.placeOnTrack(dm,dm.startS-4,!1,e?-2.35:0),Qf.clearDust(),Lm(Qf,ep.state),Fm(wm,ep.state),e&&(tp.placeOnTrack(dm,dm.startS-4,!1,2.35),$f.clearDust(),Lm($f,tp.state),Fm(Tm,tp.state)),np.clear(),Qf.repair(),$f.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState())}var Hm=ACTIVE_EVENT?[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`,ACTIVE_EVENT]:[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`],Um=ACTIVE_EVENT?{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: ${EVENT_META[ACTIVE_EVENT].title}`,[ACTIVE_EVENT]:`Next: Grand Canyon`}:{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: Grand Canyon`};function Wm(e){return Hm[(Hm.indexOf(e)+1)%Hm.length]}function syncTrackButtons(e){fm=e,window.__cg&&window.__cg.setContext(e,pm),document.body.dataset.track=e,gp.classList.toggle(`active`,e===`grand_canyon`),_p.classList.toggle(`active`,e===`moon`),vp.classList.toggle(`active`,e===`jungle`),vpC.classList.toggle(`active`,e===`candy`),vpS.classList.toggle(`active`,e===`snow_peak`),vpM&&vpM.classList.toggle(`active`,e===`magma_rift`),vpA&&vpA.classList.toggle(`active`,e===`aquarium`),vpD&&vpD.classList.toggle(`active`,e===`dino_volcano`),vpF&&vpF.classList.toggle(`active`,e===`freeride`),gp.setAttribute(`aria-selected`,String(e===`grand_canyon`)),_p.setAttribute(`aria-selected`,String(e===`moon`)),vp.setAttribute(`aria-selected`,String(e===`jungle`)),vpC.setAttribute(`aria-selected`,String(e===`candy`)),vpS.setAttribute(`aria-selected`,String(e===`snow_peak`)),vpM&&vpM.setAttribute(`aria-selected`,String(e===`magma_rift`)),vpA&&vpA.setAttribute(`aria-selected`,String(e===`aquarium`)),vpD&&vpD.setAttribute(`aria-selected`,String(e===`dino_volcano`)),vpF&&vpF.setAttribute(`aria-selected`,String(e===`freeride`)),up.classList.toggle(`active`,e===`grand_canyon`),dp.classList.toggle(`active`,e===`moon`),fp.classList.toggle(`active`,e===`jungle`),fpC.classList.toggle(`active`,e===`candy`),fpS.classList.toggle(`active`,e===`snow_peak`),fpM&&fpM.classList.toggle(`active`,e===`magma_rift`),fpA&&fpA.classList.toggle(`active`,e===`aquarium`),fpD&&fpD.classList.toggle(`active`,e===`dino_volcano`),fpF&&fpF.classList.toggle(`active`,e===`freeride`),document.getElementById(`menu-track-event`)&&document.getElementById(`menu-track-event`).classList.toggle(`active`,e===ACTIVE_EVENT)}function clearCurrentTrack(){dm&&(Hf.remove(dm.group),dm.dispose(),dm=null)}function applyLoadedTrack(e,t,builtTrack){dm=builtTrack,Hf.add(dm.group),Hf.background=new W(t.sky.fogColor),Hf.fog=new Pn(t.sky.fogColor,t.sky.fogDensity),Gf.color.setHex(t.sky.sunColor),Gf.intensity=t.sky.sunIntensity,qf.color.setHex(t.sky.hemiSky),qf.groundColor.setHex(t.sky.hemiGround),qf.intensity=t.sky.hemiIntensity,Qf.setTrackTheme(e),$f.setTrackTheme(e),Qf.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),$f.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),rp.setAmbientTrack(e),lm.setTrack(dm),um.setTrack(dm),_m=If(e),Ep.textContent=fmtRecBadge(IfRec(e),!1),Dp.textContent=t.gravityLabel;let glEl=document.querySelector(`.goal-label`);if(glEl)glEl.textContent=t.isFreeride?`FREERIDE`:window.__t(`goalLabel`);Vm()}function Gm(e){if(window.__loadTrackWithScreen){window.__loadTrackWithScreen(e);return;}syncTrackButtons(e),clearCurrentTrack();let t=vd[e];applyLoadedTrack(e,t,yf(t,Zf(t)))}function Km(){if(hm===`finished`)return;hm=`finished`;let e=_m,t=e===null||gm<e;Lf(fm,gm,ep.state.maxSpeedKmh,ep.state.maxJumpMeters);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:gm;Ep.textContent=fmtRecBadge(curRec,!1);refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(t&&e!==null),rp.playFinishChime(t),Gp.classList.remove(`hidden`),Kp.classList.add(`hidden`),Wp.textContent=window.__t(`finishTitle`),Up.textContent=dm.definition.name.toUpperCase(),qp.textContent=Ff(gm),Yp.textContent=fmtRecBadge(curRec,!1),Xp.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,Zp.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,t?(Jp.textContent=`${window.__t(`newRecord`)}${e===null?``:` (-${((e-gm)/1e3).toFixed(2)} s)`}`,Jp.classList.remove(`slower`)):(Jp.textContent=`+${((gm-e)/1e3).toFixed(2)} s ${window.__t(`behindRecord`)}`,Jp.classList.add(`slower`)),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function qm(){if(hm===`finished`)return;hm=`finished`,rp.playFinishChime(!0),Gp.classList.add(`hidden`),Kp.classList.remove(`hidden`),Up.textContent=`${window.__t(`duelPrefix`)} · ${dm.definition.name.toUpperCase()}`;let e=0;vm!==null&&ym!==null?e=vm<=ym?1:2:vm===null?ym!==null&&(e=2):e=1,Wp.textContent=e===1?window.__t(`p1Wins`):window.__t(`p2Wins`),Qp.classList.toggle(`winner`,e===1),$p.classList.toggle(`winner`,e===2),em.textContent=vm===null?`DNF`:Ff(vm),rm.textContent=ym===null?`DNF`:Ff(ym),tm.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,im.textContent=`${Math.round(tp.state.maxSpeedKmh)} km/h`,nm.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,am.textContent=tp.state.maxJumpMeters>0?`${tp.state.maxJumpMeters} m`:`—`;let t=Math.min(vm??1/0,ym??1/0);if(Number.isFinite(t)){let wSpd=vm!==null&&(ym===null||vm<=ym)?ep.state.maxSpeedKmh:tp.state.maxSpeedKmh,wJmp=vm!==null&&(ym===null||vm<=ym)?ep.state.maxJumpMeters:tp.state.maxJumpMeters;Lf(fm,t,wSpd,wJmp);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:t;Ep.textContent=fmtRecBadge(curRec,!1);}refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(!1),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function Jm(){if(window.__cg&&window.__cg.isSdkMuted())return;rp.init();let e=!rp.isMuted();window.__cg?window.__cg.setUserMuted(e):(rp.setMuted(e),wp.textContent=e?`🔇`:`🔊`,Rp.textContent=e?`🔇`:`🔊`);}cp.addEventListener(`click`,()=>{pm=`1p`,Rm()}),lp.addEventListener(`click`,()=>{pm=`2p`,Rm()}),up.addEventListener(`click`,()=>{fm!==`grand_canyon`&&Gm(`grand_canyon`)}),dp.addEventListener(`click`,()=>{fm!==`moon`&&Gm(`moon`)}),fp.addEventListener(`click`,()=>{fm!==`jungle`&&Gm(`jungle`)}),fpC.addEventListener(`click`,()=>{fm!==`candy`&&Gm(`candy`)}),fpS.addEventListener(`click`,()=>{fm!==`snow_peak`&&Gm(`snow_peak`)}),fpM&&fpM.addEventListener(`click`,()=>{fm!==`magma_rift`&&Gm(`magma_rift`)}),fpA&&fpA.addEventListener(`click`,()=>{fm!==`aquarium`&&Gm(`aquarium`)}),fpD&&fpD.addEventListener(`click`,()=>{fm!==`dino_volcano`&&Gm(`dino_volcano`)}),fpF&&fpF.addEventListener(`click`,()=>{fm!==`freeride`&&Gm(`freeride`)}),hp.addEventListener(`click`,()=>Bm()),yp.addEventListener(`click`,()=>zm()),Ip.addEventListener(`click`,()=>zm()),gp.addEventListener(`click`,()=>Gm(`grand_canyon`)),_p.addEventListener(`click`,()=>Gm(`moon`)),vp.addEventListener(`click`,()=>Gm(`jungle`)),vpC.addEventListener(`click`,()=>Gm(`candy`)),vpS.addEventListener(`click`,()=>Gm(`snow_peak`)),vpM&&vpM.addEventListener(`click`,()=>Gm(`magma_rift`)),vpA&&vpA.addEventListener(`click`,()=>Gm(`aquarium`)),vpD&&vpD.addEventListener(`click`,()=>Gm(`dino_volcano`)),vpF&&vpF.addEventListener(`click`,()=>Gm(`freeride`)),bp.addEventListener(`click`,()=>Pm(1)),Sp.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,0),Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1))}),Cp.addEventListener(`click`,()=>Vm()),Lp.addEventListener(`click`,()=>Vm()),wp.addEventListener(`click`,()=>Jm()),Rp.addEventListener(`click`,()=>Jm()),Bp.btnCam.addEventListener(`click`,()=>Pm(1)),Vp.btnCam.addEventListener(`click`,()=>Pm(2)),Bp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,-2),Om(window.__t(`backOnTrack`),1.3,!1))}),Vp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),km(window.__t(`backOnTrack`),1.3,!1))}),document.getElementById(`btn-p1-repair`)&&document.getElementById(`btn-p1-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))}),document.getElementById(`btn-p2-repair`)&&document.getElementById(`btn-p2-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1))}),om.addEventListener(`click`,()=>Vm()),sm.addEventListener(`click`,()=>{Gm(Wm(fm))}),cm.addEventListener(`click`,()=>zm()),window.addEventListener(`keydown`,e=>{if(window.__isLoading)return;if(e.target&&(e.target.tagName===`INPUT`||e.target.tagName===`TEXTAREA`||e.target.isContentEditable))return;if(window.__auth&&window.__auth.isModalOpen()){if(e.code===`Escape`)window.__auth.handleEscape();return;}if([`ArrowUp`,`ArrowDown`,`ArrowLeft`,`ArrowRight`,`Space`,`Backspace`].includes(e.code)&&e.preventDefault(),rp.init(),mm)e.repeat||e.code!==`Enter`&&e.code!==`Space`||Bm();else{if(!e.repeat){if(e.code===`Escape`){zm();return}e.code===`KeyC`?Pm(1):e.code===`KeyN`&&pm===`2p`?Pm(2):e.code===`KeyF`&&dm&&hm!==`finished`?(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyJ`&&pm===`2p`&&dm&&hm!==`finished`?($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyR`&&dm&&hm!==`finished`?(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,pm===`2p`?-2:0),Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1)):e.code===`KeyU`&&pm===`2p`&&dm&&hm!==`finished`?(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),$f.getDamageState().total>.72&&$f.repair(),km(window.__t(`backOnTrack`),1.4,!1)):e.code===`Backspace`?Vm():e.code===`KeyM`?Jm():e.code===`Digit1`?Gm(`grand_canyon`):e.code===`Digit2`?Gm(`moon`):e.code===`Digit3`?Gm(`jungle`):e.code===`Digit4`?Gm(`candy`):e.code===`Digit5`?Gm(`snow_peak`):e.code===`Digit6`?Gm(`magma_rift`):e.code===`Digit7`?Gm(`aquarium`):e.code===`Digit8`?Gm(`dino_volcano`):e.code===`Digit9`?Gm(`freeride`):e.code===`Digit0`&&ACTIVE_EVENT&&Gm(ACTIVE_EVENT)}Am.add(e.code)}}),window.addEventListener(`keyup`,e=>{Am.delete(e.code)}),window.addEventListener(`blur`,()=>{Am.clear()}),
+  function playRifleShot(){
+    if(!l||!e||c)return;
+    let now=e.currentTime;
+    // 1. Sharp supersonic 7.62mm muzzle crack!
+    let crackLen=Math.floor(e.sampleRate*0.18),cb=e.createBuffer(1,crackLen,e.sampleRate),cd=cb.getChannelData(0);
+    for(let k=0;k<crackLen;k++){let env=Math.pow(1-k/crackLen,3.2);cd[k]=(Math.random()*2-1)*env;}
+    let cs=e.createBufferSource();cs.buffer=cb;
+    let cf=e.createBiquadFilter();cf.type=`bandpass`;cf.frequency.setValueAtTime(1850,now);cf.frequency.exponentialRampToValueAtTime(420,now+0.16);cf.Q.value=0.7;
+    let cg=e.createGain();cg.gain.setValueAtTime(0.92,now);cg.gain.exponentialRampToValueAtTime(0.001,now+0.18);
+    cs.connect(cf);cf.connect(cg);cg.connect(t);cs.start(now);
+    // 2. Deep 7.62mm chest-thump low-end punch
+    let o1=e.createOscillator(),g1=e.createGain();
+    o1.type=`triangle`;o1.frequency.setValueAtTime(165,now);o1.frequency.exponentialRampToValueAtTime(36,now+0.14);
+    g1.gain.setValueAtTime(0.72,now);g1.gain.exponentialRampToValueAtTime(0.001,now+0.16);
+    o1.connect(g1);g1.connect(t);o1.start(now);o1.stop(now+0.18);
+    // 3. Natural outdoor Utah desert canyon echo tail!
+    let tailLen=Math.floor(e.sampleRate*0.72),tb=e.createBuffer(1,tailLen,e.sampleRate),td=tb.getChannelData(0);
+    for(let k=0;k<tailLen;k++){let u2=k/tailLen;let refl=1+0.35*Math.exp(-Math.pow((u2-0.30)/0.07,2))+0.22*Math.exp(-Math.pow((u2-0.58)/0.09,2));td[k]=(Math.random()*2-1)*Math.pow(1-u2,1.9)*refl;}
+    let ts=e.createBufferSource();ts.buffer=tb;
+    let tf=e.createBiquadFilter();tf.type=`lowpass`;tf.frequency.setValueAtTime(980,now+0.04);tf.frequency.exponentialRampToValueAtTime(240,now+0.70);
+    let tg=e.createGain();tg.gain.setValueAtTime(0.001,now);tg.gain.linearRampToValueAtTime(0.32,now+0.05);tg.gain.exponentialRampToValueAtTime(0.001,now+0.72);
+    ts.connect(tf);tf.connect(tg);tg.connect(t);ts.start(now);
+  }
+  function playBoltCycle(){
+    if(!l||!e||c)return;
+    let now=e.currentTime;
+    // Crisp 4-stage steel bolt action: lift (0.04s), pull back (0.18s), brass casing clink (0.48s), push forward & lock (0.56s)
+    [[0.04,1950,0.045,0.16],[0.18,1320,0.075,0.18],[0.48,4600,0.06,0.09],[0.56,1620,0.07,0.19],[0.68,2300,0.04,0.15]].forEach(([dt2,fr,dur,vol])=>{
+      let s0=now+dt2,o=e.createOscillator(),g=e.createGain();
+      o.type=`square`;o.frequency.setValueAtTime(fr,s0);o.frequency.exponentialRampToValueAtTime(fr*0.65,s0+dur);
+      let fl=e.createBiquadFilter();fl.type=`bandpass`;fl.frequency.value=fr;fl.Q.value=2.4;
+      g.gain.setValueAtTime(vol,s0);g.gain.exponentialRampToValueAtTime(0.001,s0+dur);
+      o.connect(fl);fl.connect(g);g.connect(t);o.start(s0);o.stop(s0+dur+0.01);
+    });
+  }
+  function playReload(){
+    if(!l||!e||c)return;
+    let now=e.currentTime;
+    [0.05,0.22,0.40,0.62,0.85].forEach((dt2,idx)=>{
+      let s0=now+dt2,o=e.createOscillator(),g=e.createGain();
+      o.type=`triangle`;o.frequency.setValueAtTime(idx===4?1850:1150+idx*120,s0);o.frequency.exponentialRampToValueAtTime(620,s0+0.065);
+      g.gain.setValueAtTime(0.18,s0);g.gain.exponentialRampToValueAtTime(0.001,s0+0.075);
+      o.connect(g);g.connect(t);o.start(s0);o.stop(s0+0.08);
+    });
+  }
+  function playCarDoor(isOpen){
+    if(!l||!e||c)return;
+    let now=e.currentTime;
+    let o=e.createOscillator(),g=e.createGain();
+    o.type=`sine`;o.frequency.setValueAtTime(isOpen?185:112,now);o.frequency.exponentialRampToValueAtTime(isOpen?78:42,now+0.14);
+    g.gain.setValueAtTime(isOpen?0.24:0.42,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.16);
+    o.connect(g);g.connect(t);o.start(now);o.stop(now+0.17);
+    let o2=e.createOscillator(),g2=e.createGain();
+    o2.type=`square`;o2.frequency.setValueAtTime(isOpen?1450:880,now+0.01);
+    g2.gain.setValueAtTime(0.11,now+0.01);g2.gain.exponentialRampToValueAtTime(0.001,now+0.05);
+    o2.connect(g2);g2.connect(t);o2.start(now+0.01);o2.stop(now+0.06);
+  }
+  function playFootstep(isDirt){
+    if(!l||!e||c)return;
+    let now=e.currentTime,len=Math.floor(e.sampleRate*0.065),buf=e.createBuffer(1,len,e.sampleRate),ch=buf.getChannelData(0);
+    for(let k=0;k<len;k++)ch[k]=(Math.random()*2-1)*Math.pow(1-k/len,2.2);
+    let s2=e.createBufferSource();s2.buffer=buf;
+    let fl=e.createBiquadFilter();fl.type=`bandpass`;fl.frequency.value=isDirt?620+Math.random()*180:340+Math.random()*90;fl.Q.value=1.0;
+    let g2=e.createGain();g2.gain.setValueAtTime(isDirt?0.12:0.09,now);g2.gain.exponentialRampToValueAtTime(0.001,now+0.065);
+    s2.connect(fl);fl.connect(g2);g2.connect(t);s2.start(now);
+  }
+  function playBulletImpact(isMetal){
+    if(!l||!e||c)return;
+    let now=e.currentTime;
+    if(isMetal){
+      let o=e.createOscillator(),g=e.createGain();
+      o.type=`sawtooth`;o.frequency.setValueAtTime(2600+Math.random()*900,now);o.frequency.exponentialRampToValueAtTime(780,now+0.14);
+      g.gain.setValueAtTime(0.24,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      o.connect(g);g.connect(t);o.start(now);o.stop(now+0.16);
+    }else{
+      let o=e.createOscillator(),g=e.createGain();
+      o.type=`sine`;o.frequency.setValueAtTime(140,now);o.frequency.exponentialRampToValueAtTime(48,now+0.09);
+      g.gain.setValueAtTime(0.22,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.10);
+      o.connect(g);g.connect(t);o.start(now);o.stop(now+0.11);
+    }
+  }
+  return{init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,playRifleShot,playBoltCycle,playReload,playCarDoor,playFootstep,playBulletImpact,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
+}function Ff(e){if(!Number.isFinite(e)||e<0)return`--:--.---`;let t=Math.round(e),n=Math.floor(t/6e4),r=Math.floor(t%6e4/1e3),i=t%1e3;return`${String(n).padStart(2,`0`)}:${String(r).padStart(2,`0`)}.${String(i).padStart(3,`0`)}`}function If(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec&&Number.isFinite(rec.timeMs)&&rec.timeMs>0)return rec.timeMs;}try{let t=localStorage.getItem(`rally_horizon_best_${e}`);if(!t)return null;let n=parseFloat(t);return Number.isFinite(n)&&n>0?n:null}catch{return null}}function IfRec(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec)return rec;}let ms=If(e);return ms===null?null:{timeMs:ms,username:``};}function fmtRecBadge(rec,withCup){if(!rec)return withCup?`🏆 --:--.---`:`--:--.---`;let tm=Ff(rec.timeMs),who=rec.username?` · ${rec.username}`:``;return `${withCup?`🏆 `:``}${tm}${who}`;}function Lf(e,t,spd=0,jmp=0){if(window.__auth&&window.__auth.recordRun)window.__auth.recordRun(e,t,spd,jmp);try{let prev=localStorage.getItem(`rally_horizon_best_${e}`),pn=prev?parseFloat(prev):null;if(!Number.isFinite(pn)||t<pn)localStorage.setItem(`rally_horizon_best_${e}`,String(Math.round(t)));}catch{}}function refreshMenuStats(){let list=[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`];if(ACTIVE_EVENT)list.push(ACTIVE_EVENT);for(let tid of list){let el=document.getElementById(tid===ACTIVE_EVENT?`menu-rec-event`:`menu-rec-${tid}`);if(!el)continue;let rec=IfRec(tid);el.textContent=fmtRecBadge(rec,!0);el.classList.toggle(`has-rec`,rec!==null);let optBody=el.closest(`.opt-body`);if(optBody){let pod=optBody.querySelector(`.menu-podium`);if(!pod){pod=document.createElement(`span`);pod.className=`menu-podium mono`;optBody.appendChild(pod);}let rows=(window.__auth&&window.__auth.getTrackLeaderboard)?window.__auth.getTrackLeaderboard(tid):[];let medals=[`🥇`,`🥈`,`🥉`];pod.innerHTML=``;for(let pi=0;pi<3;pi++){let r2=rows[pi]||null,sp=document.createElement(`span`);sp.className=`menu-pod-item p${pi+1}`+(r2?` filled`:``);sp.textContent=r2?`${medals[pi]} ${r2.username} ${Ff(r2.timeMs)}`:`${medals[pi]} —`;pod.appendChild(sp);}}}if(typeof Ep!==`undefined`&&Ep&&typeof fm!==`undefined`){let curR=IfRec(fm);_m=curR?curR.timeMs:null;Ep.textContent=fmtRecBadge(curR,!1);}}function Rf(e,t,n,r,i){if(!e||!t)return;if(e.definition&&e.definition.isFreeride){let degN=(t.heading*180/Math.PI);n&&(n.style.transform=`rotate(${degN.toFixed(1)}deg)`);let drDeg=Math.round(Math.abs(t.driftAngle||0)*180/Math.PI);let zKey=t.freerideZone||`highway`;if(r){if(drDeg>=10&&t.speedKmh>22&&t.grounded)r.textContent=`🔥 DRIFT ${drDeg}°`;else r.textContent=window.__t(`frz_`+zKey)||`FREERIDE`;}if(i)i.style.width=`${Math.min(100,drDeg*1.75).toFixed(1)}%`;return;}let a=Math.min(e.finishS,t.s+38),o=e.getSampleAtDistance(a).pos,s=o.x-t.pos.x,c=o.z-t.pos.z,l=Math.sin(t.heading),u=Math.cos(t.heading),d=s*-l+c*-u,f=s*u+c*-l,p=Math.atan2(f,d)*180/Math.PI;n&&(n.style.transform=`rotate(${p.toFixed(1)}deg)`);let m=Math.max(0,e.finishS-t.s);r&&(r.textContent=m>=1e3?`${(m/1e3).toFixed(2)} km`:`${Math.round(m)} m`);let h=Math.max(0,Math.min(100,(t.s-e.startS)/Math.max(1,e.finishS-e.startS)*100));i&&(i.style.width=`${h.toFixed(1)}%`)}function zf({minimapCanvas:e,arrowEl:t,distToGoalEl:n,progressFillEl:r}){let i=e.getContext(`2d`),a=null;function o(e){if(e.freerideRoads&&e.freerideRoads.bounds){a={...e.freerideRoads.bounds};return;}let t=1/0,n=-1/0,r=1/0,i=-1/0;for(let a2 of e.samples)a2.pos.x<t&&(t=a2.pos.x),a2.pos.x>n&&(n=a2.pos.x),a2.pos.z<r&&(r=a2.pos.z),a2.pos.z>i&&(i=a2.pos.z);a={minX:t-42,maxX:n+42,minZ:r-42,maxZ:i+42}}function s(e,t,n,r){let[a,o]=e(t.pos.x,t.pos.z),s=Math.sin(t.heading),c=Math.cos(t.heading);i.save(),i.translate(a,o),i.rotate(Math.atan2(-s,c)),i.fillStyle=n,i.beginPath(),i.moveTo(0,-7.8),i.lineTo(5.4,6),i.lineTo(0,3.2),i.lineTo(-5.4,6),i.closePath(),i.fill(),i.strokeStyle=r,i.lineWidth=1.4,i.stroke(),i.restore()}function c(o,c,l=null){if(!o||!a)return;Rf(o,c,t,n,r);let u=e.width,d=e.height;i.clearRect(0,0,u,d);let f=a.maxX-a.minX,p=a.maxZ-a.minZ,m=Math.min((u-20)/f,(d-20)/p),h=(u-f*m)*.5,g=(d-p*m)*.5,_=(e,t)=>[h+(e-a.minX)*m,g+(t-a.minZ)*m],v=o.definition.id===`moon`,y=o.definition.id===`jungle`,kC=o.definition.id===`candy`,isSn=o.definition.id===`snow_peak`,isMg=o.definition.id===`magma_rift`,isAq=o.definition.id===`aquarium`,isDn=o.definition.id===`dino_volcano`,evId=o.definition.eventId,b=isDn?`#f59e0b`:isAq?`#22d3ee`:isMg?`#ff6a1a`:isSn?`#38bdf8`:evId===`halloween`?`#f97316`:evId===`christmas`?`#ef4444`:evId===`easter`?`#a3e635`:kC?`#f472b6`:v?`#68b5e8`:y?`#22c55e`:`#e06b35`;if(o.freerideRoads){let fr=o.freerideRoads;i.lineCap=`round`,i.lineJoin=`round`;let[cx0,cz0]=_(0,0);i.strokeStyle=`rgba(224,107,53,0.18)`;i.lineWidth=1.5;i.beginPath();i.arc(cx0,cz0,730*m,0,Math.PI*2);i.stroke();if(fr.dirtTrails){i.setLineDash([3,3]);for(let dtPts of fr.dirtTrails){i.beginPath();for(let k=0;k<dtPts.length;k+=2){let[nx,nz]=_(dtPts[k].x,dtPts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(218,162,118,0.62)`;i.lineWidth=1.8;i.stroke();}i.setLineDash([]);}for(let sr of fr.sideRoads){i.beginPath();for(let k=0;k<sr.pts.length;k+=2){let[nx,nz]=_(sr.pts[k].x,sr.pts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=sr.isBridge?`rgba(253,224,71,0.72)`:`rgba(255,255,255,0.42)`;i.lineWidth=sr.isBridge?2.8:2.2;i.stroke();}i.beginPath();for(let k=0;k<fr.highway.length;k+=2){let[nx,nz]=_(fr.highway[k].x,fr.highway[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(235,112,48,0.88)`;i.lineWidth=5.0;i.stroke();for(let br of fr.bridges){let[bx1,bz1]=_(br.cx-26,br.cz),[bx2,bz2]=_(br.cx+26,br.cz);i.strokeStyle=`#ffffff`;i.lineWidth=4.0;i.beginPath();i.moveTo(bx1,bz1);i.lineTo(bx2,bz2);i.stroke();}s(_,c,`#f97316`,`#0b0d12`);l&&s(_,l,`#ef4444`,`#ffffff`);return;}i.lineCap=`round`,i.lineJoin=`round`,i.beginPath();for(let e=0;e<o.samples.length;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=`rgba(255,255,255,0.26)`,i.lineWidth=4.6,i.stroke();let x=l?Math.min(o.samples.length-1,Math.max(c.sampleIndex,l.sampleIndex)):Math.min(o.samples.length-1,c.sampleIndex);i.beginPath();for(let e=0;e<=x;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=b,i.lineWidth=3.6,i.stroke(),i.fillStyle=`#fde047`;for(let e of o.definition.jumps){let t=o.samples[Math.round(e.tPeak*(o.samples.length-1))],[n,r]=_(t.pos.x,t.pos.z);i.beginPath(),i.arc(n,r,2.8,0,Math.PI*2),i.fill()}for(let lp of (o.loops&&o.loops.length?o.loops:(o.loop?[o.loop]:[]))){let[e,t]=_(lp.origin.x,lp.origin.z);i.strokeStyle=isAq?`#67e8f9`:v?`#38bdf8`:y?`#4ade80`:`#fb923c`,i.lineWidth=2,i.beginPath(),i.arc(e,t,5.2,0,Math.PI*2),i.stroke()}let S=o.getSampleAtDistance(o.finishS),[C,w]=_(S.pos.x,S.pos.z);i.fillStyle=`#22c55e`,i.beginPath(),i.arc(C,w,5,0,Math.PI*2),i.fill(),i.strokeStyle=`#ffffff`,i.lineWidth=1.4,i.stroke(),l?(s(_,l,`#ef4444`,`#fde047`),s(_,c,`#3b82f6`,`#cef51b`)):s(_,c,`#ffffff`,`#09090b`)}return{setTrack:o,update:c}}
+// ============================================================================
+// REAL 3D RALLY DRIVER (DOWNLOADED MALE FIGURE IN WRC SUIT) + POLY HAVEN
+// BOLT-ACTION RIFLE 7.62 + CAR ENTER/EXIT + AIM/SHOOT/BOLT-CYCLE + 1P/3P!
+// (STRICTLY 1-PLAYER MODE ONLY!)
+// ============================================================================
+async function loadGlbBinary(url){
+  let resp=await fetch(url);
+  if(!resp.ok)throw new Error(`GLB load failed: ${url} (${resp.status})`);
+  let ab=await resp.arrayBuffer(),dv=new DataView(ab);
+  let jsonLen=dv.getUint32(12,!0),jsonStr=new TextDecoder().decode(new Uint8Array(ab,20,jsonLen));
+  let gltf=JSON.parse(jsonStr);
+  let binStart=20+jsonLen,binLen=dv.getUint32(binStart,!0);
+  let binBuf=ab.slice(binStart+8,binStart+8+binLen);
+
+  function readAcc(idx){
+    let acc=gltf.accessors[idx],bv=gltf.bufferViews[acc.bufferView];
+    let off=(bv.byteOffset||0)+(acc.byteOffset||0);
+    let ncomp={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[acc.type];
+    let ct=acc.componentType;
+    let Ctor=ct===5126?Float32Array:ct===5123?Uint16Array:ct===5125?Uint32Array:ct===5121?Uint8Array:ct===5122?Int16Array:Int8Array;
+    let bpe=Ctor.BYTES_PER_ELEMENT,stride=bv.byteStride||bpe*ncomp;
+    if(stride===bpe*ncomp)return new Ctor(binBuf,off,acc.count*ncomp);
+    let out=new Ctor(acc.count*ncomp),srcV=new DataView(binBuf);
+    for(let k=0;k<acc.count;k++){
+      let bo=off+k*stride;
+      for(let c=0;c<ncomp;c++){
+        let p=bo+c*bpe;
+        out[k*ncomp+c]=ct===5126?srcV.getFloat32(p,!0):ct===5123?srcV.getUint16(p,!0):ct===5125?srcV.getUint32(p,!0):ct===5121?srcV.getUint8(p):ct===5122?srcV.getInt16(p,!0):srcV.getInt8(p);
+      }
+    }
+    return out;
+  }
+
+  let textures=[];
+  for(let im of (gltf.images||[])){
+    let bv=gltf.bufferViews[im.bufferView];
+    let blob=new Blob([new Uint8Array(binBuf,bv.byteOffset||0,bv.byteLength)],{type:im.mimeType||`image/jpeg`});
+    let bmp=await new Promise((res,rej)=>{
+      let imgEl=new Image();
+      let uObj=URL.createObjectURL(blob);
+      imgEl.onload=()=>{URL.revokeObjectURL(uObj);res(imgEl);};
+      imgEl.onerror=e=>{URL.revokeObjectURL(uObj);rej(e);};
+      imgEl.src=uObj;
+    });
+    let tx=new ra(bmp);tx.flipY=!1;tx.wrapS=1e3;tx.wrapT=1e3;tx.needsUpdate=!0;
+    textures.push(tx);
+  }
+  function getTex(texInfo,isSrgb){
+    if(!texInfo)return null;
+    let tDef=gltf.textures[texInfo.index];
+    if(!tDef)return null;
+    let tx=textures[tDef.source];
+    if(!tx)return null;
+    if(isSrgb){let cl=tx.clone();cl.colorSpace=Fe;cl.needsUpdate=!0;return cl;}
+    return tx;
+  }
+  let materials=(gltf.materials||[]).map(m=>{
+    let pbr=m.pbrMetallicRoughness||{};
+    let map=getTex(pbr.baseColorTexture,!0);
+    let norm=getTex(m.normalTexture,!1);
+    let mrTex=getTex(pbr.metallicRoughnessTexture,!1);
+    let col=pbr.baseColorFactor?new Mn(pbr.baseColorFactor[0],pbr.baseColorFactor[1],pbr.baseColorFactor[2]):new Mn(0xffffff);
+    let isGlass=(m.name||``).toLowerCase().includes(`glass`)||(m.alphaMode===`BLEND`);
+    return new Z({
+      color:col,map,normalMap:norm,
+      roughnessMap:mrTex,metalnessMap:mrTex,
+      roughness:pbr.roughnessFactor!==void 0?pbr.roughnessFactor:(mrTex?1:0.75),
+      metalness:pbr.metallicFactor!==void 0?pbr.metallicFactor:(mrTex?1:0.08),
+      transparent:isGlass,opacity:isGlass?0.32:(pbr.baseColorFactor?pbr.baseColorFactor[3]:1),
+      side:m.doubleSided?2:0
+    });
+  });
+  return{gltf,readAcc,materials,textures};
+}
+
+function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
+  let root=new K;root.visible=!1;scene.add(root);
+  let charScaleGroup=new K;root.add(charScaleGroup);
+  let rifleBackMount=new K,rifleHandMount=new K,rifleDrawPivot=new K;
+  root.add(rifleDrawPivot);
+
+  // First-person viewmodel rifle mount (attached in world space locked to camera when in 1P + aiming!)
+  let fpRifleGroup=new K;fpRifleGroup.visible=!1;scene.add(fpRifleGroup);
+
+  // Muzzle flash + light + brass shell casing pool + ballistic tracer streaks + dust puffs!
+  let flashMat=new oi({color:0xfff1a8,transparent:!0,opacity:0,blending:2,depthWrite:!1,side:2});
+  let flashGrp=new K;
+  for(let k=0;k<3;k++){
+    let fm=new J(new ko(0.36,0.14),flashMat);fm.rotation.x=k*Math.PI/3;flashGrp.add(fm);
+  }
+  let muzzleLight=new Rs(0xffb84d,0,14,1.8);
+  scene.add(flashGrp,muzzleLight);
+  let flashTimer=0;
+
+  // Ballistic tracer streak pool (golden 7.62mm tracers!)
+  let tracers=[];
+  for(let k=0;k<10;k++){
+    let tg=new Or().setFromPoints([new G(0,0,0),new G(0,0,-1)]);
+    let tm=new Ii({color:0xffe484,transparent:!0,opacity:0});
+    let tl=new Ji(tg,tm);tl.frustumCulled=!1;scene.add(tl);
+    tracers.push({line:tl,geo:tg,mat:tm,active:!1,age:0,life:0.14,p0:new G,p1:new G});
+  }
+  let tracerIdx=0;
+
+  // Ejected spinning brass 7.62mm shell casings pool!
+  let shells=[];
+  let shellGeo=new X(0.007,0.008,0.056,7);shellGeo.rotateZ(Math.PI/2);
+  let shellMat=new Z({color:0xd8a83e,roughness:0.26,metalness:0.88});
+  for(let k=0;k<12;k++){
+    let sm=new J(shellGeo,shellMat);sm.visible=!1;scene.add(sm);
+    shells.push({mesh:sm,active:!1,age:0,life:2.8,pos:new G,vel:new G,rotV:new G});
+  }
+  let shellIdx=0;
+
+  // Bullet impact dust/smoke puff pool
+  let dustPuffs=[];
+  let puffGeo=new No(0.28,8,6);
+  for(let k=0;k<18;k++){
+    let pm2=new oi({color:0xd4a482,transparent:!0,opacity:0,depthWrite:!1});
+    let ms=new J(puffGeo,pm2);ms.visible=!1;scene.add(ms);
+    dustPuffs.push({mesh:ms,mat:pm2,active:!1,age:0,life:0.65,pos:new G,vel:new G,isSmoke:!1});
+  }
+  let puffIdx=0;
+  function spawnPuff(pos,vel,isSmoke=!1){
+    let p=dustPuffs[puffIdx];puffIdx=(puffIdx+1)%dustPuffs.length;
+    p.active=!0;p.age=0;p.life=isSmoke?0.55:0.70;p.isSmoke=isSmoke;
+    p.pos.copy(pos);p.vel.copy(vel);
+    p.mat.color.setHex(isSmoke?0xd8dce0:0xcf9b78);
+    p.mesh.position.copy(pos);p.mesh.scale.setScalar(isSmoke?0.4:0.65);p.mesh.visible=!0;
+  }
+
+  // ---- ASSETS STATE (Loaded asynchronously from ./models/!) ----
+  let assetsReady=!1;
+  let driverRig=null;
+  let rifleModel3P=null,rifleModel1P=null; // {root, boltA, boltB, trigger, boltAOrig, boltBOrig, muzzleLocal, ejectLocal}
+
+  function buildPolyHavenRifleInstance(parsed){
+    let {gltf,readAcc,materials}=parsed;
+    let rg=new K;
+    let boltA=null,boltB=null,trigger=null;
+    for(let nd of gltf.nodes){
+      if(nd.mesh===void 0)continue;
+      let mDef=gltf.meshes[nd.mesh];
+      let ng=new K;ng.name=nd.name||``;
+      if(nd.translation)ng.position.set(nd.translation[0],nd.translation[1],nd.translation[2]);
+      if(nd.rotation)ng.quaternion.set(nd.rotation[0],nd.rotation[1],nd.rotation[2],nd.rotation[3]);
+      if(nd.scale)ng.scale.set(nd.scale[0],nd.scale[1],nd.scale[2]);
+      for(let pr of mDef.primitives){
+        let geo=new Or();
+        geo.setAttribute(`position`,new mr(new Float32Array(readAcc(pr.attributes.POSITION)),3));
+        if(pr.attributes.NORMAL!==void 0)geo.setAttribute(`normal`,new mr(new Float32Array(readAcc(pr.attributes.NORMAL)),3));
+        if(pr.attributes.TEXCOORD_0!==void 0)geo.setAttribute(`uv`,new mr(new Float32Array(readAcc(pr.attributes.TEXCOORD_0)),2));
+        if(pr.indices!==void 0)geo.setIndex(Array.from(readAcc(pr.indices)));
+        if(pr.attributes.NORMAL===void 0)geo.computeVertexNormals();
+        let mat=materials[pr.material]||new Z({color:0x444444});
+        let msh=new J(geo,mat);msh.castShadow=!0;msh.receiveShadow=!0;ng.add(msh);
+      }
+      if(nd.name===`bolt_action_rifle_7_62_bolt_a`)boltA=ng;
+      if(nd.name===`bolt_action_rifle_7_62_bolt_b`)boltB=ng;
+      if(nd.name===`bolt_action_rifle_7_62_trigger`)trigger=ng;
+      // Hide static chambered bullet inside receiver until bolt opens
+      if(nd.name===`bolt_action_rifle_7_62_bullet_54mm`)ng.visible=!1;
+      rg.add(ng);
+    }
+    // Tactical dark leather/nylon carrying sling strap along bottom of rifle
+    let slingMat=new Z({color:0x1c1917,roughness:0.9});
+    let sling=new J(new Y(0.76,0.014,0.026),slingMat);sling.position.set(-0.08,-0.082,0.018);rg.add(sling);
+
+    // Normalize Poly Haven rifle orientation:
+    // Original Poly Haven rifle points along +X (buttstock at x=-0.63, muzzle tip at x=+0.60, receiver center ~x=-0.15, y=0).
+    // Wrap inside `orientGrp` so local -Z = MUZZLE FORWARD, +Y = UP, +X = RIGHT!
+    let orientGrp=new K;
+    rg.rotation.y=Math.PI/2; // +X -> -Z (muzzle points straight forward along -Z!)
+    rg.position.set(0,0,0.12);
+    orientGrp.add(rg);
+    return{
+      root:orientGrp,
+      inner:rg,
+      boltA,boltB,trigger,
+      boltAOrigPos:boltA?boltA.position.clone():new G,
+      boltBOrigPos:boltB?boltB.position.clone():new G,
+      boltAOrigRot:boltA?boltA.rotation.clone():new cn,
+      muzzleLocal:new G(0,0.042,-0.74),
+      ejectLocal:new G(0.032,0.055,-0.09)
+    };
+  }
+
+  function initDriverFromGlb(parsed){
+    let {gltf,readAcc,materials}=parsed;
+
+    // Exact N0 Character transform from Soldier.glb: -90° around X, scale 0.01 (cm -> m).
+    // Result: realistic 1.83 m tall WRC Rally Driver standing on Y=0, facing -Z forward, +X right!
+    let alignGrp=new K;
+    alignGrp.rotation.x=-Math.PI/2;
+    alignGrp.scale.setScalar(0.01);
+    charScaleGroup.add(alignGrp);
+
+    // Build ALL skinned meshes in GLB (Mesh 0 = WRC Rally Suit & FIA Helmet, Mesh 1 = Glossy Reflective Visor!)
+    let skinnedParts=[];
+    for(let nd of gltf.nodes){
+      if(nd.mesh===void 0||nd.skin===void 0)continue;
+      let mDef=gltf.meshes[nd.mesh],prim=mDef.primitives[0];
+      let restPos=new Float32Array(readAcc(prim.attributes.POSITION));
+      let restNorm=new Float32Array(readAcc(prim.attributes.NORMAL));
+      let uvs=new Float32Array(readAcc(prim.attributes.TEXCOORD_0));
+      let joints=new Uint16Array(readAcc(prim.attributes.JOINTS_0));
+      let weights=new Float32Array(readAcc(prim.attributes.WEIGHTS_0));
+      let indices=Array.from(readAcc(prim.indices));
+      let vCount=restPos.length/3;
+
+      let dynPos=new Float32Array(restPos.length);dynPos.set(restPos);
+      let dynNorm=new Float32Array(restNorm.length);dynNorm.set(restNorm);
+      let geo=new Or();
+      let posAttr=new mr(dynPos,3);posAttr.setUsage(Be);
+      let normAttr=new mr(dynNorm,3);normAttr.setUsage(Be);
+      geo.setAttribute(`position`,posAttr);
+      geo.setAttribute(`normal`,normAttr);
+      geo.setAttribute(`uv`,new mr(uvs,2));
+      geo.setIndex(indices);
+
+      let mat=materials[prim.material]||new Z({color:0x1c3e82});
+      let isVisor=(nd.name||``).toLowerCase().includes(`visor`);
+      if(isVisor){mat.roughness=0.08;mat.metalness=0.92;}
+      let mesh=new J(geo,mat);mesh.castShadow=!0;mesh.receiveShadow=!0;mesh.frustumCulled=!1;
+      alignGrp.add(mesh);
+
+      let skin=gltf.skins[nd.skin];
+      let skinJoints=skin.joints;
+      let ibmRaw=readAcc(skin.inverseBindMatrices);
+      let invBind=[];
+      for(let j=0;j<skinJoints.length;j++){
+        let m=new Zt;m.fromArray(ibmRaw,j*16);invBind.push(m);
+      }
+      skinnedParts.push({
+        name:nd.name||``,isVisor,mesh,geo,posAttr,normAttr,
+        restPos,restNorm,joints,weights,vCount,
+        skinJoints,invBind,jointMats:skinJoints.map(()=>new Zt)
+      });
+    }
+
+    // Parse full 67-node Mixamo skeleton hierarchy (rooted at N3 mixamorig:Hips inside alignGrp = N0!)
+    let nodes=gltf.nodes.map((nd,idx)=>({
+      idx,name:nd.name||``,children:nd.children||[],parent:-1,
+      restT:nd.translation?new G(nd.translation[0],nd.translation[1],nd.translation[2]):new G,
+      restR:nd.rotation?new Dt(nd.rotation[0],nd.rotation[1],nd.rotation[2],nd.rotation[3]):new Dt,
+      restS:nd.scale?new G(nd.scale[0],nd.scale[1],nd.scale[2]):new G(1,1,1),
+      curT:new G,curR:new Dt,curS:new G(1,1,1),
+      localM:new Zt,worldM:new Zt
+    }));
+    for(let nd of nodes)for(let c of nd.children)nodes[c].parent=nd.idx;
+    // Disconnect Hips (N3) from N0 (Character) because alignGrp ALREADY applies N0's transform!
+    if(nodes[3])nodes[3].parent=-1;
+
+    // Parse ALL 3 real Mixamo animation clips: Idle, Walk, Run!
+    let clips={};
+    for(let an of (gltf.animations||[])){
+      let cl={name:an.name||``,duration:1.0,tracks:{}};
+      let maxT=0;
+      for(let ch of an.channels){
+        let smp=an.samplers[ch.sampler];
+        let times=readAcc(smp.input),vals=readAcc(smp.output);
+        if(times[times.length-1]>maxT)maxT=times[times.length-1];
+        let tid=ch.target.node;
+        if(!cl.tracks[tid])cl.tracks[tid]={};
+        cl.tracks[tid][ch.target.path]={times,vals};
+      }
+      cl.duration=maxT>0.01?maxT:1.0;
+      clips[cl.name]=cl;
+    }
+    let clipIdle=clips.Idle||Object.values(clips)[0];
+    let clipWalk=clips.Walk||clipIdle;
+    let clipRun=clips.Run||clipWalk;
+
+    // Reusable scratch math objects (zero per-frame GC!)
+    let tmpQ=new Dt,tmpQ2=new Dt,tmpQ3=new Dt,tmpV=new G,tmpV2=new G,tmpV3=new G,tmpE=new cn;
+    // Pre-computed exact clean Mixamo Aiming Arm Quaternions (right hand on rifle grip, left hand supporting wrapped forend!)
+    let qAimRSh=new Dt().setFromEuler(new cn(0.08,0.18,0.14,`YXZ`));
+    let qAimRArm=new Dt().setFromEuler(new cn(1.18,-0.26,0.34,`YXZ`));
+    let qAimRFore=new Dt().setFromEuler(new cn(0.68,0.18,-0.82,`YXZ`));
+    let qAimLSh=new Dt().setFromEuler(new cn(-0.10,-0.16,0.12,`YXZ`));
+    let qAimLArm=new Dt().setFromEuler(new cn(-1.12,0.22,0.28,`YXZ`));
+    let qAimLFore=new Dt().setFromEuler(new cn(-0.78,-0.12,0.42,`YXZ`));
+
+    function sampleTrack(tr,t){
+      let times=tr.times,n=times.length;
+      if(t<=times[0])return{i0:0,i1:0,f:0};
+      if(t>=times[n-1])return{i0:n-1,i1:n-1,f:0};
+      let lo=0,hi=n-1;
+      while(lo<hi-1){let mid=(lo+hi)>>1;if(times[mid]<=t)lo=mid;else hi=mid;}
+      return{i0:lo,i1:hi,f:(t-times[lo])/Math.max(1e-5,times[hi]-times[lo])};
+    }
+
+    function evalClipNode(clip,nid,t,outT,outR){
+      let tr=clip&&clip.tracks[nid];
+      if(!tr)return!1;
+      if(tr.translation){
+        let s=sampleTrack(tr.translation,t),v=tr.translation.vals;
+        tmpV.set(v[s.i0*3],v[s.i0*3+1],v[s.i0*3+2]);
+        tmpV2.set(v[s.i1*3],v[s.i1*3+1],v[s.i1*3+2]);
+        outT.copy(tmpV).lerp(tmpV2,s.f);
+      }
+      if(tr.rotation){
+        let s=sampleTrack(tr.rotation,t),v=tr.rotation.vals;
+        tmpQ.set(v[s.i0*4],v[s.i0*4+1],v[s.i0*4+2],v[s.i0*4+3]);
+        tmpQ2.set(v[s.i1*4],v[s.i1*4+1],v[s.i1*4+2],v[s.i1*4+3]);
+        outR.copy(tmpQ).slerp(tmpQ2,s.f);
+      }
+      return!0;
+    }
+
+    function updateSkin(idleT,walkPhase,moveBlend,runBlend,airBlend,aimBlend,drawBlend,aimPitch,recoilAmt,boltCycleAmt,sitBlend,isFirstPerson){
+      // 1. Sample REAL Mixamo clips: Idle <-> Walk <-> Run (smooth athletic human motion, ZERO T-pose!)
+      let it=((idleT%clipIdle.duration)+clipIdle.duration)%clipIdle.duration;
+      let wt=((walkPhase*clipWalk.duration)%clipWalk.duration+clipWalk.duration)%clipWalk.duration;
+      let rt=((walkPhase*clipRun.duration)%clipRun.duration+clipRun.duration)%clipRun.duration;
+      for(let i=3;i<nodes.length;i++){
+        let nd=nodes[i];
+        nd.curT.copy(nd.restT);nd.curR.copy(nd.restR);nd.curS.copy(nd.restS);
+        evalClipNode(clipIdle,i,it,nd.curT,nd.curR);
+        if(moveBlend>0.01){
+          tmpV3.copy(nd.curT);tmpQ3.copy(nd.curR);
+          let hasW=evalClipNode(clipWalk,i,wt,tmpV3,tmpQ3);
+          if(runBlend>0.01&&clipRun!==clipWalk){
+            let rv=new G().copy(tmpV3),rq=new Dt().copy(tmpQ3);
+            if(evalClipNode(clipRun,i,rt,rv,rq)){
+              tmpV3.lerp(rv,runBlend);
+              tmpQ3.slerp(rq,runBlend);
+            }
+          }
+          if(hasW){
+            nd.curT.lerp(tmpV3,moveBlend);
+            nd.curR.slerp(tmpQ3,moveBlend);
+          }
+        }
+      }
+
+      // Square hips cleanly toward forward (-Z) when aiming or entering/exiting car so chest aligns straight with target!
+      let squareAmt=Math.max(aimBlend,sitBlend,drawBlend*0.65)*(1-moveBlend*0.45);
+      if(squareAmt>0.01){
+        nodes[3].curR.slerp(nodes[3].restR,squareAmt*0.85);
+      }
+
+      // 2. Jump / Airborne athletic leg tuck!
+      if(airBlend>0.01){
+        tmpQ.setFromEuler(tmpE.set(-0.48*airBlend,0,0));nodes[63].curR.multiply(tmpQ); // R thigh forward
+        tmpQ.setFromEuler(tmpE.set(0.72*airBlend,0,0));nodes[64].curR.multiply(tmpQ);  // R knee bent
+        tmpQ.setFromEuler(tmpE.set(-0.30*airBlend,0,0));nodes[58].curR.multiply(tmpQ); // L thigh forward
+        tmpQ.setFromEuler(tmpE.set(0.55*airBlend,0,0));nodes[59].curR.multiply(tmpQ);  // L knee bent
+      }
+
+      // 3. Car Enter / Exit crouching & seated driving pose!
+      if(sitBlend>0.01){
+        nodes[3].curT.z-=26*sitBlend; // drop hips 26 cm into driver bucket seat
+        tmpQ.setFromEuler(tmpE.set(0.20*sitBlend,0,0));nodes[4].curR.multiply(tmpQ);   // slight forward duck under door frame
+        tmpQ.setFromEuler(tmpE.set(-1.18*sitBlend,0,0));nodes[58].curR.multiply(tmpQ); // L thigh seated
+        tmpQ.setFromEuler(tmpE.set(1.22*sitBlend,0,0));nodes[59].curR.multiply(tmpQ);  // L knee bent
+        tmpQ.setFromEuler(tmpE.set(-1.18*sitBlend,0,0));nodes[63].curR.multiply(tmpQ); // R thigh seated
+        tmpQ.setFromEuler(tmpE.set(1.22*sitBlend,0,0));nodes[64].curR.multiply(tmpQ);  // R knee bent
+      }
+
+      // 4. Cool Over-The-Shoulder Rifle Draw / Holster Arm Reach (`drawBlend`)!
+      if(drawBlend>0.01){
+        let reach=Math.sin(drawBlend*Math.PI);
+        tmpQ.copy(nodes[35].restR).multiply(tmpQ2.setFromEuler(tmpE.set(-0.55,0.45,-1.25,`YXZ`)));
+        nodes[35].curR.slerp(tmpQ,reach*0.92);
+        tmpQ.copy(nodes[36].restR).multiply(tmpQ2.setFromEuler(tmpE.set(0.45,0,-1.45,`YXZ`)));
+        nodes[36].curR.slerp(tmpQ,reach*0.92);
+      }
+
+      // 5. Two-Handed Rifle Aim Stance + Pitch Tracking + Recoil + Bolt-Action Hand Cycling!
+      if(aimBlend>0.01){
+        let pCl=Et.clamp(aimPitch,-0.62,0.62);
+        let boltLift=Math.sin(boltCycleAmt*Math.PI);
+        // Spine2 & Neck/Head track vertical aim pitch + sharp recoil kick!
+        tmpQ.setFromEuler(tmpE.set((-pCl*0.42+recoilAmt*0.14)*aimBlend,-0.18*aimBlend,0,`YXZ`));
+        nodes[6].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(-pCl*0.35*aimBlend,0.16*aimBlend,0,`YXZ`));
+        nodes[7].curR.multiply(tmpQ);
+        // Right shoulder + arm raised cleanly to rifle grip & stock (animates bolt-cycle lift!)
+        tmpQ.copy(nodes[34].restR).multiply(qAimRSh);
+        nodes[34].curR.slerp(tmpQ,aimBlend);
+        tmpQ.copy(nodes[35].restR).multiply(qAimRArm);
+        if(boltLift>0.01)tmpQ.multiply(tmpQ2.setFromEuler(tmpE.set(-0.22*boltLift,0.28*boltLift,-0.18*boltLift)));
+        nodes[35].curR.slerp(tmpQ,aimBlend);
+        tmpQ.copy(nodes[36].restR).multiply(qAimRFore);
+        if(boltLift>0.01)tmpQ.multiply(tmpQ2.setFromEuler(tmpE.set(0.32*boltLift,0,-0.35*boltLift)));
+        nodes[36].curR.slerp(tmpQ,aimBlend);
+        // Left shoulder + support arm extended cleanly under the Poly Haven wrapped forend!
+        tmpQ.copy(nodes[10].restR).multiply(qAimLSh);
+        nodes[10].curR.slerp(tmpQ,aimBlend);
+        tmpQ.copy(nodes[11].restR).multiply(qAimLArm);
+        nodes[11].curR.slerp(tmpQ,aimBlend);
+        tmpQ.copy(nodes[12].restR).multiply(qAimLFore);
+        nodes[12].curR.slerp(tmpQ,aimBlend);
+      }
+
+      // 6. Compute skeleton world matrices in N0 (cm) space (topological order: parent < child for i >= 3!)
+      for(let i=3;i<nodes.length;i++){
+        let nd=nodes[i];
+        nd.localM.compose(nd.curT,nd.curR,nd.curS);
+        if(nd.parent>=3)nd.worldM.multiplyMatrices(nodes[nd.parent].worldM,nd.localM);
+        else nd.worldM.copy(nd.localM);
+      }
+
+      // 7. Fast 60 FPS CPU Linear-Blend Skinning for Body + Glossy Reflective Visor!
+      for(let part of skinnedParts){
+        // Hide helmet visor cleanly in First Person so camera never clips inside helmet!
+        if(part.isVisor){
+          part.mesh.visible=!isFirstPerson;
+          if(isFirstPerson)continue;
+        }
+        let sJ=part.skinJoints,iB=part.invBind,jM=part.jointMats;
+        for(let j=0;j<sJ.length;j++){
+          jM[j].multiplyMatrices(nodes[sJ[j]].worldM,iB[j]);
+        }
+        let pArr=part.posAttr.array,nArr=part.normAttr.array;
+        let rP=part.restPos,rN=part.restNorm,jts=part.joints,wts=part.weights,vc=part.vCount;
+        for(let v=0;v<vc;v++){
+          let v3=v*3,v4=v*4;
+          let rx=rP[v3],ry=rP[v3+1],rz=rP[v3+2];
+          // Hide helmet/head vertices (Z > 152 cm in bind pose) cleanly in First Person!
+          if(isFirstPerson&&rz>150){pArr[v3]=0;pArr[v3+1]=-9999;pArr[v3+2]=0;continue;}
+          let nx=rN[v3],ny=rN[v3+1],nz=rN[v3+2];
+          let px=0,py=0,pz=0,onx=0,ony=0,onz=0;
+          for(let k=0;k<4;k++){
+            let w=wts[v4+k];if(w<1e-4)continue;
+            let me=jM[jts[v4+k]].elements;
+            px+=(me[0]*rx+me[4]*ry+me[8]*rz+me[12])*w;
+            py+=(me[1]*rx+me[5]*ry+me[9]*rz+me[13])*w;
+            pz+=(me[2]*rx+me[6]*ry+me[10]*rz+me[14])*w;
+            onx+=(me[0]*nx+me[4]*ny+me[8]*nz)*w;
+            ony+=(me[1]*nx+me[5]*ny+me[9]*nz)*w;
+            onz+=(me[2]*nx+me[6]*ny+me[10]*nz)*w;
+          }
+          pArr[v3]=px;pArr[v3+1]=py;pArr[v3+2]=pz;
+          let nl=Math.hypot(onx,ony,onz)||1;
+          nArr[v3]=onx/nl;nArr[v3+1]=ony/nl;nArr[v3+2]=onz/nl;
+        }
+        part.posAttr.needsUpdate=!0;part.normAttr.needsUpdate=!0;
+      }
+    }
+    return{parts:skinnedParts,alignGrp,updateSkin};
+  }
+
+  // Kick off background async loading of both real 3D GLB assets immediately at startup!
+  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/bolt_action_rifle_7_62.glb`)])
+    .then(([drvParsed,rifParsed])=>{
+      driverRig=initDriverFromGlb(drvParsed);
+      rifleModel3P=buildPolyHavenRifleInstance(rifParsed);
+      rifleModel1P=buildPolyHavenRifleInstance(rifParsed);
+      rifleDrawPivot.add(rifleModel3P.root);
+      fpRifleGroup.add(rifleModel1P.root);
+      assetsReady=!0;
+    })
+    .catch(err=>console.warn(`Human/Rifle GLB load failed:`,err));
+
+  // ---- ON-FOOT & RIFLE STATE MACHINE ----
+  let st={
+    mode:`car`, // 'car' | 'exiting_car' | 'foot' | 'entering_car'
+    animT:0,animDur:0.95,
+    pos:new G,vel:new G,yaw:0,bodyYaw:0,aimPitch:0,
+    grounded:!0,walkPhase:0,stepAccum:0,moveBlend:0,airBlend:0,
+    // Rifle state: 'back' | 'drawing' | 'aim' | 'holstering'
+    rifleState:`back`,rifleT:0,
+    ammo:5,maxAmmo:5,reloading:!1,reloadT:0,
+    boltCycleT:0,boltCycling:!1,boltEjected:!1,
+    recoil:0,scopeZoom:!1,
+    enterStartPos:new G,enterStartYaw:0,
+    camPos:new G,camLook:new G,
+    hitFeedbackT:0,
+    mouseDragging:!1,mouseAiming:!1,lastMouseX:0,lastMouseY:0
+  };
+
+  // Helper: driver-side door exit world position beside the car
+  function getCarDoorSpot(){
+    let cPos=carPhys.state.pos,ch=carPhys.state.heading;
+    let fwd=new G(-Math.sin(ch),0,-Math.cos(ch));
+    let right=new G(Math.cos(ch),0,-Math.sin(ch));
+    let seatPos=cPos.clone().addScaledVector(right,-0.42).addScaledVector(fwd,0.05).add(new G(0,0.42,0));
+    let standPos=cPos.clone().addScaledVector(right,-1.78).addScaledVector(fwd,0.05);
+    return{seatPos,standPos,fwd,right,carYaw:ch};
+  }
+
+  function distToCar(){
+    return Math.hypot(st.pos.x-carPhys.state.pos.x,st.pos.z-carPhys.state.pos.z);
+  }
+
+  function triggerXAction(track){
+    if(pm!==`1p`||mm||hm===`finished`)return!1;
+    if(!assetsReady){Om(window.__t(`humLoading`),1.4,!1);return!0;}
+    if(st.mode===`exiting_car`||st.mode===`entering_car`)return!0;
+    let cSt=carPhys.state;
+
+    if(st.mode===`car`){
+      // Cannot exit while upside down in loop/corkscrew or flying high in air!
+      if(cSt.inLoop||cSt.inCorkscrew||cSt.airborne||cSt.isAbyssFall)return!0;
+      st.mode=`exiting_car`;st.animT=0;st.animDur=0.92;
+      st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;
+      let sp=getCarDoorSpot();
+      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,cSt.sampleIndex,cSt.pos.y);
+      sp.standPos.y=gSt.height;
+      st.pos.copy(sp.seatPos);st.vel.set(0,0,0);
+      st.yaw=sp.carYaw;st.bodyYaw=sp.carYaw+Math.PI*0.5;st.aimPitch=0;
+      root.visible=!0;
+      audioFx.playCarDoor&&audioFx.playCarDoor(!0);
+      Om(window.__t(`humExitCar`),1.4,!1);
+      return!0;
+    }
+
+    if(st.mode===`foot`){
+      // NEAR CAR (<= 4.3m) -> ENTER CAR! (Auto-slings rifle onto back!)
+      if(distToCar()<=4.3){
+        st.mode=`entering_car`;st.animT=0;st.animDur=0.92;
+        st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;st.boltCycling=!1;st.reloading=!1;
+        st.enterStartPos.copy(st.pos);st.enterStartYaw=st.bodyYaw;
+        audioFx.playCarDoor&&audioFx.playCarDoor(!0);
+        Om(window.__t(`humEnterCar`),1.4,!1);
+        if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)document.exitPointerLock();
+        return!0;
+      }
+      // AWAY FROM CAR (> 4.3m) -> COOL RIFLE DRAW / HOLSTER ANIMATION + AUTO AIM MODE!
+      if(st.rifleState===`back`||st.rifleState===`holstering`){
+        st.rifleState=`drawing`;
+        audioFx.playBoltCycle&&audioFx.playBoltCycle();
+        Om(window.__t(`humEquipRifle`),1.4,!1);
+      }else if(st.rifleState===`aim`||st.rifleState===`drawing`){
+        st.rifleState=`holstering`;st.scopeZoom=!1;st.boltCycling=!1;
+        if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)document.exitPointerLock();
+        Om(window.__t(`humStowRifle`),1.3,!1);
+      }
+      return!0;
+    }
+    return!1;
+  }
+
+  function triggerReload(){
+    if(st.mode!==`foot`||st.rifleState!==`aim`||st.reloading||st.ammo>=st.maxAmmo)return;
+    st.reloading=!0;st.reloadT=1.45;st.boltCycling=!1;
+    audioFx.playReload&&audioFx.playReload();
+    Om(window.__t(`humReloading`),1.4,!1);
+  }
+
+  function fireRifle(track,cam){
+    if(st.mode!==`foot`||st.rifleState!==`aim`||st.boltCycling||st.reloading)return;
+    if(st.ammo<=0){triggerReload();return;}
+    st.ammo--;
+    st.recoil=1.0;
+    st.aimPitch=Et.clamp(st.aimPitch+0.042,-1.15,1.15); // Real 7.62mm vertical muzzle climb!
+    st.boltCycling=!0;st.boltCycleT=0;st.boltEjected=!1;
+    audioFx.playRifleShot&&audioFx.playRifleShot();
+    setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`)audioFx.playBoltCycle&&audioFx.playBoltCycle();},160);
+
+    // Compute exact world muzzle origin & aim direction straight through the center crosshair!
+    let is1P=wm.view===`first`;
+    let activeRif=is1P?rifleModel1P:rifleModel3P;
+    let rayOrig=cam.position.clone();
+    let rayDir=new G(0,0,-1).applyQuaternion(cam.quaternion).normalize();
+    let muzPos=activeRif?activeRif.muzzleLocal.clone().applyMatrix4(activeRif.root.matrixWorld):rayOrig.clone().addScaledVector(rayDir,1.2);
+
+    // Muzzle flash + cordite smoke puff at barrel tip!
+    flashGrp.position.copy(muzPos);flashGrp.quaternion.copy(cam.quaternion);
+    flashGrp.scale.setScalar(is1P?0.55:0.85);
+    flashMat.opacity=1.0;flashTimer=0.055;
+    muzzleLight.position.copy(muzPos);muzzleLight.intensity=24;
+    spawnPuff(muzPos.clone().addScaledVector(rayDir,0.12),rayDir.clone().multiplyScalar(2.4).add(new G(0,0.8,0)),!0);
+
+    // High-precision ballistic raycast: check Car 3D OBB + Ground Terrain/Roads up to 340m!
+    let maxDist=340,hitDist=maxDist,hitKind=`none`,hitPos=rayOrig.clone().addScaledVector(rayDir,maxDist);
+    // 1. Check Car OBB intersection (shooting your own car dents & sparks it with BeamNG damage!)
+    let cSt=carPhys.state,ch=cSt.heading;
+    let cFwd=new G(-Math.sin(ch),0,-Math.cos(ch)),cRight=new G(Math.cos(ch),0,-Math.sin(ch)),cUp=new G(0,1,0);
+    let relO=rayOrig.clone().sub(cSt.pos).sub(new G(0,0.92,0));
+    let ox=relO.dot(cRight),oy=relO.dot(cUp),oz=-relO.dot(cFwd);
+    let dx=rayDir.dot(cRight),dy=rayDir.dot(cUp),dz=-rayDir.dot(cFwd);
+    let hx=1.08,hy=0.72,hz=2.28;
+    let tMin=0.8,tMax=maxDist;
+    for(let [o2,d2,h2] of [[ox,dx,hx],[oy,dy,hy],[oz,dz,hz]]){
+      if(Math.abs(d2)<1e-6){if(Math.abs(o2)>h2){tMin=1e9;break;}}
+      else{let t1=(-h2-o2)/d2,t2=(h2-o2)/d2;if(t1>t2){let tmp=t1;t1=t2;t2=tmp;}if(t1>tMin)tMin=t1;if(t2<tMax)tMax=t2;}
+    }
+    if(tMin<=tMax&&tMin>0.8&&tMin<hitDist){
+      hitDist=tMin;hitKind=`car`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
+    }
+    // 2. March ray against track/terrain heightfield (2m steps + binary refinement!)
+    let prevT=1.5;
+    for(let dStep=2.0;dStep<=Math.min(maxDist,hitDist);dStep+=2.2){
+      let px=rayOrig.x+rayDir.x*dStep,py=rayOrig.y+rayDir.y*dStep,pz=rayOrig.z+rayDir.z*dStep;
+      let gH=track.sampleGround(px,pz,cSt.sampleIndex,py).height;
+      if(py<=gH+0.06){
+        // Binary refine impact point
+        let lo=prevT,hi=dStep;
+        for(let bi=0;bi<5;bi++){let mid=(lo+hi)*0.5;let mx=rayOrig.x+rayDir.x*mid,my=rayOrig.y+rayDir.y*mid,mz=rayOrig.z+rayDir.z*mid;if(my<=track.sampleGround(mx,mz,cSt.sampleIndex,my).height+0.06)hi=mid;else lo=mid;}
+        hitDist=hi;hitKind=`ground`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
+        break;
+      }
+      prevT=dStep;
+    }
+
+    // Spawn golden high-speed ballistic tracer streak!
+    let tr=tracers[tracerIdx];tracerIdx=(tracerIdx+1)%tracers.length;
+    tr.active=!0;tr.age=0;tr.life=0.11;tr.p0.copy(muzPos);tr.p1.copy(hitPos);
+    tr.geo.setFromPoints([muzPos,hitPos]);tr.mat.opacity=0.92;
+
+    // Trigger authentic impact FX!
+    if(hitKind===`car`){
+      st.hitFeedbackT=0.22;
+      audioFx.playBulletImpact&&audioFx.playBulletImpact(!0);
+      sparksFx.burst(hitPos,rayDir.clone().negate(),new G(-rayDir.z,0,rayDir.x).normalize(),0.95,new G,cSt.pos.y);
+      // Real BeamNG bullet dent & suspension rock on the car!
+      let lh=hitPos.clone().sub(cSt.pos);
+      let lx=Et.clamp(lh.dot(cRight),-0.98,0.98),ly=Et.clamp(lh.y,0.35,1.35),lz=Et.clamp(-lh.dot(cFwd),-2.05,2.05);
+      cSt.crashEvents.push({lx,ly,lz,dx:Et.clamp(rayDir.dot(cRight)*0.8,-0.9,0.9),dy:-0.08,dz:Et.clamp(-rayDir.dot(cFwd)*0.8,-0.9,0.9),intensity:0.46,worldPos:hitPos.clone(),kind:`bullet`});
+      cSt.joltRollVel+=Et.clamp(-rayDir.dot(cRight)*1.4,-1.2,1.2);
+      cSt.joltPitchVel+=Et.clamp(rayDir.dot(cFwd)*0.9,-0.8,0.8);
+    }else if(hitKind===`ground`){
+      audioFx.playBulletImpact&&audioFx.playBulletImpact(!1);
+      for(let k=0;k<3;k++)spawnPuff(hitPos.clone().add(new G((Math.random()-0.5)*0.3,0.18,(Math.random()-0.5)*0.3)),new G((Math.random()-0.5)*2.2,2.4+Math.random()*2.2,(Math.random()-0.5)*2.2),!1);
+    }
+    if(st.ammo===0)setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`&&st.ammo===0)triggerReload();},820);
+  }
+
+  function ejectShellCasing(activeRif,cam){
+    if(!activeRif)return;
+    let sh=shells[shellIdx];shellIdx=(shellIdx+1)%shells.length;
+    let ejPos=activeRif.ejectLocal.clone().applyMatrix4(activeRif.root.matrixWorld);
+    let rtV=new G(1,0,0).applyQuaternion(activeRif.root.getWorldQuaternion(new Dt)).normalize();
+    let upV=new G(0,1,0).applyQuaternion(activeRif.root.getWorldQuaternion(new Dt)).normalize();
+    sh.active=!0;sh.age=0;sh.life=2.6;
+    sh.pos.copy(ejPos);
+    sh.vel.copy(rtV).multiplyScalar(2.4+Math.random()*0.7).addScaledVector(upV,1.8+Math.random()*0.5).add(st.vel);
+    sh.rotV.set(14+Math.random()*10,18+Math.random()*12,12+Math.random()*10);
+    sh.mesh.position.copy(ejPos);sh.mesh.visible=!0;
+  }
+
+  // ---- HUD DOM ELEMENTS ----
+  let promptEl=document.getElementById(`human-action-prompt`);
+  let crossEl=document.getElementById(`rifle-crosshair`);
+  let scopeEl=document.getElementById(`rifle-scope-overlay`);
+  let ammoEl=document.getElementById(`rifle-ammo-hud`);
+  let ammoCountEl=document.getElementById(`rifle-ammo-val`);
+  let ammoPipsEl=document.getElementById(`rifle-ammo-pips`);
+  let hitMkEl=document.getElementById(`rifle-hitmarker`);
+
+  function syncHud(){
+    if(!promptEl)return;
+    let showIn1P=(pm===`1p`&&!mm&&hm!==`finished`&&assetsReady);
+    if(!showIn1P){
+      promptEl.classList.add(`hidden`);
+      crossEl&&crossEl.classList.add(`hidden`);
+      scopeEl&&scopeEl.classList.add(`hidden`);
+      ammoEl&&ammoEl.classList.add(`hidden`);
+      return;
+    }
+    if(st.mode===`car`){
+      let canExit=!carPhys.state.inLoop&&!carPhys.state.inCorkscrew&&!carPhys.state.airborne;
+      promptEl.classList.toggle(`hidden`,!canExit);
+      promptEl.textContent=window.__t(`promptExitCar`);
+    }else if(st.mode===`foot`){
+      promptEl.classList.remove(`hidden`);
+      if(distToCar()<=4.3)promptEl.textContent=window.__t(`promptEnterCar`);
+      else if(st.rifleState===`aim`||st.rifleState===`drawing`)promptEl.textContent=window.__t(`promptStowRifle`);
+      else promptEl.textContent=window.__t(`promptDrawRifle`);
+    }else{
+      promptEl.classList.add(`hidden`);
+    }
+
+    let isAiming=(st.mode===`foot`&&st.rifleState===`aim`);
+    let isScope1P=(isAiming&&wm.view===`first`&&st.scopeZoom);
+    if(crossEl){
+      crossEl.classList.toggle(`hidden`,!isAiming||isScope1P);
+      let gap=Math.round(7+st.recoil*16+(st.moveBlend*4));
+      crossEl.style.setProperty(`--gap`,`${gap}px`);
+    }
+    if(scopeEl)scopeEl.classList.toggle(`hidden`,!isScope1P);
+    if(hitMkEl)hitMkEl.classList.toggle(`hidden`,st.hitFeedbackT<=0);
+    if(ammoEl){
+      ammoEl.classList.toggle(`hidden`,!isAiming);
+      if(ammoCountEl)ammoCountEl.textContent=st.reloading?window.__t(`humReloadShort`):`${st.ammo} / ${st.maxAmmo}`;
+      if(ammoPipsEl){
+        let h=``;for(let k=0;k<st.maxAmmo;k++)h+=`<span class="ammo-pip${k<st.ammo?` full`:``}"></span>`;
+        ammoPipsEl.innerHTML=h;
+      }
+    }
+  }
+
+  // ---- MOUSE AIMING & SHOOTING HOOKS ON FOOT ----
+  let cvs=Vf&&Vf.domElement;
+  if(cvs){
+    cvs.addEventListener(`mousedown`,e=>{
+      if(st.mode!==`foot`||mm||window.__isLoading)return;
+      if(st.rifleState===`aim`){
+        if(e.button===0){
+          e.preventDefault();e.stopPropagation();
+          fireRifle(dm,Uf);
+          // Request smooth pointer lock on aim click if available (safe no-op if blocked!)
+          try{if(document.pointerLockElement!==cvs&&cvs.requestPointerLock)cvs.requestPointerLock();}catch{}
+        }else if(e.button===2){
+          e.preventDefault();e.stopPropagation();
+          st.scopeZoom=!st.scopeZoom;
+        }
+      }else if(e.button===0||e.button===2){
+        st.mouseDragging=!0;st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
+      }
+    },!0);
+    window.addEventListener(`mousemove`,e=>{
+      if(st.mode!==`foot`||mm)return;
+      let isLocked=(document.pointerLockElement===cvs);
+      let isAim=(st.rifleState===`aim`);
+      if(!isLocked&&!st.mouseDragging&&!isAim)return;
+      let dx=isLocked?(e.movementX||0):(e.movementX!==void 0&&isAim?e.movementX:(e.clientX-st.lastMouseX));
+      let dy=isLocked?(e.movementY||0):(e.movementY!==void 0&&isAim?e.movementY:(e.clientY-st.lastMouseY));
+      st.lastMouseX=e.clientX;st.lastMouseY=e.clientY;
+      if(Math.abs(dx)>120||Math.abs(dy)>120)return;
+      let sens=st.scopeZoom?0.0016:(isAim?0.0034:0.0052);
+      st.yaw-=dx*sens;
+      st.aimPitch=Et.clamp(st.aimPitch-dy*sens,-1.05,1.05);
+    });
+    window.addEventListener(`mouseup`,()=>{st.mouseDragging=!1;});
+  }
+
+  function update(dt,track,cam,aspect){
+    if(pm!==`1p`&&st.mode!==`car`)resetToCar();
+    // Update bullet FX (muzzle flash, tracers, brass shells, impact dust) even right after entering car!
+    if(flashTimer>0){flashTimer-=dt;if(flashTimer<=0){flashMat.opacity=0;muzzleLight.intensity=0;}}
+    for(let tr of tracers){if(!tr.active)continue;tr.age+=dt;if(tr.age>=tr.life){tr.active=!1;tr.mat.opacity=0;}else tr.mat.opacity=0.92*(1-tr.age/tr.life);}
+    for(let sh of shells){
+      if(!sh.active)continue;sh.age+=dt;if(sh.age>=sh.life){sh.active=!1;sh.mesh.visible=!1;continue;}
+      sh.vel.y-=(track?track.definition.gravity:9.81)*dt;
+      sh.pos.addScaledVector(sh.vel,dt);
+      if(track){let gy=track.sampleGround(sh.pos.x,sh.pos.z,carPhys.state.sampleIndex,sh.pos.y).height+0.02;if(sh.pos.y<gy){sh.pos.y=gy;sh.vel.y=Math.abs(sh.vel.y)*0.36;sh.vel.x*=0.62;sh.vel.z*=0.62;sh.rotV.multiplyScalar(0.5);}}
+      sh.mesh.position.copy(sh.pos);sh.mesh.rotation.x+=sh.rotV.x*dt;sh.mesh.rotation.y+=sh.rotV.y*dt;sh.mesh.rotation.z+=sh.rotV.z*dt;
+    }
+    for(let pf of dustPuffs){
+      if(!pf.active)continue;pf.age+=dt;if(pf.age>=pf.life){pf.active=!1;pf.mesh.visible=!1;continue;}
+      let u2=pf.age/pf.life;
+      pf.pos.addScaledVector(pf.vel,dt);pf.vel.multiplyScalar(Math.max(0,1-3.5*dt));pf.vel.y+=0.9*dt;
+      pf.mesh.position.copy(pf.pos);pf.mesh.scale.setScalar((pf.isSmoke?0.35:0.65)+u2*1.65);
+      pf.mat.opacity=(pf.isSmoke?0.34:0.55)*(1-u2);
+    }
+    if(st.hitFeedbackT>0)st.hitFeedbackT=Math.max(0,st.hitFeedbackT-dt);
+    st.recoil*=Math.exp(-14*dt);
+
+    if(st.mode===`car`){
+      root.visible=!1;fpRifleGroup.visible=!1;carObj.setDoorOpen&&carObj.setDoorOpen(0);
+      syncHud();return!1;
+    }
+
+    let is1P=(wm.view===`first`);
+    let grav=track.definition.gravity||9.81;
+    let sitBlend=0,drawBlend=0,aimBlend=0;
+
+    // ---- STATE 1: EXITING CAR ANIMATION ----
+    if(st.mode===`exiting_car`){
+      st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
+      let sp=getCarDoorSpot();
+      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      sp.standPos.y=gSt.height;
+      // Door opens (0..0.28), stays open (0.28..0.68), shuts (0.68..1.0)!
+      let doorF=u<0.28?(u/0.28):(u<0.68?1:(1-(u-0.68)/0.32));
+      carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
+      if(u>=0.92&&st.animT-dt<0.92*st.animDur)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
+      // Driver slides & steps out from seatPos -> standPos!
+      let mv=Et.clamp((u-0.18)/0.56,0,1);mv=mv*mv*(3-2*mv);
+      st.pos.lerpVectors(sp.seatPos,sp.standPos,mv);
+      st.pos.y+=Math.sin(mv*Math.PI)*0.12;
+      sitBlend=1-mv;
+      st.bodyYaw=sp.carYaw+Math.PI*0.5*(1-mv*0.5);
+      st.yaw=st.bodyYaw;
+      if(u>=1){
+        st.mode=`foot`;st.pos.copy(sp.standPos);st.grounded=!0;st.vel.set(0,0,0);
+        carObj.setDoorOpen&&carObj.setDoorOpen(0);
+      }
+    }
+    // ---- STATE 2: ENTERING CAR ANIMATION ----
+    else if(st.mode===`entering_car`){
+      st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
+      let sp=getCarDoorSpot();
+      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      sp.standPos.y=gSt.height;
+      let doorF=u<0.30?(u/0.30):(u<0.72?1:(1-(u-0.72)/0.28));
+      carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
+      if(u>=0.92&&st.animT-dt<0.92*st.animDur)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
+      if(u<0.35){
+        let f=u/0.35;f=f*f*(3-2*f);
+        st.pos.lerpVectors(st.enterStartPos,sp.standPos,f);
+        st.walkPhase+=dt*2.4;st.moveBlend=0.7;
+      }else{
+        let f=Et.clamp((u-0.35)/0.45,0,1);f=f*f*(3-2*f);
+        st.pos.lerpVectors(sp.standPos,sp.seatPos,f);
+        sitBlend=f;st.moveBlend=0;
+      }
+      st.bodyYaw=sp.carYaw-Math.PI*0.45;st.yaw=sp.carYaw;
+      if(u>=1){
+        st.mode=`car`;root.visible=!1;fpRifleGroup.visible=!1;
+        carObj.setDoorOpen&&carObj.setDoorOpen(0);
+        Fm(wm,carPhys.state);
+        syncHud();return!1;
+      }
+    }
+    // ---- STATE 3: FREE ON-FOOT LOCOMOTION, JUMPING & RIFLE COMBAT ----
+    else if(st.mode===`foot`){
+      carObj.setDoorOpen&&carObj.setDoorOpen(0);
+
+      // Rifle Draw / Holster state transitions (`0.72s` cool over-the-shoulder animation!)
+      if(st.rifleState===`drawing`){
+        st.rifleT=Math.min(1,st.rifleT+dt/0.72);
+        drawBlend=Math.sin(st.rifleT*Math.PI);
+        aimBlend=Et.clamp((st.rifleT-0.55)/0.45,0,1);
+        if(st.rifleT>=1){st.rifleState=`aim`;st.rifleT=1;}
+      }else if(st.rifleState===`holstering`){
+        st.rifleT=Math.max(0,st.rifleT-dt/0.68);
+        drawBlend=Math.sin(st.rifleT*Math.PI);
+        aimBlend=Et.clamp((st.rifleT-0.45)/0.55,0,1);
+        if(st.rifleT<=0){st.rifleState=`back`;st.rifleT=0;}
+      }else if(st.rifleState===`aim`){
+        aimBlend=1;
+      }
+
+      // Reload & Bolt-Action Cycling timers!
+      if(st.reloading){
+        st.reloadT-=dt;
+        if(st.reloadT<=0){st.reloading=!1;st.ammo=st.maxAmmo;}
+      }
+      let boltAmt=0;
+      if(st.boltCycling){
+        st.boltCycleT+=dt/0.82;
+        if(st.boltCycleT>=0.44&&!st.boltEjected){
+          st.boltEjected=!0;
+          ejectShellCasing(is1P?rifleModel1P:rifleModel3P,cam);
+        }
+        if(st.boltCycleT>=1){st.boltCycling=!1;st.boltCycleT=0;}
+        else boltAmt=st.boltCycleT;
+      }
+
+      // Keyboard movement: WASD + Arrow Keys + Shift Sprint + Space Jump!
+      let fwdIn=(Am.has(`KeyW`)||Am.has(`ArrowUp`)?1:0)-(Am.has(`KeyS`)||Am.has(`ArrowDown`)?1:0);
+      let strIn=(Am.has(`KeyD`)||Am.has(`ArrowRight`)?1:0)-(Am.has(`KeyA`)||Am.has(`ArrowLeft`)?1:0);
+      let sprinting=(Am.has(`ShiftLeft`)||Am.has(`ShiftRight`))&&st.rifleState===`back`&&fwdIn>0;
+      let wantJump=Am.has(`Space`);
+
+      // Camera-relative horizontal basis
+      let camFwd=new G(-Math.sin(st.yaw),0,-Math.cos(st.yaw));
+      let camRight=new G(Math.cos(st.yaw),0,-Math.sin(st.yaw));
+      let moveVec=new G().addScaledVector(camFwd,fwdIn).addScaledVector(camRight,strIn);
+      let moveMag=moveVec.length();
+      if(moveMag>0.01)moveVec.divideScalar(moveMag);
+
+      let maxSpd=st.rifleState===`aim`?2.65:(sprinting?7.4:4.1);
+      let targetVx=moveVec.x*maxSpd,targetVz=moveVec.z*maxSpd;
+      let accel=st.grounded?14.0:3.5;
+      st.vel.x+=(targetVx-st.vel.x)*Math.min(1,dt*accel);
+      st.vel.z+=(targetVz-st.vel.z)*Math.min(1,dt*accel);
+
+      // Jump with Space!
+      if(wantJump&&st.grounded){
+        st.vel.y=grav<5?4.8:6.35;st.grounded=!1;
+        audioFx.playFootstep&&audioFx.playFootstep(!1);
+      }
+      st.vel.y-=grav*dt;
+      st.pos.x+=st.vel.x*dt;st.pos.z+=st.vel.z*dt;st.pos.y+=st.vel.y*dt;
+
+      // Keep character outside the car's solid bounding cylinder!
+      let dcX=st.pos.x-carPhys.state.pos.x,dcZ=st.pos.z-carPhys.state.pos.z,dcD=Math.hypot(dcX,dcZ);
+      let minCarR=1.75;
+      if(dcD<minCarR&&dcD>1e-4&&Math.abs(st.pos.y-carPhys.state.pos.y)<1.8){
+        st.pos.x=carPhys.state.pos.x+(dcX/dcD)*minCarR;
+        st.pos.z=carPhys.state.pos.z+(dcZ/dcD)*minCarR;
+      }
+      // Collide cleanly with Freeride world objects (buildings, barriers, Buttes, poles, boulders!)
+      if(track.collideFreeride){
+        let fakeSt={pos:st.pos,vel:st.vel,heading:st.bodyYaw,crashEvents:[]};
+        track.collideFreeride(fakeSt);
+      }
+
+      // Ground sampling & landing
+      let gNow=track.sampleGround(st.pos.x,st.pos.z,carPhys.state.sampleIndex,st.pos.y);
+      if(st.pos.y<=gNow.height){
+        if(!st.grounded&&st.vel.y<-3.0)audioFx.playFootstep&&audioFx.playFootstep(!gNow.onRoad);
+        st.pos.y=gNow.height;st.vel.y=0;st.grounded=!0;
+      }else if(st.pos.y>gNow.height+0.18){
+        st.grounded=!1;
+      }
+
+      // Character facing direction:
+      // - Aiming or 1P: face exact camera aim yaw immediately!
+      // - 3P normal walking: turn smoothly toward walking direction!
+      let hSpd=Math.hypot(st.vel.x,st.vel.z);
+      if(st.rifleState===`aim`||st.rifleState===`drawing`||is1P){
+        let dAng=Math.atan2(Math.sin(st.yaw-st.bodyYaw),Math.cos(st.yaw-st.bodyYaw));
+        st.bodyYaw+=dAng*Math.min(1,dt*18);
+      }else if(moveMag>0.05){
+        let wantYaw=Math.atan2(-moveVec.x,-moveVec.z);
+        let dAng=Math.atan2(Math.sin(wantYaw-st.bodyYaw),Math.cos(wantYaw-st.bodyYaw));
+        st.bodyYaw+=dAng*Math.min(1,dt*11);
+      }
+
+      // Walk/Run animation cadence + subtle footstep audio!
+      let targetMoveB=st.grounded?Et.clamp(hSpd/3.2,0,1):0;
+      let targetRunB=st.grounded?Et.clamp((hSpd-4.2)/2.6,0,1):0;
+      st.moveBlend+=(targetMoveB-st.moveBlend)*Math.min(1,dt*10);
+      st.runBlend=((st.runBlend||0)+(targetRunB-(st.runBlend||0))*Math.min(1,dt*10));
+      st.airBlend+=((st.grounded?0:1)-st.airBlend)*Math.min(1,dt*10);
+      if(st.grounded&&hSpd>0.55){
+        let stepRate=hSpd*0.28;
+        st.walkPhase+=dt*stepRate;
+        st.stepAccum+=dt*stepRate*2.0;
+        if(st.stepAccum>=1.0){st.stepAccum-=1.0;audioFx.playFootstep&&audioFx.playFootstep(!gNow.onRoad);}
+      }
+    }
+
+    // ---- UPDATE 3D CHARACTER & POLY HAVEN BOLT-ACTION RIFLE TRANSFORMS ----
+    root.visible=!0;
+    root.position.copy(st.pos);
+    root.rotation.set(0,st.bodyYaw,0);
+
+    let boltAnimAmt=st.boltCycling?st.boltCycleT:0;
+    st.idleT=(st.idleT||0)+dt;
+    if(driverRig){
+      driverRig.updateSkin(st.idleT,st.walkPhase,st.moveBlend,st.runBlend||0,st.airBlend,aimBlend,drawBlend,st.aimPitch,st.recoil,boltAnimAmt,sitBlend,is1P&&st.mode===`foot`);
+    }
+
+    // Animate Poly Haven Rifle 3D Bolt Handle & Trigger on BOTH 3P & 1P rifle instances!
+    function animateRifleParts(rif){
+      if(!rif)return;
+      if(rif.boltA&&rif.boltB){
+        // Realistic 4-phase bolt-action motion: 0..0.22 lift 65°, 0.22..0.52 pull back -0.105m, 0.52..0.80 push forward, 0.80..1.0 lock down!
+        let lift=0,pull=0;
+        if(boltAnimAmt>0){
+          if(boltAnimAmt<0.22)lift=boltAnimAmt/0.22;
+          else if(boltAnimAmt<0.52){lift=1;pull=(boltAnimAmt-0.22)/0.30;}
+          else if(boltAnimAmt<0.80){lift=1;pull=1-(boltAnimAmt-0.52)/0.28;}
+          else{lift=1-(boltAnimAmt-0.80)/0.20;pull=0;}
+        }
+        rif.boltA.position.copy(rif.boltAOrigPos);rif.boltA.position.x-=pull*0.105;
+        rif.boltA.rotation.copy(rif.boltAOrigRot);rif.boltA.rotation.x=-lift*1.12;
+        rif.boltB.position.copy(rif.boltBOrigPos);rif.boltB.position.x-=pull*0.105;
+      }
+      if(rif.trigger)rif.trigger.rotation.z=st.recoil*0.28;
+    }
+
+    // Position 3P Poly Haven Rifle: smoothly blends from Diagonal Back Sling -> Two-Handed Aim Stance!
+    if(rifleModel3P){
+      animateRifleParts(rifleModel3P);
+      let show3PRifle=!(is1P&&st.mode===`foot`&&(st.rifleState===`aim`||st.rifleState===`drawing`));
+      rifleDrawPivot.visible=show3PRifle;
+      if(show3PRifle){
+        // Local Back-Sling pose (proud & flush diagonally across WRC Rally Driver's back, muzzle up-left, stock down-right!)
+        let backPos=new G(-0.02,1.30,0.245);
+        let backQuat=new Dt().setFromEuler(new cn(0.95,0.22,-0.58,`YXZ`));
+        // Over-shoulder mid-arc pose (during cool draw/holster animation!)
+        let arcPos=new G(0.32,1.62,-0.06);
+        let arcQuat=new Dt().setFromEuler(new cn(0.45,-0.55,-0.32,`YXZ`));
+        // Shouldered 2-Handed Aim pose tucked cleanly against right shoulder!
+        let aimPos=new G(0.20,1.40,-0.44+st.recoil*0.09);
+        let aimQuat=new Dt().setFromEuler(new cn(st.aimPitch+st.recoil*0.08,0,0,`YXZ`));
+
+        let tR=st.rifleT;
+        if(tR<=0.001){
+          rifleDrawPivot.position.copy(backPos);rifleDrawPivot.quaternion.copy(backQuat);
+        }else if(tR>=0.999){
+          rifleDrawPivot.position.copy(aimPos);rifleDrawPivot.quaternion.copy(aimQuat);
+        }else if(tR<0.5){
+          let f=tR*2;f=f*f*(3-2*f);
+          rifleDrawPivot.position.lerpVectors(backPos,arcPos,f);
+          rifleDrawPivot.quaternion.copy(backQuat).slerp(arcQuat,f);
+        }else{
+          let f=(tR-0.5)*2;f=f*f*(3-2*f);
+          rifleDrawPivot.position.lerpVectors(arcPos,aimPos,f);
+          rifleDrawPivot.quaternion.copy(arcQuat).slerp(aimQuat,f);
+        }
+      }
+    }
+
+    // ---- CAMERA CONTROLLER (1ST PERSON & 3RD PERSON, WALKING & AIMING!) ----
+    let aimFwd=new G(-Math.sin(st.yaw)*Math.cos(st.aimPitch),Math.sin(st.aimPitch),-Math.cos(st.yaw)*Math.cos(st.aimPitch)).normalize();
+    let aimRight=new G(Math.cos(st.yaw),0,-Math.sin(st.yaw));
+    let bob=st.grounded&&st.moveBlend>0.05?Math.sin(st.walkPhase*Math.PI*2)*0.045*st.moveBlend:0;
+
+    if(is1P&&st.mode===`foot`){
+      // FIRST PERSON ON FOOT! (Eye height 1.66m matches 1.83m Rally Driver visor level!)
+      let eyePos=st.pos.clone().add(new G(0,1.66+bob,0));
+      let targetFov=st.rifleState===`aim`?(st.scopeZoom?17:56):72;
+      cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*12);
+      if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
+      cam.updateProjectionMatrix();
+      cam.position.copy(eyePos);
+      cam.up.set(0,1,0);
+      cam.lookAt(eyePos.clone().addScaledVector(aimFwd,40));
+
+      // First-Person Viewmodel Poly Haven 7.62 Rifle ADS!
+      if(rifleModel1P){
+        animateRifleParts(rifleModel1P);
+        let showFP=(st.rifleState===`aim`||st.rifleState===`drawing`||st.rifleState===`holstering`)&&!st.scopeZoom;
+        fpRifleGroup.visible=showFP;
+        if(showFP){
+          let swayX=Math.cos(st.walkPhase*Math.PI)*0.008*st.moveBlend;
+          let swayY=Math.abs(Math.sin(st.walkPhase*Math.PI))*0.008*st.moveBlend;
+          let drawDrop=(1-st.rifleT)*0.35;
+          fpRifleGroup.position.copy(eyePos);
+          fpRifleGroup.quaternion.copy(cam.quaternion);
+          // Frame Poly Haven 7.62 Scope, Walnut Stock, Steel Receiver & Animated Bolt Handle cleanly in view!
+          rifleModel1P.root.position.set(0.145+swayX,-0.195-drawDrop-swayY,-0.46+st.recoil*0.075);
+          rifleModel1P.root.rotation.set(st.recoil*0.095,-0.04,0);
+        }
+      }
+    }else{
+      // THIRD PERSON ON FOOT (Normal Chase OR Tight Over-The-Shoulder Aim Camera!)
+      fpRifleGroup.visible=!1;
+      let isAimCam=(st.rifleState===`aim`||st.rifleState===`drawing`);
+      let dist=isAimCam?1.85:4.15;
+      let shOff=isAimCam?0.68:0.35;
+      let hOff=isAimCam?1.58:1.85;
+      let targetFov=isAimCam?46:64;
+      cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*10);
+      if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
+      cam.updateProjectionMatrix();
+
+      let anchor=st.pos.clone().add(new G(0,hOff,0)).addScaledVector(aimRight,shOff);
+      let wantPos=anchor.clone().addScaledVector(aimFwd,-dist);
+      let gCam=track.sampleGround(wantPos.x,wantPos.z,carPhys.state.sampleIndex,wantPos.y);
+      if(wantPos.y<gCam.height+0.45)wantPos.y=gCam.height+0.45;
+      let wantLook=anchor.clone().addScaledVector(aimFwd,35);
+
+      if(st.camPos.lengthSq()<0.01){st.camPos.copy(wantPos);st.camLook.copy(wantLook);}
+      let sm=1-Math.exp(-14*dt);
+      st.camPos.lerp(wantPos,sm);st.camLook.lerp(wantLook,sm);
+      cam.position.copy(st.camPos);cam.up.set(0,1,0);cam.lookAt(st.camLook);
+    }
+
+    syncHud();
+    return!0;
+  }
+
+  function resetToCar(){
+    st.mode=`car`;st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;
+    st.boltCycling=!1;st.reloading=!1;st.ammo=st.maxAmmo;
+    st.camPos.set(0,0,0);st.mouseDragging=!1;
+    root.visible=!1;fpRifleGroup.visible=!1;
+    carObj.setDoorOpen&&carObj.setDoorOpen(0);
+    if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)try{document.exitPointerLock();}catch{}
+    syncHud();
+  }
+
+  return{
+    state:st,root,
+    isActive:()=>st.mode!==`car`,
+    isAiming:()=>st.mode===`foot`&&st.rifleState===`aim`,
+    isAssetsReady:()=>assetsReady,
+    triggerXAction,triggerReload,fireRifle,update,resetToCar,distToCar,
+    getRifleModels:()=>({r3:rifleModel3P,r1:rifleModel1P,rig:driverRig})
+  };
+}
+
+var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreference:`high-performance`});Vf.setPixelRatio(Math.min(window.devicePixelRatio,2)),Vf.setSize(window.innerWidth,window.innerHeight),Vf.toneMapping=4,Vf.toneMappingExposure=1.08,Vf.shadowMap.enabled=!0,Vf.shadowMap.type=2,Bf.appendChild(Vf.domElement);var Hf=new Fn,Uf=new Ps(68,window.innerWidth/window.innerHeight,.12,2600),Wf=new Ps(68,window.innerWidth*.5/window.innerHeight,.12,2600),Gf=new Vs(16770238,3);Gf.castShadow=!0,Gf.shadow.mapSize.set(2048,2048),Gf.shadow.camera.near=20,Gf.shadow.camera.far=850;var Kf=185;Gf.shadow.camera.left=-185,Gf.shadow.camera.right=Kf,Gf.shadow.camera.top=Kf,Gf.shadow.camera.bottom=-185,Gf.shadow.bias=-5e-4,Hf.add(Gf),Hf.add(Gf.target);var qf=new Ss(16765606,8139805,.85);Hf.add(qf);var Jf=new bs,Yf=Vf.capabilities.getMaxAnisotropy(),Xf={};function Zf(e){return Xf[e.id]||(Xf[e.id]=vf(Jf,Yf,e.textureSet,e.terrainTextureSet||null)),Xf[e.id]}var Qf=Of(Hf,{livery:`blue`}),$f=Of(Hf,{livery:`red`});$f.setVisible(!1);var ep=Af(),tp=Af(),np=Nf(Hf),rp=Pf();ep.state.dmgRef=Qf.getDamageState();tp.state.dmgRef=$f.getDamageState();var humSys=createHumanAndRifleSystem(Hf,Qf,ep,np,rp);window.__humSys=humSys;var ip=document.getElementById(`start-menu`),ap=document.getElementById(`split-divider`),op=document.getElementById(`hud-1p`),sp=document.getElementById(`hud-2p`),cp=document.getElementById(`menu-mode-1p`),lp=document.getElementById(`menu-mode-2p`),up=document.getElementById(`menu-track-canyon`),dp=document.getElementById(`menu-track-moon`),fp=document.getElementById(`menu-track-jungle`),fpC=document.getElementById(`menu-track-candy`),fpS=document.getElementById(`menu-track-snow`),fpM=document.getElementById(`menu-track-magma`),fpA=document.getElementById(`menu-track-aquarium`),fpD=document.getElementById(`menu-track-dino`),fpF=document.getElementById(`menu-track-freeride`),pp=document.getElementById(`menu-controls-1p`),mp=document.getElementById(`menu-controls-2p`),hp=document.getElementById(`btn-start-race`),gp=document.getElementById(`btn-track-canyon`),_p=document.getElementById(`btn-track-moon`),vp=document.getElementById(`btn-track-jungle`),vpC=document.getElementById(`btn-track-candy`),vpS=document.getElementById(`btn-track-snow`),vpM=document.getElementById(`btn-track-magma`),vpA=document.getElementById(`btn-track-aquarium`),vpD=document.getElementById(`btn-track-dino`),vpF=document.getElementById(`btn-track-freeride`),yp=document.getElementById(`btn-menu-1p`),bp=document.getElementById(`btn-camera`),xp=document.getElementById(`camera-label`),Sp=document.getElementById(`btn-respawn`),Cp=document.getElementById(`btn-restart`),wp=document.getElementById(`btn-mute`),Tp=document.getElementById(`race-timer`),Ep=document.getElementById(`race-record`),Dp=document.getElementById(`stage-gravity`),Op=document.getElementById(`event-banner`),kp=document.getElementById(`speed-val`),Ap=document.getElementById(`gear-val`),jp=document.getElementById(`rpm-fill`),Mp=document.getElementById(`badge-air`),Np=document.getElementById(`badge-drift`),Pp=document.getElementById(`badge-bump`),Fp=document.getElementById(`badge-hazard`),Ip=document.getElementById(`btn-menu-2p`),Lp=document.getElementById(`btn-restart-2p`),Rp=document.getElementById(`btn-mute-2p`),zp=document.getElementById(`race-timer-2p`),Bp={arrow:document.getElementById(`p1-navi-arrow`),dist:document.getElementById(`p1-dist-goal`),progress:document.getElementById(`p1-progress-fill`),btnCam:document.getElementById(`btn-p1-cam`),camLabel:document.getElementById(`p1-cam-label`),btnRespawn:document.getElementById(`btn-p1-respawn`),banner:document.getElementById(`p1-event-banner`),speed:document.getElementById(`p1-speed-val`),gear:document.getElementById(`p1-gear-val`),rpm:document.getElementById(`p1-rpm-fill`),badgeRam:document.getElementById(`p1-badge-ram`),badgeAir:document.getElementById(`p1-badge-air`),badgeDrift:document.getElementById(`p1-badge-drift`),badgeHazard:document.getElementById(`p1-badge-hazard`)},Vp={arrow:document.getElementById(`p2-navi-arrow`),dist:document.getElementById(`p2-dist-goal`),progress:document.getElementById(`p2-progress-fill`),btnCam:document.getElementById(`btn-p2-cam`),camLabel:document.getElementById(`p2-cam-label`),btnRespawn:document.getElementById(`btn-p2-respawn`),banner:document.getElementById(`p2-event-banner`),speed:document.getElementById(`p2-speed-val`),gear:document.getElementById(`p2-gear-val`),rpm:document.getElementById(`p2-rpm-fill`),badgeRam:document.getElementById(`p2-badge-ram`),badgeAir:document.getElementById(`p2-badge-air`),badgeDrift:document.getElementById(`p2-badge-drift`),badgeHazard:document.getElementById(`p2-badge-hazard`)},Hp=document.getElementById(`finish-modal`),Up=document.getElementById(`finish-badge`),Wp=document.getElementById(`finish-heading`),Gp=document.getElementById(`finish-body-1p`),Kp=document.getElementById(`finish-body-2p`),qp=document.getElementById(`finish-time`),Jp=document.getElementById(`finish-delta`),Yp=document.getElementById(`finish-record`),Xp=document.getElementById(`finish-topspeed`),Zp=document.getElementById(`finish-jump`),Qp=document.getElementById(`duel-card-p1`),$p=document.getElementById(`duel-card-p2`),em=document.getElementById(`duel-p1-time`),tm=document.getElementById(`duel-p1-speed`),nm=document.getElementById(`duel-p1-jump`),rm=document.getElementById(`duel-p2-time`),im=document.getElementById(`duel-p2-speed`),am=document.getElementById(`duel-p2-jump`),om=document.getElementById(`btn-finish-retry`),sm=document.getElementById(`btn-finish-other`),cm=document.getElementById(`btn-finish-menu`),lm=zf({minimapCanvas:document.getElementById(`minimap-canvas`),arrowEl:document.getElementById(`navi-arrow`),distToGoalEl:document.getElementById(`dist-to-goal`),progressFillEl:document.getElementById(`progress-fill`)}),um=zf({minimapCanvas:document.getElementById(`minimap-canvas-2p`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),dm=null,fm=`grand_canyon`,pm=`1p`,mm=!0,hm=`ready`,gm=0,_m=null,vm=null,ym=null,bm=-1,xm=0,Sm=0;function Cm(){return{view:`third`,chasePos:new G,chaseLook:new G,chaseUp:new G(0,1,0),fpShake:{y:0,vy:0,roll:0,pitch:0},orbitYaw:0,orbitPitch:0,orbitDist:0,orbitHold:0,orbitDragging:!1}}var wm=Cm(),Tm=Cm(),Em=0,Dm=0;function Om(e,t=2,n=!1){let r=pm===`2p`?Bp.banner:Op;r.textContent=e,r.classList.toggle(`danger`,n),r.classList.remove(`hidden`),Em=t}function km(e,t=2,n=!1){Vp.banner.textContent=e,Vp.banner.classList.toggle(`danger`,n),Vp.banner.classList.remove(`hidden`),Dm=t}var Am=new Set;var TCH={throttle:!1,brake:!1,left:!1,right:!1};function jm(){return pm===`1p`?{throttle:Am.has(`KeyW`)||Am.has(`ArrowUp`)||TCH.throttle,brake:Am.has(`KeyS`)||Am.has(`ArrowDown`)||TCH.brake,left:Am.has(`KeyA`)||Am.has(`ArrowLeft`)||TCH.left,right:Am.has(`KeyD`)||Am.has(`ArrowRight`)||TCH.right,handbrake:Am.has(`Space`)}:{throttle:Am.has(`KeyW`),brake:Am.has(`KeyS`),left:Am.has(`KeyA`),right:Am.has(`KeyD`),handbrake:Am.has(`ShiftLeft`)||Am.has(`Space`)}}function Mm(){return{throttle:Am.has(`ArrowUp`),brake:Am.has(`ArrowDown`),left:Am.has(`ArrowLeft`),right:Am.has(`ArrowRight`),handbrake:Am.has(`ShiftRight`)||Am.has(`Enter`)}}function Nm(e,t){let n=e===1?wm:Tm,r=e===1?ep:tp;n.view=t;n.orbitYaw=0;n.orbitPitch=0;n.orbitDist=0;n.orbitHold=0;n.orbitDragging=!1;let i=t===`first`;e===1?(xp.textContent=i?`1st`:`3rd`,Bp.camLabel.textContent=i?`1st`:`3rd`,(document.getElementById(`touch-cam-label`)||{}).textContent=i?`1st Person`:`3rd Person`):Vp.camLabel.textContent=i?`1st`:`3rd`;let a=r.state;if(i)n.fpShake.y=0,n.fpShake.vy=0,n.fpShake.pitch=a.pitch,n.fpShake.roll=a.roll*.72;else{let e=new G(-Math.sin(a.heading),0,-Math.cos(a.heading));n.chasePos.copy(a.pos).addScaledVector(e,-7.8).add(new G(0,3.2,0)),n.chaseLook.copy(a.pos).addScaledVector(e,10).add(new G(0,1.3,0)),n.chaseUp.set(0,1,0)}}function Pm(e){Nm(e,(e===1?wm:Tm).view===`third`?`first`:`third`)}function Fm(e,t){e.orbitYaw=0,e.orbitPitch=0,e.orbitDist=0,e.orbitHold=0,e.orbitDragging=!1,e.fpShake.y=0,e.fpShake.vy=0,e.fpShake.pitch=t.pitch,e.fpShake.roll=t.roll*.72;let n=new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.chasePos.copy(t.pos).addScaledVector(n,-8.2).add(new G(0,3.3,0)),e.chaseLook.copy(t.pos).addScaledVector(n,12).add(new G(0,1.3,0)),e.chaseUp.set(0,1,0)}var Im=new cn(0,0,0,`YXZ`);function Lm(e,t){e.root.position.copy(t.pos),t.inLoop||t.inCorkscrew?e.root.quaternion.copy(t.loopQuat):(Im.set(t.pitch,t.heading,t.roll,`YXZ`),e.root.quaternion.setFromEuler(Im))}function Rm(){let e=pm===`2p`;if(e&&humSys)humSys.resetToCar();document.body.dataset.mode=pm,op.classList.toggle(`hidden`,e),sp.classList.toggle(`hidden`,!e),ap.classList.toggle(`hidden`,!e),$f.setVisible(e),Qf.setBadgeVisible(!1),$f.setBadgeVisible(e),cp.classList.toggle(`active`,!e),lp.classList.toggle(`active`,e),pp.classList.toggle(`hidden`,e),mp.classList.toggle(`hidden`,!e)}function zm(){mm=!0,humSys&&humSys.isActive()&&(document.pointerLockElement===Vf.domElement&&document.exitPointerLock&&document.exitPointerLock()),document.body.dataset.menu=`open`,ip.classList.remove(`hidden`),Hp.classList.add(`hidden`),Am.clear(),refreshMenuStats(),Rm(),window.__auth&&window.__auth.syncLeaderboard&&window.__auth.syncLeaderboard(),window.__cg&&window.__cg.gameplayStop()}function Bm(){if(window.__auth&&!window.__auth.currentUser()){window.__auth.openAuthModal();return;}rp.init(),mm=!1,document.body.dataset.menu=`closed`,ip.classList.add(`hidden`),Rm(),Vm(),window.__cg&&window.__cg.gameplayStart()}function Vm(){if(!dm)return;!mm&&window.__cg&&window.__cg.gameplayStart();dm.hazards&&dm.hazards.reset(),hm=`ready`,gm=0,vm=null,ym=null,bm=-1,xm=0,Sm=0,Tp.textContent=`00:00.000`,zp.textContent=`00:00.000`,Hp.classList.add(`hidden`),Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`),Vp.banner.classList.add(`hidden`),Em=0,Dm=0;let e=pm===`2p`;ep.placeOnTrack(dm,dm.startS-4,!1,e?-2.35:0),Qf.clearDust(),Lm(Qf,ep.state),Fm(wm,ep.state),e&&(tp.placeOnTrack(dm,dm.startS-4,!1,2.35),$f.clearDust(),Lm($f,tp.state),Fm(Tm,tp.state)),np.clear(),Qf.repair(),$f.repair(),humSys&&humSys.resetToCar(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState())}var Hm=ACTIVE_EVENT?[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`,ACTIVE_EVENT]:[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`],Um=ACTIVE_EVENT?{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: ${EVENT_META[ACTIVE_EVENT].title}`,[ACTIVE_EVENT]:`Next: Grand Canyon`}:{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: Grand Canyon`};function Wm(e){return Hm[(Hm.indexOf(e)+1)%Hm.length]}function syncTrackButtons(e){fm=e,window.__cg&&window.__cg.setContext(e,pm),document.body.dataset.track=e,gp.classList.toggle(`active`,e===`grand_canyon`),_p.classList.toggle(`active`,e===`moon`),vp.classList.toggle(`active`,e===`jungle`),vpC.classList.toggle(`active`,e===`candy`),vpS.classList.toggle(`active`,e===`snow_peak`),vpM&&vpM.classList.toggle(`active`,e===`magma_rift`),vpA&&vpA.classList.toggle(`active`,e===`aquarium`),vpD&&vpD.classList.toggle(`active`,e===`dino_volcano`),vpF&&vpF.classList.toggle(`active`,e===`freeride`),gp.setAttribute(`aria-selected`,String(e===`grand_canyon`)),_p.setAttribute(`aria-selected`,String(e===`moon`)),vp.setAttribute(`aria-selected`,String(e===`jungle`)),vpC.setAttribute(`aria-selected`,String(e===`candy`)),vpS.setAttribute(`aria-selected`,String(e===`snow_peak`)),vpM&&vpM.setAttribute(`aria-selected`,String(e===`magma_rift`)),vpA&&vpA.setAttribute(`aria-selected`,String(e===`aquarium`)),vpD&&vpD.setAttribute(`aria-selected`,String(e===`dino_volcano`)),vpF&&vpF.setAttribute(`aria-selected`,String(e===`freeride`)),up.classList.toggle(`active`,e===`grand_canyon`),dp.classList.toggle(`active`,e===`moon`),fp.classList.toggle(`active`,e===`jungle`),fpC.classList.toggle(`active`,e===`candy`),fpS.classList.toggle(`active`,e===`snow_peak`),fpM&&fpM.classList.toggle(`active`,e===`magma_rift`),fpA&&fpA.classList.toggle(`active`,e===`aquarium`),fpD&&fpD.classList.toggle(`active`,e===`dino_volcano`),fpF&&fpF.classList.toggle(`active`,e===`freeride`),document.getElementById(`menu-track-event`)&&document.getElementById(`menu-track-event`).classList.toggle(`active`,e===ACTIVE_EVENT)}function clearCurrentTrack(){dm&&(Hf.remove(dm.group),dm.dispose(),dm=null)}function applyLoadedTrack(e,t,builtTrack){dm=builtTrack,Hf.add(dm.group),Hf.background=new W(t.sky.fogColor),Hf.fog=new Pn(t.sky.fogColor,t.sky.fogDensity),Gf.color.setHex(t.sky.sunColor),Gf.intensity=t.sky.sunIntensity,qf.color.setHex(t.sky.hemiSky),qf.groundColor.setHex(t.sky.hemiGround),qf.intensity=t.sky.hemiIntensity,Qf.setTrackTheme(e),$f.setTrackTheme(e),Qf.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),$f.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),rp.setAmbientTrack(e),lm.setTrack(dm),um.setTrack(dm),_m=If(e),Ep.textContent=fmtRecBadge(IfRec(e),!1),Dp.textContent=t.gravityLabel;let glEl=document.querySelector(`.goal-label`);if(glEl)glEl.textContent=t.isFreeride?`FREERIDE`:window.__t(`goalLabel`);Vm()}function Gm(e){if(window.__loadTrackWithScreen){window.__loadTrackWithScreen(e);return;}syncTrackButtons(e),clearCurrentTrack();let t=vd[e];applyLoadedTrack(e,t,yf(t,Zf(t)))}function Km(){if(hm===`finished`)return;hm=`finished`;let e=_m,t=e===null||gm<e;Lf(fm,gm,ep.state.maxSpeedKmh,ep.state.maxJumpMeters);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:gm;Ep.textContent=fmtRecBadge(curRec,!1);refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(t&&e!==null),rp.playFinishChime(t),Gp.classList.remove(`hidden`),Kp.classList.add(`hidden`),Wp.textContent=window.__t(`finishTitle`),Up.textContent=dm.definition.name.toUpperCase(),qp.textContent=Ff(gm),Yp.textContent=fmtRecBadge(curRec,!1),Xp.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,Zp.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,t?(Jp.textContent=`${window.__t(`newRecord`)}${e===null?``:` (-${((e-gm)/1e3).toFixed(2)} s)`}`,Jp.classList.remove(`slower`)):(Jp.textContent=`+${((gm-e)/1e3).toFixed(2)} s ${window.__t(`behindRecord`)}`,Jp.classList.add(`slower`)),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function qm(){if(hm===`finished`)return;hm=`finished`,rp.playFinishChime(!0),Gp.classList.add(`hidden`),Kp.classList.remove(`hidden`),Up.textContent=`${window.__t(`duelPrefix`)} · ${dm.definition.name.toUpperCase()}`;let e=0;vm!==null&&ym!==null?e=vm<=ym?1:2:vm===null?ym!==null&&(e=2):e=1,Wp.textContent=e===1?window.__t(`p1Wins`):window.__t(`p2Wins`),Qp.classList.toggle(`winner`,e===1),$p.classList.toggle(`winner`,e===2),em.textContent=vm===null?`DNF`:Ff(vm),rm.textContent=ym===null?`DNF`:Ff(ym),tm.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,im.textContent=`${Math.round(tp.state.maxSpeedKmh)} km/h`,nm.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,am.textContent=tp.state.maxJumpMeters>0?`${tp.state.maxJumpMeters} m`:`—`;let t=Math.min(vm??1/0,ym??1/0);if(Number.isFinite(t)){let wSpd=vm!==null&&(ym===null||vm<=ym)?ep.state.maxSpeedKmh:tp.state.maxSpeedKmh,wJmp=vm!==null&&(ym===null||vm<=ym)?ep.state.maxJumpMeters:tp.state.maxJumpMeters;Lf(fm,t,wSpd,wJmp);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:t;Ep.textContent=fmtRecBadge(curRec,!1);}refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(!1),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function Jm(){if(window.__cg&&window.__cg.isSdkMuted())return;rp.init();let e=!rp.isMuted();window.__cg?window.__cg.setUserMuted(e):(rp.setMuted(e),wp.textContent=e?`🔇`:`🔊`,Rp.textContent=e?`🔇`:`🔊`);}cp.addEventListener(`click`,()=>{pm=`1p`,Rm()}),lp.addEventListener(`click`,()=>{pm=`2p`,Rm()}),up.addEventListener(`click`,()=>{fm!==`grand_canyon`&&Gm(`grand_canyon`)}),dp.addEventListener(`click`,()=>{fm!==`moon`&&Gm(`moon`)}),fp.addEventListener(`click`,()=>{fm!==`jungle`&&Gm(`jungle`)}),fpC.addEventListener(`click`,()=>{fm!==`candy`&&Gm(`candy`)}),fpS.addEventListener(`click`,()=>{fm!==`snow_peak`&&Gm(`snow_peak`)}),fpM&&fpM.addEventListener(`click`,()=>{fm!==`magma_rift`&&Gm(`magma_rift`)}),fpA&&fpA.addEventListener(`click`,()=>{fm!==`aquarium`&&Gm(`aquarium`)}),fpD&&fpD.addEventListener(`click`,()=>{fm!==`dino_volcano`&&Gm(`dino_volcano`)}),fpF&&fpF.addEventListener(`click`,()=>{fm!==`freeride`&&Gm(`freeride`)}),hp.addEventListener(`click`,()=>Bm()),yp.addEventListener(`click`,()=>zm()),Ip.addEventListener(`click`,()=>zm()),gp.addEventListener(`click`,()=>Gm(`grand_canyon`)),_p.addEventListener(`click`,()=>Gm(`moon`)),vp.addEventListener(`click`,()=>Gm(`jungle`)),vpC.addEventListener(`click`,()=>Gm(`candy`)),vpS.addEventListener(`click`,()=>Gm(`snow_peak`)),vpM&&vpM.addEventListener(`click`,()=>Gm(`magma_rift`)),vpA&&vpA.addEventListener(`click`,()=>Gm(`aquarium`)),vpD&&vpD.addEventListener(`click`,()=>Gm(`dino_volcano`)),vpF&&vpF.addEventListener(`click`,()=>Gm(`freeride`)),bp.addEventListener(`click`,()=>Pm(1)),Sp.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,0),Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1))}),Cp.addEventListener(`click`,()=>Vm()),Lp.addEventListener(`click`,()=>Vm()),wp.addEventListener(`click`,()=>Jm()),Rp.addEventListener(`click`,()=>Jm()),Bp.btnCam.addEventListener(`click`,()=>Pm(1)),Vp.btnCam.addEventListener(`click`,()=>Pm(2)),Bp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,-2),Om(window.__t(`backOnTrack`),1.3,!1))}),Vp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),km(window.__t(`backOnTrack`),1.3,!1))}),document.getElementById(`btn-p1-repair`)&&document.getElementById(`btn-p1-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))}),document.getElementById(`btn-p2-repair`)&&document.getElementById(`btn-p2-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1))}),om.addEventListener(`click`,()=>Vm()),sm.addEventListener(`click`,()=>{Gm(Wm(fm))}),cm.addEventListener(`click`,()=>zm()),window.addEventListener(`keydown`,e=>{if(window.__isLoading)return;if(e.target&&(e.target.tagName===`INPUT`||e.target.tagName===`TEXTAREA`||e.target.isContentEditable))return;if(window.__auth&&window.__auth.isModalOpen()){if(e.code===`Escape`)window.__auth.handleEscape();return;}if([`ArrowUp`,`ArrowDown`,`ArrowLeft`,`ArrowRight`,`Space`,`Backspace`].includes(e.code)&&e.preventDefault(),rp.init(),mm)e.repeat||e.code!==`Enter`&&e.code!==`Space`||Bm();else{if(!e.repeat){if(e.code===`Escape`){zm();return}e.code===`KeyX`&&pm===`1p`&&dm&&hm!==`finished`?humSys.triggerXAction(dm):e.code===`KeyR`&&pm===`1p`&&humSys.isAiming()?humSys.triggerReload():e.code===`KeyC`?Pm(1):e.code===`KeyN`&&pm===`2p`?Pm(2):e.code===`KeyF`&&dm&&hm!==`finished`?(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyJ`&&pm===`2p`&&dm&&hm!==`finished`?($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyR`&&dm&&hm!==`finished`?(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,pm===`2p`?-2:0),Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1)):e.code===`KeyU`&&pm===`2p`&&dm&&hm!==`finished`?(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),$f.getDamageState().total>.72&&$f.repair(),km(window.__t(`backOnTrack`),1.4,!1)):e.code===`Backspace`?Vm():e.code===`KeyM`?Jm():e.code===`Digit1`?Gm(`grand_canyon`):e.code===`Digit2`?Gm(`moon`):e.code===`Digit3`?Gm(`jungle`):e.code===`Digit4`?Gm(`candy`):e.code===`Digit5`?Gm(`snow_peak`):e.code===`Digit6`?Gm(`magma_rift`):e.code===`Digit7`?Gm(`aquarium`):e.code===`Digit8`?Gm(`dino_volcano`):e.code===`Digit9`?Gm(`freeride`):e.code===`Digit0`&&ACTIVE_EVENT&&Gm(ACTIVE_EVENT)}Am.add(e.code)}}),window.addEventListener(`keyup`,e=>{Am.delete(e.code)}),window.addEventListener(`blur`,()=>{Am.clear()}),
 (function initI18n(){
   const DICT={
     en:{
@@ -13590,7 +14741,7 @@ if(o.definition.isFreeride){
       hit_boulder:`BOULDER!`,hit_meteor:`METEORITE!`,hit_cane:`CANDY CANE!`,hit_log:`LOG!`,
       rst_loop:`LOOP EJECT — RESET...`,rst_cork:`CORKSCREW EJECT — RESET...`,rst_hole:`ROTTEN PLANK — RESET...`,rst_curve:`OFF THE CURVE — RESET...`,rst_fall:`FALL — RESET...`,
       ej_loop:`LOOP EJECT!`,ej_cork:`CORKSCREW EJECT!`,ej_hole:`ROTTEN PLANK!`,ej_curve:`OFF THE CURVE!`,
-      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgRadiator:`Radiator damaged`,dmgBumperHang:`Front bumper loose`,dmgHeadlight:`Headlight shattered`,dmgTaillight:`Taillight shattered`,dmgRearBumperHang:`Rear bumper loose`,dmgWindshield:`Windshield shattered`,dmgEngine:`Engine broken`,dmgSusp:`Front suspension damaged`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading GT-R Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · GT-R Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`
+      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgRadiator:`Radiator damaged`,dmgBumperHang:`Front bumper loose`,dmgHeadlight:`Headlight shattered`,dmgTaillight:`Taillight shattered`,dmgRearBumperHang:`Rear bumper loose`,dmgWindshield:`Windshield shattered`,dmgEngine:`Engine broken`,dmgSusp:`Front suspension damaged`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,humLoading:`Loading Rally Driver & 7.62 Rifle…`,humExitCar:`🚶 Exiting car`,humEnterCar:`🚗 Entering car`,humEquipRifle:`🎯 7.62mm Bolt-Action — Aim Mode`,humStowRifle:`🎒 Rifle slung on back`,humReloading:`🔄 Reloading 7.62mm…`,humReloadShort:`RELOAD`,promptExitCar:`[X] Exit Car`,promptEnterCar:`[X] Enter Car`,promptDrawRifle:`[X] Draw 7.62 Rifle · [Space] Jump · [C] 1P/3P`,promptStowRifle:`[LMB] Shoot · [RMB] Scope · [R] Reload · [C] 1P/3P · [X] Sling Rifle`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading GT-R Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · GT-R Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`
     },
     de:{
       eyebrow:`WRC · PUMPTRACK · 360° LOOPING & SCHRAUBEN`,
@@ -13630,7 +14781,7 @@ if(o.definition.isFreeride){
       hit_boulder:`FELSBROCKEN!`,hit_meteor:`METEORIT!`,hit_cane:`ZUCKERSTANGE!`,hit_log:`BAUMSTAMM!`,
       rst_loop:`AUS DEM LOOPING — RESET...`,rst_cork:`AUS DER SCHRAUBE — RESET...`,rst_hole:`MORSCHES BRETT — RESET...`,rst_curve:`AUS DER KURVE — RESET...`,rst_fall:`ABSTURZ — RESET...`,
       ej_loop:`AUS DEM LOOPING!`,ej_cork:`AUS DER SCHRAUBE!`,ej_hole:`MORSCHES BRETT!`,ej_curve:`AUS DER KURVE!`,
-      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgRadiator:`Kühler beschädigt`,dmgBumperHang:`Stoßstange hängt lose`,dmgHeadlight:`Scheinwerfer zersplittert`,dmgTaillight:`Rücklicht zersplittert`,dmgRearBumperHang:`Heckstoßstange hängt lose`,dmgWindshield:`Windschutzscheibe gesplittert`,dmgEngine:`Motorschaden`,dmgSusp:`Radaufhängung verbogen`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`GT-R Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · GT-R Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`
+      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgRadiator:`Kühler beschädigt`,dmgBumperHang:`Stoßstange hängt lose`,dmgHeadlight:`Scheinwerfer zersplittert`,dmgTaillight:`Rücklicht zersplittert`,dmgRearBumperHang:`Heckstoßstange hängt lose`,dmgWindshield:`Windschutzscheibe gesplittert`,dmgEngine:`Motorschaden`,dmgSusp:`Radaufhängung verbogen`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,humLoading:`Lade Rally-Fahrer & 7.62 Gewehr…`,humExitCar:`🚶 Aussteigen…`,humEnterCar:`🚗 Einsteigen…`,humEquipRifle:`🎯 7.62mm Gewehr — Zielmodus`,humStowRifle:`🎒 Gewehr auf Rücken geschnallt`,humReloading:`🔄 7.62mm Nachladen…`,humReloadShort:`LÄDT…`,promptExitCar:`[X] Aussteigen`,promptEnterCar:`[X] Ins Auto einsteigen`,promptDrawRifle:`[X] Gewehr ziehen · [Leertaste] Springen · [C] 1P/3P`,promptStowRifle:`[Links-Klick] Schiessen · [Rechts-Klick] Zoom · [R] Nachladen · [C] 1P/3P · [X] Wegstecken`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`GT-R Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · GT-R Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`
     }
   };
   let lang=`en`;
@@ -13846,7 +14997,7 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
   }else{
     let n=new G(-Math.sin(r.heading),0,-Math.cos(r.heading)),a=new G(Math.cos(r.heading),0,-Math.sin(r.heading)),gNow=dm.sampleGround(r.pos.x,r.pos.z,r.sampleIndex),alt=r.airborne?Math.max(0,r.pos.y-gNow.height):0,o=7.4+s*1.8+(r.airborne?1.6+Math.min(3.2,alt*.22):0),c=2.95+(r.airborne?.85+Math.min(1.6,alt*.1):0)-Math.sin(r.pitch)*1.1,l=Et.clamp(r.steerAngle*-1.4,-.9,.9),f=r.pos.clone().addScaledVector(n,-o).addScaledVector(a,l).add(new G(u,c+d,0)),p=dm.sampleGround(f.x,f.z,r.sampleIndex);f.y<p.height+1.1&&(f.y=p.height+1.1);let m=r.pos.clone().addScaledVector(n,12.2+(r.airborne?Math.min(5,alt*.25):0)).add(new G(0,1.35+Math.sin(r.pitch)*(r.airborne?1.15:2.2)-(r.airborne?Math.min(2.2,alt*.16):0),0));t.chasePos.lerp(f,1-Math.exp(-8.5*i)),t.chaseLook.lerp(m,1-Math.exp(-12*i)),t.chaseUp.lerp(nh,1-Math.exp(-8*i)).normalize(),e.position.copy(t.chasePos),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
   }
-}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}var ch=new ic,lh=0;function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;dm.update(lh,e,ep.state);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||r&&vm!==null?i:jm(),o=!r||hm===`finished`||ym!==null?i:Mm();if(hm===`ready`){let e=a.throttle||a.brake,t=r&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if(ep.step(c,a,dm),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),r){tp.step(c,o,dm),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,km]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (r?[[y,Qf,Om],[b,$f,km]]:[[y,Qf,Om]])){
+}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}var ch=new ic,lh=0;function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;dm.update(lh,e,ep.state);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,onFoot=!r&&humSys&&humSys.isActive(),i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||onFoot||r&&vm!==null?i:jm(),o=!r||hm===`finished`||ym!==null?i:Mm();if(hm===`ready`){let e=a.throttle||a.brake,t=r&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if(ep.step(c,a,dm),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),r){tp.step(c,o,dm),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,km]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (r?[[y,Qf,Om],[b,$f,km]]:[[y,Qf,Om]])){
   if(st2.crashEvents&&st2.crashEvents.length){
     for(let cev of st2.crashEvents){
       let cr=car2.applyImpact(cev,st2.vel);
@@ -13859,7 +15010,7 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
   }
   car2.updateDebris(e,dm);
 }
-ih(Qf,y,e),r&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){let r=Math.floor(t/2),i=t-r;rh(Uf,wm,Qf,y,e,r/n),rh(Wf,Tm,$f,b,e,i/n),sh(Bp,y),sh(Vp,b),um.update(dm,y,b);let a=(y.pos.x+b.pos.x)*.5,o=(y.pos.y+b.pos.y)*.5,s=(y.pos.z+b.pos.z)*.5;Gf.target.position.set(a,o,s),Gf.position.set(a+E[0],o+E[1],s+E[2]),Gf.target.updateMatrixWorld(),Vf.setScissorTest(!0),Qf.setFirstPerson(wm.view===`first`),$f.setFirstPerson(!1),Qf.setBadgeVisible(!1),$f.setBadgeVisible(!0),Vf.setViewport(0,0,r,n),Vf.setScissor(0,0,r,n),Vf.render(Hf,Uf),Qf.setFirstPerson(!1),$f.setFirstPerson(Tm.view===`first`),Qf.setBadgeVisible(!0),$f.setBadgeVisible(!1),Vf.setViewport(r,0,i,n),Vf.setScissor(r,0,i,n),Vf.render(Hf,Wf)}else{rh(Uf,wm,Qf,y,e,t/n),lm.update(dm,y,null),kp.textContent=String(Math.round(y.speedKmh)),Ap.textContent=String(y.gear);let r=Math.min(100,y.speedKmh%34/34*65+y.speedKmh/165*45);jp.style.width=`${r.toFixed(1)}%`,Mp.classList.toggle(`hidden`,!y.airborne),Np.classList.toggle(`hidden`,!(y.grounded&&y.slipAmount>.55&&y.speedKmh>22));let i=dm.sampleGround(y.pos.x,y.pos.z,y.sampleIndex).bump;Pp.classList.toggle(`hidden`,!(y.grounded&&i>1.15&&y.speedKmh>25)),oh(Fp,y.activeHazardBadge),Gf.target.position.copy(y.pos),Gf.position.set(y.pos.x+E[0],y.pos.y+E[1],y.pos.z+E[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(wm.view===`first`),Qf.setBadgeVisible(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf)}}
+ih(Qf,y,e),r&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){let r=Math.floor(t/2),i=t-r;rh(Uf,wm,Qf,y,e,r/n),rh(Wf,Tm,$f,b,e,i/n),sh(Bp,y),sh(Vp,b),um.update(dm,y,b);let a=(y.pos.x+b.pos.x)*.5,o=(y.pos.y+b.pos.y)*.5,s=(y.pos.z+b.pos.z)*.5;Gf.target.position.set(a,o,s),Gf.position.set(a+E[0],o+E[1],s+E[2]),Gf.target.updateMatrixWorld(),Vf.setScissorTest(!0),Qf.setFirstPerson(wm.view===`first`),$f.setFirstPerson(!1),Qf.setBadgeVisible(!1),$f.setBadgeVisible(!0),Vf.setViewport(0,0,r,n),Vf.setScissor(0,0,r,n),Vf.render(Hf,Uf),Qf.setFirstPerson(!1),$f.setFirstPerson(Tm.view===`first`),Qf.setBadgeVisible(!0),$f.setBadgeVisible(!1),Vf.setViewport(r,0,i,n),Vf.setScissor(r,0,i,n),Vf.render(Hf,Wf)}else{let humOn=humSys&&humSys.update(e,dm,Uf,t/n);if(humOn){let hSt=humSys.state;lm.update(dm,{pos:hSt.pos,heading:hSt.yaw,sampleIndex:y.sampleIndex,s:y.s,speedKmh:Math.hypot(hSt.vel.x,hSt.vel.z)*3.6,grounded:hSt.grounded,driftAngle:0,freerideZone:y.freerideZone},y);kp.textContent=String(Math.round(Math.hypot(hSt.vel.x,hSt.vel.z)*3.6));Ap.textContent=hSt.rifleState===`aim`?`🎯`:`🚶`;jp.style.width=`${Math.min(100,Math.hypot(hSt.vel.x,hSt.vel.z)/7.5*100).toFixed(1)}%`;Mp.classList.toggle(`hidden`,hSt.grounded);Np.classList.add(`hidden`);Pp.classList.add(`hidden`);Gf.target.position.copy(hSt.pos);Gf.position.set(hSt.pos.x+E[0],hSt.pos.y+E[1],hSt.pos.z+E[2]);Gf.target.updateMatrixWorld();Qf.setFirstPerson(!1);Qf.setBadgeVisible(!1);Vf.setScissorTest(!1);Vf.setViewport(0,0,t,n);Vf.render(Hf,Uf);}else{rh(Uf,wm,Qf,y,e,t/n),lm.update(dm,y,null),kp.textContent=String(Math.round(y.speedKmh)),Ap.textContent=String(y.gear);let r=Math.min(100,y.speedKmh%34/34*65+y.speedKmh/165*45);jp.style.width=`${r.toFixed(1)}%`,Mp.classList.toggle(`hidden`,!y.airborne),Np.classList.toggle(`hidden`,!(y.grounded&&y.slipAmount>.55&&y.speedKmh>22));let i=dm.sampleGround(y.pos.x,y.pos.z,y.sampleIndex).bump;Pp.classList.toggle(`hidden`,!(y.grounded&&i>1.15&&y.speedKmh>25)),oh(Fp,y.activeHazardBadge),Gf.target.position.copy(y.pos),Gf.position.set(y.pos.x+E[0],y.pos.y+E[1],y.pos.z+E[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(wm.view===`first`),Qf.setBadgeVisible(!1),Vf.setScissorTest(!1);Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf)}}}
 (function initTouchUI(){
   let markTouch=()=>{document.body.classList.add(`is-touch`);};
   if(window.matchMedia&&window.matchMedia(`(pointer: coarse)`).matches&&!window.matchMedia(`(pointer: fine)`).matches)markTouch();document.getElementById(`viewport`)&&document.getElementById(`viewport`).addEventListener(`contextmenu`,e=>e.preventDefault());
@@ -13893,7 +15044,7 @@ ih(Qf,y,e),r&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){let r=Math.fl
   let activeCam=null,lastX=0,lastY=0;
 
   function canOrbit(){
-    return !mm&&!window.__isLoading&&!(window.__auth&&window.__auth.isModalOpen());
+    return !mm&&!window.__isLoading&&!(window.__auth&&window.__auth.isModalOpen())&&!(humSys&&humSys.isActive());
   }
   function pickCam(clientX){
     return (pm===`2p`&&clientX>window.innerWidth*.5)?Tm:wm;
@@ -15057,6 +16208,26 @@ body[data-loading="1"] .touch-controls{opacity:0!important;visibility:hidden!imp
 @keyframes rhLoadPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
 @media (max-width:640px){.loading-screen{padding:14px 14px 18px}.load-top{flex-direction:column;gap:8px}.load-title{font-size:21px}.load-console{padding:12px 13px}.load-step-text{font-size:12.5px}.load-pct{font-size:19px}}
 
+
+#human-action-prompt{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:26;pointer-events:none;background:rgba(12,14,18,0.82);backdrop-filter:blur(8px);border:1px solid rgba(249,115,22,0.55);color:#fef3c7;font:700 13px/1.2 Inter,system-ui,sans-serif;letter-spacing:0.04em;padding:8px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,0.45);white-space:nowrap;}
+#rifle-crosshair{position:fixed;top:50%;left:50%;width:0;height:0;z-index:27;pointer-events:none;--gap:8px;}
+#rifle-crosshair .ch-dot{position:absolute;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#f97316;box-shadow:0 0 6px #000;}
+#rifle-crosshair .ch-l{position:absolute;height:2px;width:14px;top:-1px;right:var(--gap);background:#fff;box-shadow:0 0 3px #000;}
+#rifle-crosshair .ch-r{position:absolute;height:2px;width:14px;top:-1px;left:var(--gap);background:#fff;box-shadow:0 0 3px #000;}
+#rifle-crosshair .ch-t{position:absolute;width:2px;height:14px;left:-1px;bottom:var(--gap);background:#fff;box-shadow:0 0 3px #000;}
+#rifle-crosshair .ch-b{position:absolute;width:2px;height:14px;left:-1px;top:var(--gap);background:#fff;box-shadow:0 0 3px #000;}
+#rifle-hitmarker{position:fixed;top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;z-index:28;pointer-events:none;}
+#rifle-hitmarker::before,#rifle-hitmarker::after{content:'';position:absolute;left:10px;top:0;width:2px;height:22px;background:#f97316;box-shadow:0 0 6px #f97316;}
+#rifle-hitmarker::before{transform:rotate(45deg);}#rifle-hitmarker::after{transform:rotate(-45deg);}
+#rifle-scope-overlay{position:fixed;inset:0;z-index:25;pointer-events:none;background:radial-gradient(circle at center,transparent 27%,rgba(0,0,0,0.92) 33%,#000 50%);}
+#rifle-scope-overlay::before{content:'';position:absolute;left:50%;top:18%;bottom:18%;width:1.5px;background:rgba(15,23,42,0.85);}
+#rifle-scope-overlay::after{content:'';position:absolute;top:50%;left:26%;right:26%;height:1.5px;background:rgba(15,23,42,0.85);}
+#rifle-ammo-hud{position:fixed;bottom:140px;right:24px;z-index:26;pointer-events:none;background:rgba(12,14,18,0.84);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:10px 14px;min-width:132px;text-align:right;box-shadow:0 8px 24px rgba(0,0,0,0.4);}
+#rifle-ammo-hud .ammo-lbl{font:800 10px/1 Inter,sans-serif;letter-spacing:0.12em;color:#f97316;text-transform:uppercase;margin-bottom:4px;}
+#rifle-ammo-val{font:800 20px/1 'JetBrains Mono',monospace;color:#f8fafc;}
+#rifle-ammo-pips{display:flex;justify-content:flex-end;gap:4px;margin-top:6px;}
+.ammo-pip{width:7px;height:18px;border-radius:2px 2px 1px 1px;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.2);}
+.ammo-pip.full{background:linear-gradient(180deg,#fde047 0%,#d97706 45%,#f59e0b 100%);border-color:#fef08a;box-shadow:0 0 6px rgba(245,158,11,0.55);}
 </style>
 </head>
 <body data-track="grand_canyon" data-mode="1p" data-menu="open" data-loading="1">
@@ -15672,5 +16843,15 @@ body[data-loading="1"] .touch-controls{opacity:0!important;visibility:hidden!imp
     </div>
   </div>
 
+
+  <div id="human-action-prompt" class="hidden">[X] Aussteigen</div>
+  <div id="rifle-crosshair" class="hidden"><span class="ch-dot"></span><span class="ch-l"></span><span class="ch-r"></span><span class="ch-t"></span><span class="ch-b"></span></div>
+  <div id="rifle-hitmarker" class="hidden"></div>
+  <div id="rifle-scope-overlay" class="hidden"></div>
+  <div id="rifle-ammo-hud" class="hidden">
+    <div class="ammo-lbl">7.62mm BOLT-ACTION</div>
+    <div id="rifle-ammo-val">5 / 5</div>
+    <div id="rifle-ammo-pips"></div>
+  </div>
 </body>
 </html>
