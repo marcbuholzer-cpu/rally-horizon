@@ -12843,6 +12843,7 @@ function Of(e,t={}){
     for(let d2 of debrisPool){d2.active=!1;d2.mesh.visible=!1;}
     for(let sm of smokePool){sm.active=!1;sm.sprite.visible=!1;}
     for(let op of oilPool){op.active=!1;op.mesh.visible=!1;}
+    for(let bh of carBulletHoles){bh.visible=!1;}
     Object.assign(dmgState,{
       fl:0,fr:0,front:0,left:0,right:0,rl:0,rr:0,rear:0,roof:0,radiator:0,engine:0,susp:[0,0,0,0],total:0,
       hoodDetached:!1,fBumperDetached:!1,lightPodDetached:!1,wingDetached:!1,rBumperDetached:!1,mirrorLDetached:!1,mirrorRDetached:!1,
@@ -12907,6 +12908,40 @@ function Of(e,t={}){
   e.add(r);
   let Ze=new G,hoodWorldPos=new G;
 
+  // Persistent 3D Metallic Bullet Holes (Einschusslöcher) directly attached to car bodyGroup!
+  let carBhTex=(()=>{
+    let c=document.createElement(`canvas`);c.width=128;c.height=128;let ctx=c.getContext(`2d`);
+    let g=ctx.createRadialGradient(64,64,4,64,64,58);
+    g.addColorStop(0,`rgba(4,4,6,1)`);g.addColorStop(0.24,`rgba(10,10,14,0.98)`);
+    g.addColorStop(0.36,`rgba(205,215,230,0.95)`);g.addColorStop(0.50,`rgba(48,40,36,0.72)`);
+    g.addColorStop(0.76,`rgba(18,16,18,0.28)`);g.addColorStop(1,`rgba(0,0,0,0)`);
+    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+    ctx.strokeStyle=`rgba(232,240,248,0.88)`;ctx.lineWidth=2.4;
+    for(let k=0;k<9;k++){
+      let ang=k*(Math.PI*2/9)+(k%2?0.18:-0.12);
+      ctx.beginPath();ctx.moveTo(64+Math.cos(ang)*11,64+Math.sin(ang)*11);
+      ctx.lineTo(64+Math.cos(ang)*(28+(k%3)*8),64+Math.sin(ang)*(28+(k%3)*8));ctx.stroke();
+    }
+    ctx.fillStyle=`#030305`;ctx.beginPath();ctx.arc(64,64,14,0,Math.PI*2);ctx.fill();
+    let t=new ra(c);t.colorSpace=`srgb`;t.needsUpdate=!0;return t;
+  })();
+  let carBhMat=new Z({map:carBhTex,transparent:!0,depthWrite:!1,roughness:0.42,metalness:0.68,polygonOffset:!0,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+  let carBhGeo=new ko(0.22,0.22);
+  let carBulletHoles=[];
+  for(let k=0;k<24;k++){
+    let bh=new J(carBhGeo,carBhMat);bh.visible=!1;i.add(bh);carBulletHoles.push(bh);
+  }
+  let carBhIdx=0;
+  function addBulletHole(lx,ly,lz,nx,ny,nz){
+    let bh=carBulletHoles[carBhIdx];carBhIdx=(carBhIdx+1)%carBulletHoles.length;
+    let nV=new G(nx,ny,nz);if(nV.lengthSq()<1e-4)nV.set(0,1,0);else nV.normalize();
+    bh.position.set(lx+nV.x*0.032,ly+nV.y*0.032,lz+nV.z*0.032);
+    bh.quaternion.setFromUnitVectors(new G(0,0,1),nV);
+    bh.rotateZ(Math.random()*Math.PI*2);
+    let sc=0.88+Math.random()*0.42;bh.scale.set(sc,sc,1);
+    bh.visible=!0;
+  }
+
   // Articulated Driver-Side (Left) Door Panel for realistic Enter & Exit Car animations!
   let driverDoorPivot=new K;driverDoorPivot.position.set(-0.96,0.70,-0.74);i.add(driverDoorPivot);
   let doorPanelMat=new Z({color:0x1b2e52,roughness:0.16,metalness:0.68});
@@ -12930,6 +12965,7 @@ function Of(e,t={}){
       driverDoorPivot.visible=cl>0.012;
       driverDoorPivot.rotation.y=-cl*1.20; // Wide 69° realistic door swing!
     },
+    addBulletHole,
     applyImpact,repair,updateDebris,
     getDamageState:()=>dmgState,
     setVisible(vis){r.visible=vis;qe.visible=vis;},
@@ -13766,22 +13802,94 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
   }
   let shellIdx=0;
 
-  // Bullet impact dust/smoke puff pool
+  // Rich Bullet Impact Dust Plume Pool (44 billowing clouds colored per surface: desert sand, grey asphalt/concrete, white snow!)
   let dustPuffs=[];
-  let puffGeo=new No(0.28,8,6);
-  for(let k=0;k<18;k++){
+  let puffGeo=new No(0.32,8,6);
+  for(let k=0;k<44;k++){
     let pm2=new oi({color:0xd4a482,transparent:!0,opacity:0,depthWrite:!1});
     let ms=new J(puffGeo,pm2);ms.visible=!1;scene.add(ms);
-    dustPuffs.push({mesh:ms,mat:pm2,active:!1,age:0,life:0.65,pos:new G,vel:new G,isSmoke:!1});
+    dustPuffs.push({mesh:ms,mat:pm2,active:!1,age:0,life:0.85,pos:new G,vel:new G,isSmoke:!1,baseScale:0.65,maxAlpha:0.62});
   }
   let puffIdx=0;
-  function spawnPuff(pos,vel,isSmoke=!1){
+  function spawnPuff(pos,vel,isSmoke=!1,colHex=null,baseScale=null){
     let p=dustPuffs[puffIdx];puffIdx=(puffIdx+1)%dustPuffs.length;
-    p.active=!0;p.age=0;p.life=isSmoke?0.55:0.70;p.isSmoke=isSmoke;
+    p.active=!0;p.age=0;p.life=isSmoke?0.55:(0.78+Math.random()*0.42);p.isSmoke=isSmoke;
     p.pos.copy(pos);p.vel.copy(vel);
-    p.mat.color.setHex(isSmoke?0xd8dce0:0xcf9b78);
-    p.mesh.position.copy(pos);p.mesh.scale.setScalar(isSmoke?0.4:0.65);p.mesh.visible=!0;
+    p.baseScale=baseScale!==null?baseScale:(isSmoke?0.36:(0.58+Math.random()*0.38));
+    p.maxAlpha=isSmoke?0.36:0.68;
+    p.mat.color.setHex(colHex!==null?colHex:(isSmoke?0xd8dce0:0xd49c74));
+    p.mesh.position.copy(pos);p.mesh.scale.setScalar(p.baseScale);p.mesh.visible=!0;
   }
+
+  // Flying dirt / concrete / gravel impact debris chips!
+  let dirtChips=[];
+  let chipGeo=new Y(0.055,0.045,0.055);
+  let chipMatDirt=new Z({color:0x6b4428,roughness:0.95});
+  let chipMatRoad=new Z({color:0x3a3d42,roughness:0.92});
+  for(let k=0;k<24;k++){
+    let cm=new J(chipGeo,chipMatDirt);cm.visible=!1;scene.add(cm);
+    dirtChips.push({mesh:cm,active:!1,age:0,life:1.1,pos:new G,vel:new G,rotV:new G});
+  }
+  let chipIdx=0;
+  function spawnChip(pos,vel,onRoad){
+    let c=dirtChips[chipIdx];chipIdx=(chipIdx+1)%dirtChips.length;
+    c.active=!0;c.age=0;c.life=0.85+Math.random()*0.55;
+    c.pos.copy(pos);c.vel.copy(vel);
+    c.rotV.set((Math.random()-0.5)*16,(Math.random()-0.5)*16,(Math.random()-0.5)*16);
+    c.mesh.material=onRoad?chipMatRoad:chipMatDirt;
+    c.mesh.position.copy(pos);c.mesh.visible=!0;
+  }
+
+  // Persistent 3D Ground / Asphalt / Concrete Bullet Holes (Einschusslöcher, 48 pooled decals!)
+  let groundBhTex=(()=>{
+    let c=document.createElement(`canvas`);c.width=128;c.height=128;let ctx=c.getContext(`2d`);
+    let g=ctx.createRadialGradient(64,64,4,64,64,60);
+    g.addColorStop(0,`rgba(8,6,5,1)`);g.addColorStop(0.24,`rgba(18,14,12,0.96)`);
+    g.addColorStop(0.45,`rgba(62,52,44,0.72)`);g.addColorStop(0.75,`rgba(42,36,30,0.28)`);g.addColorStop(1,`rgba(0,0,0,0)`);
+    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+    ctx.strokeStyle=`rgba(14,12,10,0.82)`;ctx.lineWidth=2.5;
+    for(let k=0;k<8;k++){
+      let ang=k*(Math.PI*2/8)+(k%2?0.2:-0.15);
+      ctx.beginPath();ctx.moveTo(64+Math.cos(ang)*12,64+Math.sin(ang)*12);
+      ctx.lineTo(64+Math.cos(ang)*(34+(k%3)*7),64+Math.sin(ang)*(34+(k%3)*7));ctx.stroke();
+    }
+    ctx.fillStyle=`#060504`;ctx.beginPath();ctx.arc(64,64,14,0,Math.PI*2);ctx.fill();
+    let t=new ra(c);t.colorSpace=Fe;t.needsUpdate=!0;return t;
+  })();
+  let groundBhMat=new Z({map:groundBhTex,transparent:!0,depthWrite:!1,roughness:0.95,polygonOffset:!0,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+  let groundBhGeo=new ko(0.36,0.36);
+  let groundBulletHoles=[];
+  for(let k=0;k<48;k++){
+    let gbh=new J(groundBhGeo,groundBhMat);gbh.visible=!1;scene.add(gbh);groundBulletHoles.push(gbh);
+  }
+  let groundBhIdx=0;
+  function spawnGroundBulletHole(pos,norm){
+    let gbh=groundBulletHoles[groundBhIdx];groundBhIdx=(groundBhIdx+1)%groundBulletHoles.length;
+    let nV=norm?norm.clone().normalize():new G(0,1,0);
+    gbh.position.copy(pos).addScaledVector(nV,0.03);
+    gbh.quaternion.setFromUnitVectors(new G(0,0,1),nV);
+    gbh.rotateZ(Math.random()*Math.PI*2);
+    let sc=0.82+Math.random()*0.48;gbh.scale.set(sc,sc,1);
+    gbh.visible=!0;
+  }
+
+  // Real 3D Tactical Rifle Carrying Sling Strap wrapped diagonally across chest (right shoulder -> left waist) when slung on back!
+  let chestSlingGrp=new K;
+  let slingStrapMat=new Z({color:0x1b1917,roughness:0.86,metalness:0.12});
+  let slingBuckleMat=new Z({color:0x64748b,roughness:0.32,metalness:0.78});
+  // Front diagonal chest strap (from right shoulder top down across chest to left hip!)
+  let frontStrap=new J(new Y(0.052,0.58,0.016),slingStrapMat);
+  frontStrap.position.set(0.01,1.26,-0.165);frontStrap.rotation.z=-0.62;frontStrap.rotation.x=-0.06;chestSlingGrp.add(frontStrap);
+  // Metallic quick-release tactical buckle on upper chest!
+  let buckle=new J(new Y(0.064,0.048,0.024),slingBuckleMat);
+  buckle.position.set(0.09,1.35,-0.172);buckle.rotation.z=-0.62;chestSlingGrp.add(buckle);
+  // Over-right-shoulder strap bridge connecting chest strap cleanly to back-slung rifle!
+  let shStrap=new J(new Y(0.048,0.016,0.24),slingStrapMat);
+  shStrap.position.set(0.145,1.505,0.02);shStrap.rotation.x=0.10;shStrap.rotation.y=-0.12;chestSlingGrp.add(shStrap);
+  // Under-left-waist strap bridge connecting chest strap cleanly to lower buttstock swivel!
+  let hipStrap=new J(new Y(0.046,0.016,0.24),slingStrapMat);
+  hipStrap.position.set(-0.155,1.035,0.03);hipStrap.rotation.x=-0.10;hipStrap.rotation.y=0.14;chestSlingGrp.add(hipStrap);
+  root.add(chestSlingGrp);
 
   // ---- ASSETS STATE (Loaded asynchronously from ./models/!) ----
   let assetsReady=!1;
@@ -14165,7 +14273,15 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         part.posAttr.needsUpdate=!0;part.normAttr.needsUpdate=!0;
       }
     }
-    return{parts:skinnedParts,alignGrp,updateSkin};
+    // Return Spine2 (N6) live vertical/forward delta in character-local meters so back-slung rifle & tactical chest sling follow torso lean/bob!
+    let spTmp=new G;
+    function getSpineDelta(){
+      if(!nodes[6])return{dx:0,dy:0,dz:0};
+      spTmp.setFromMatrixPosition(nodes[6].worldM);
+      // Convert N0-cm -> root-meters: (x, y, z)_m = (nx/100, nz/100, -ny/100); rest Spine2 height ~1.29m, z ~0.02m
+      return{dx:spTmp.x*0.01,dy:spTmp.z*0.01-1.29,dz:-spTmp.y*0.01};
+    }
+    return{parts:skinnedParts,alignGrp,updateSkin,getSpineDelta};
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
@@ -14222,6 +14338,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     if(st.mode===`car`){
       // Cannot exit while upside down in loop/corkscrew or flying high in air!
       if(cSt.inLoop||cSt.inCorkscrew||cSt.airborne||cSt.isAbyssFall)return!0;
+      // HARD PARKING BRAKE: stop car dead on the spot immediately when exiting so it NEVER rolls or creeps away!
+      cSt.vel.set(0,0,0);cSt.speed=0;cSt.speedKmh=0;cSt.angularVel=0;cSt.driftAngle=0;cSt.yawRate=0;cSt.wheelSpinDelta=0;cSt.braking=!1;cSt.slipAmount=0;
       st.mode=`exiting_car`;st.animT=0;st.animDur=1.48;
       st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;
       let sp=getCarDoorSpot();
@@ -14266,9 +14384,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
 
   function triggerReload(){
     if(st.mode!==`foot`||st.rifleState!==`aim`||st.reloading||st.ammo>=st.maxAmmo)return;
-    st.reloading=!0;st.reloadT=1.45;st.boltCycling=!1;
+    // Fast crisp tactical strip-clip reload (0.42s!)
+    st.reloading=!0;st.reloadT=0.42;st.boltCycling=!1;
     audioFx.playReload&&audioFx.playReload();
-    Om(window.__t(`humReloading`),1.4,!1);
+    Om(window.__t(`humReloading`),0.75,!1);
   }
 
   function fireRifle(track,cam){
@@ -14276,10 +14395,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     if(st.ammo<=0){triggerReload();return;}
     st.ammo--;
     st.recoil=1.0;
-    st.aimPitch=Et.clamp(st.aimPitch+0.042,-1.15,1.15); // Real 7.62mm vertical muzzle climb!
+    st.aimPitch=Et.clamp(st.aimPitch+0.036,-1.15,1.15); // Crisp 7.62mm vertical muzzle climb!
     st.boltCycling=!0;st.boltCycleT=0;st.boltEjected=!1;
     audioFx.playRifleShot&&audioFx.playRifleShot();
-    setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`)audioFx.playBoltCycle&&audioFx.playBoltCycle();},160);
+    setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`)audioFx.playBoltCycle&&audioFx.playBoltCycle();},70);
 
     // Compute exact world muzzle origin & aim direction straight through the center crosshair!
     let is1P=wm.view===`first`;
@@ -14297,7 +14416,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
 
     // High-precision ballistic raycast: check Car 3D OBB + Ground Terrain/Roads up to 340m!
     let maxDist=340,hitDist=maxDist,hitKind=`none`,hitPos=rayOrig.clone().addScaledVector(rayDir,maxDist);
-    // 1. Check Car OBB intersection (shooting your own car dents & sparks it with BeamNG damage!)
+    let carHitAxis=0,carHitSign=1;
+    // 1. Check Car OBB intersection (shooting your own car leaves REAL 3D bullet holes + visible BeamNG dents + sparks!)
     let cSt=carPhys.state,ch=cSt.heading;
     let cFwd=new G(-Math.sin(ch),0,-Math.cos(ch)),cRight=new G(Math.cos(ch),0,-Math.sin(ch)),cUp=new G(0,1,0);
     let relO=rayOrig.clone().sub(cSt.pos).sub(new G(0,0.92,0));
@@ -14305,23 +14425,30 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     let dx=rayDir.dot(cRight),dy=rayDir.dot(cUp),dz=-rayDir.dot(cFwd);
     let hx=1.08,hy=0.72,hz=2.28;
     let tMin=0.8,tMax=maxDist;
-    for(let [o2,d2,h2] of [[ox,dx,hx],[oy,dy,hy],[oz,dz,hz]]){
+    let axes=[[ox,dx,hx,0],[oy,dy,hy,1],[oz,dz,hz,2]];
+    for(let [o2,d2,h2,ai] of axes){
       if(Math.abs(d2)<1e-6){if(Math.abs(o2)>h2){tMin=1e9;break;}}
-      else{let t1=(-h2-o2)/d2,t2=(h2-o2)/d2;if(t1>t2){let tmp=t1;t1=t2;t2=tmp;}if(t1>tMin)tMin=t1;if(t2<tMax)tMax=t2;}
+      else{
+        let t1=(-h2-o2)/d2,t2=(h2-o2)/d2,sgn=-1;
+        if(t1>t2){let tmp=t1;t1=t2;t2=tmp;sgn=1;}
+        if(t1>tMin){tMin=t1;carHitAxis=ai;carHitSign=sgn;}
+        if(t2<tMax)tMax=t2;
+      }
     }
     if(tMin<=tMax&&tMin>0.8&&tMin<hitDist){
       hitDist=tMin;hitKind=`car`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
     }
     // 2. March ray against track/terrain heightfield (2m steps + binary refinement!)
-    let prevT=1.5;
+    let prevT=1.5,hitOnRoad=!1;
     for(let dStep=2.0;dStep<=Math.min(maxDist,hitDist);dStep+=2.2){
       let px=rayOrig.x+rayDir.x*dStep,py=rayOrig.y+rayDir.y*dStep,pz=rayOrig.z+rayDir.z*dStep;
-      let gH=track.sampleGround(px,pz,cSt.sampleIndex,py).height;
-      if(py<=gH+0.06){
-        // Binary refine impact point
+      let gS=track.sampleGround(px,pz,cSt.sampleIndex,py);
+      if(py<=gS.height+0.06){
         let lo=prevT,hi=dStep;
         for(let bi=0;bi<5;bi++){let mid=(lo+hi)*0.5;let mx=rayOrig.x+rayDir.x*mid,my=rayOrig.y+rayDir.y*mid,mz=rayOrig.z+rayDir.z*mid;if(my<=track.sampleGround(mx,mz,cSt.sampleIndex,my).height+0.06)hi=mid;else lo=mid;}
         hitDist=hi;hitKind=`ground`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
+        let gFinal=track.sampleGround(hitPos.x,hitPos.z,cSt.sampleIndex,hitPos.y);
+        hitPos.y=gFinal.height;hitOnRoad=!!gFinal.onRoad;
         break;
       }
       prevT=dStep;
@@ -14332,22 +14459,55 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     tr.active=!0;tr.age=0;tr.life=0.11;tr.p0.copy(muzPos);tr.p1.copy(hitPos);
     tr.geo.setFromPoints([muzPos,hitPos]);tr.mat.opacity=0.92;
 
-    // Trigger authentic impact FX!
+    // Trigger authentic impact FX: Bullet Holes (Einschusslöcher) + Visible BeamNG Dents + Billowing Dust Plumes!
     if(hitKind===`car`){
       st.hitFeedbackT=0.22;
       audioFx.playBulletImpact&&audioFx.playBulletImpact(!0);
-      sparksFx.burst(hitPos,rayDir.clone().negate(),new G(-rayDir.z,0,rayDir.x).normalize(),0.95,new G,cSt.pos.y);
-      // Real BeamNG bullet dent & suspension rock on the car!
+      sparksFx.burst(hitPos,rayDir.clone().negate(),new G(-rayDir.z,0,rayDir.x).normalize(),1.35,new G,cSt.pos.y);
+      // Compute car-local impact position & outward face normal for persistent 3D bullet hole + strong BeamNG dent!
       let lh=hitPos.clone().sub(cSt.pos);
-      let lx=Et.clamp(lh.dot(cRight),-0.98,0.98),ly=Et.clamp(lh.y,0.35,1.35),lz=Et.clamp(-lh.dot(cFwd),-2.05,2.05);
-      cSt.crashEvents.push({lx,ly,lz,dx:Et.clamp(rayDir.dot(cRight)*0.8,-0.9,0.9),dy:-0.08,dz:Et.clamp(-rayDir.dot(cFwd)*0.8,-0.9,0.9),intensity:0.46,worldPos:hitPos.clone(),kind:`bullet`});
-      cSt.joltRollVel+=Et.clamp(-rayDir.dot(cRight)*1.4,-1.2,1.2);
-      cSt.joltPitchVel+=Et.clamp(rayDir.dot(cFwd)*0.9,-0.8,0.8);
+      let lx=Et.clamp(lh.dot(cRight),-0.98,0.98),ly=Et.clamp(lh.y,0.40,1.34),lz=Et.clamp(-lh.dot(cFwd),-2.02,2.02);
+      let bnx=carHitAxis===0?carHitSign:0,bny=carHitAxis===1?carHitSign:0,bnz=carHitAxis===2?carHitSign:0;
+      if(carObj.addBulletHole)carObj.addBulletHole(lx,ly,lz,bnx,bny,bnz);
+      // Puff of dark smoke & metallic paint dust right at the bullet dent!
+      for(let k=0;k<3;k++)spawnPuff(hitPos.clone().add(new G((Math.random()-0.5)*0.18,0.06,(Math.random()-0.5)*0.18)),new G((Math.random()-0.5)*1.4,1.2+Math.random()*1.2,(Math.random()-0.5)*1.4),!0,0x9aa4b2,0.34);
+      cSt.crashEvents.push({lx,ly,lz,dx:Et.clamp(rayDir.dot(cRight)*0.95,-0.95,0.95),dy:-0.12,dz:Et.clamp(-rayDir.dot(cFwd)*0.95,-0.95,0.95),intensity:0.92,worldPos:hitPos.clone(),kind:`bullet`});
+      cSt.joltRollVel+=Et.clamp(-rayDir.dot(cRight)*1.8,-1.5,1.5);
+      cSt.joltPitchVel+=Et.clamp(rayDir.dot(cFwd)*1.2,-1.1,1.1);
     }else if(hitKind===`ground`){
       audioFx.playBulletImpact&&audioFx.playBulletImpact(!1);
-      for(let k=0;k<3;k++)spawnPuff(hitPos.clone().add(new G((Math.random()-0.5)*0.3,0.18,(Math.random()-0.5)*0.3)),new G((Math.random()-0.5)*2.2,2.4+Math.random()*2.2,(Math.random()-0.5)*2.2),!1);
+      // Estimate local terrain surface normal via 2-point height slope so crater decal lies flush!
+      let eps=0.35;
+      let hX=track.sampleGround(hitPos.x+eps,hitPos.z,cSt.sampleIndex,hitPos.y).height;
+      let hZ=track.sampleGround(hitPos.x,hitPos.z+eps,cSt.sampleIndex,hitPos.y).height;
+      let gNorm=new G(hitPos.y-hX,eps,hitPos.y-hZ).normalize();
+      // Persistent 3D Bullet Crater / Einschussloch on road or desert floor!
+      spawnGroundBulletHole(hitPos,gNorm);
+      // Surface-colored billowing impact dust plume (10 clouds: desert terracotta sand off-road, concrete dust on asphalt, snow on Snow Peak!)
+      let isSnow=(track.definition&&track.definition.id===`snow_peak`);
+      let isMoon=(track.definition&&track.definition.id===`moon`);
+      let dustCol=isSnow?0xf1f5f9:(hitOnRoad||isMoon?0xb4b8be:0xd89d72);
+      for(let k=0;k<10;k++){
+        let ang=Math.random()*Math.PI*2,rad=0.12+Math.random()*0.42;
+        let upSpd=2.2+Math.random()*4.4,outSpd=0.6+Math.random()*2.6;
+        spawnPuff(
+          hitPos.clone().add(new G(Math.cos(ang)*rad*0.5,0.12+Math.random()*0.15,Math.sin(ang)*rad*0.5)),
+          new G(Math.cos(ang)*outSpd,upSpd,Math.sin(ang)*outSpd),
+          !1,dustCol,0.52+Math.random()*0.48
+        );
+      }
+      // 6 flying gravel / dirt debris chips arcing up out of the impact crater!
+      for(let k=0;k<6;k++){
+        let ang=Math.random()*Math.PI*2,outSpd=1.4+Math.random()*3.4;
+        spawnChip(
+          hitPos.clone().add(new G(0,0.08,0)),
+          new G(Math.cos(ang)*outSpd,3.2+Math.random()*4.2,Math.sin(ang)*outSpd),
+          hitOnRoad
+        );
+      }
+      if(hitOnRoad)sparksFx.burst(hitPos,gNorm,new G(1,0,0),0.55,new G,hitPos.y);
     }
-    if(st.ammo===0)setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`&&st.ammo===0)triggerReload();},820);
+    if(st.ammo===0)setTimeout(()=>{if(st.mode===`foot`&&st.rifleState===`aim`&&st.ammo===0)triggerReload();},220);
   }
 
   function ejectShellCasing(activeRif,cam){
@@ -14493,9 +14653,16 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     for(let pf of dustPuffs){
       if(!pf.active)continue;pf.age+=dt;if(pf.age>=pf.life){pf.active=!1;pf.mesh.visible=!1;continue;}
       let u2=pf.age/pf.life;
-      pf.pos.addScaledVector(pf.vel,dt);pf.vel.multiplyScalar(Math.max(0,1-3.5*dt));pf.vel.y+=0.9*dt;
-      pf.mesh.position.copy(pf.pos);pf.mesh.scale.setScalar((pf.isSmoke?0.35:0.65)+u2*1.65);
-      pf.mat.opacity=(pf.isSmoke?0.34:0.55)*(1-u2);
+      pf.pos.addScaledVector(pf.vel,dt);pf.vel.multiplyScalar(Math.max(0,1-2.6*dt));pf.vel.y+=0.65*dt;
+      pf.mesh.position.copy(pf.pos);pf.mesh.scale.setScalar(pf.baseScale+u2*2.25);
+      pf.mat.opacity=pf.maxAlpha*(1-u2)*(1-u2*0.4);
+    }
+    for(let chp of dirtChips){
+      if(!chp.active)continue;chp.age+=dt;if(chp.age>=chp.life){chp.active=!1;chp.mesh.visible=!1;continue;}
+      chp.vel.y-=(track?track.definition.gravity:9.81)*dt;
+      chp.pos.addScaledVector(chp.vel,dt);
+      if(track){let gy=track.sampleGround(chp.pos.x,chp.pos.z,carPhys.state.sampleIndex,chp.pos.y).height+0.03;if(chp.pos.y<gy){chp.pos.y=gy;chp.vel.y=Math.abs(chp.vel.y)*0.25;chp.vel.x*=0.5;chp.vel.z*=0.5;}}
+      chp.mesh.position.copy(chp.pos);chp.mesh.rotation.x+=chp.rotV.x*dt;chp.mesh.rotation.y+=chp.rotV.y*dt;
     }
     if(st.hitFeedbackT>0)st.hitFeedbackT=Math.max(0,st.hitFeedbackT-dt);
     st.recoil*=Math.exp(-14*dt);
@@ -14654,13 +14821,13 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
         aimBlend=1;
       }
 
-      // Reload & Bolt-Action Cycling timers!
+      // Reload & Rapid Bolt-Action Cycling timers (snappy 0.36s bolt cycle!)
       if(st.reloading){
         st.reloadT-=dt;
         if(st.reloadT<=0){st.reloading=!1;st.ammo=st.maxAmmo;}
       }
       if(st.boltCycling){
-        st.boltCycleT+=dt/0.82;
+        st.boltCycleT+=dt/0.36;
         if(st.boltCycleT>=0.44&&!st.boltEjected){
           st.boltEjected=!0;
           ejectShellCasing(is1P?rifleModel1P:rifleModel3P,cam);
@@ -14778,17 +14945,23 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx){
     // Measured GLB coords in rifleModel3P.root: buttstock pad Z=+0.745, grip/trigger Z=+0.44, bolt handle Z=+0.34, forend Z=+0.15, muzzle Z=-0.476!
     let aimPos=new G(0.155,1.455,-0.675+st.recoil*0.07);
     let aimQuat=new Dt().setFromEuler(new cn(Et.clamp(st.aimPitch,-0.65,0.65)+st.recoil*0.065,0.03,0,`YXZ`));
+    let spDel=driverRig&&driverRig.getSpineDelta?driverRig.getSpineDelta():{dx:0,dy:0,dz:0};
+    let showSling=!(is1P&&st.mode===`foot`)&&st.rifleT<0.22;
+    chestSlingGrp.visible=showSling;
+    if(showSling){
+      chestSlingGrp.position.set(spDel.dx*0.5,spDel.dy,spDel.dz*0.5);
+    }
     if(rifleModel3P){
       animateRifleParts(rifleModel3P);
       let show3PRifle=!(is1P&&st.mode===`foot`&&(st.rifleState===`aim`||st.rifleState===`drawing`));
       rifleDrawPivot.visible=show3PRifle;
       if(show3PRifle){
-        // Local Back-Sling pose (proud & flush diagonally across WRC Rally Driver's back, muzzle up-left, stock down-right!)
-        let backPos=new G(-0.02,1.30,0.245);
-        let backQuat=new Dt().setFromEuler(new cn(0.95,0.22,-0.58,`YXZ`));
-        // Over-shoulder mid-arc pose (during cool draw/holster animation!)
-        let arcPos=new G(0.32,1.62,-0.08);
-        let arcQuat=new Dt().setFromEuler(new cn(0.45,-0.55,-0.32,`YXZ`));
+        // Realistic flat 38° cross-back sling carry: muzzle rising neatly over right shoulder, scope lying flat sideways against shoulder blades, cloth-wrapped buttstock resting by left hip!
+        let backPos=new G(0.078+spDel.dx*0.5,1.366+spDel.dy,0.207+spDel.dz*0.5);
+        let backQuat=new Dt(0.321,-0.6058,0.3408,0.6433);
+        // Over-right-shoulder mid-arc pose (during cool draw/holster animation!)
+        let arcPos=new G(0.34,1.64,-0.08);
+        let arcQuat=new Dt().setFromEuler(new cn(0.42,-0.48,-0.28,`YXZ`));
 
         let tR=st.rifleT;
         if(tR<=0.001){
@@ -15216,7 +15389,7 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
   }else{
     let n=new G(-Math.sin(r.heading),0,-Math.cos(r.heading)),a=new G(Math.cos(r.heading),0,-Math.sin(r.heading)),gNow=dm.sampleGround(r.pos.x,r.pos.z,r.sampleIndex),alt=r.airborne?Math.max(0,r.pos.y-gNow.height):0,o=7.4+s*1.8+(r.airborne?1.6+Math.min(3.2,alt*.22):0),c=2.95+(r.airborne?.85+Math.min(1.6,alt*.1):0)-Math.sin(r.pitch)*1.1,l=Et.clamp(r.steerAngle*-1.4,-.9,.9),f=r.pos.clone().addScaledVector(n,-o).addScaledVector(a,l).add(new G(u,c+d,0)),p=dm.sampleGround(f.x,f.z,r.sampleIndex);f.y<p.height+1.1&&(f.y=p.height+1.1);let m=r.pos.clone().addScaledVector(n,12.2+(r.airborne?Math.min(5,alt*.25):0)).add(new G(0,1.35+Math.sin(r.pitch)*(r.airborne?1.15:2.2)-(r.airborne?Math.min(2.2,alt*.16):0),0));t.chasePos.lerp(f,1-Math.exp(-8.5*i)),t.chaseLook.lerp(m,1-Math.exp(-12*i)),t.chaseUp.lerp(nh,1-Math.exp(-8*i)).normalize(),e.position.copy(t.chasePos),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
   }
-}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}var ch=new ic,lh=0;function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;dm.update(lh,e,ep.state);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,onFoot=!r&&humSys&&humSys.isActive(),i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||onFoot||r&&vm!==null?i:jm(),o=!r||hm===`finished`||ym!==null?i:Mm();if(hm===`ready`){let e=a.throttle||a.brake,t=r&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if(ep.step(c,a,dm),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),r){tp.step(c,o,dm),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,km]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (r?[[y,Qf,Om],[b,$f,km]]:[[y,Qf,Om]])){
+}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}var ch=new ic,lh=0;function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;dm.update(lh,e,ep.state);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,onFoot=!r&&humSys&&humSys.isActive(),i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||onFoot||r&&vm!==null?i:jm(),o=!r||hm===`finished`||ym!==null?i:Mm();if(hm===`ready`){let e=!onFoot&&(a.throttle||a.brake),t=r&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if((onFoot?(ep.state.vel.set(0,0,0),ep.state.speed=0,ep.state.speedKmh=0,ep.state.wheelSpinDelta=0,ep.state.braking=!1,ep.state.slipAmount=0,ep.state.joltPitch+=ep.state.joltPitchVel*c,ep.state.joltPitchVel+=(-36*ep.state.joltPitch-7.5*ep.state.joltPitchVel)*c,ep.state.joltRoll+=ep.state.joltRollVel*c,ep.state.joltRollVel+=(-34*ep.state.joltRoll-7.2*ep.state.joltRollVel)*c):ep.step(c,a,dm)),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),r){tp.step(c,o,dm),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,km]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (r?[[y,Qf,Om],[b,$f,km]]:[[y,Qf,Om]])){
   if(st2.crashEvents&&st2.crashEvents.length){
     for(let cev of st2.crashEvents){
       let cr=car2.applyImpact(cev,st2.vel);
