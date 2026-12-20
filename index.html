@@ -9849,9 +9849,25 @@ function getHorizonWorldTextures(){
   // Ultra-fast integer pixel hash (10x-30x faster than canvas fillRect loops!)
   const h2=(x,y,s)=>{let n=(x*374761393+y*668265263+s*1442695041)|0;n=(n^(n>>>13))*1274126177;return((n^(n>>>16))>>>0)/4294967295;};
   const clamp255=v=>v<0?0:(v>255?255:v|0);
-  const mkTex=(cv,repS=!0,repT=!0,aniso=8)=>{let tx=new ra(cv);tx.colorSpace=Fe;tx.wrapS=repS?1e3:1001;tx.wrapT=repT?1e3:1001;tx.anisotropy=aniso;return tx;};
+  const mkTex=(cv,repS=!0,repT=!0,aniso=8,srgb=!0)=>{let tx=new ra(cv);if(srgb)tx.colorSpace=Fe;tx.wrapS=repS?1e3:1001;tx.wrapT=repT?1e3:1001;tx.anisotropy=aniso;return tx;};
+  const mkFlatNor=(repS=!0,repT=!0)=>{let cv=document.createElement(`canvas`);cv.width=4;cv.height=4;let c=cv.getContext(`2d`);c.fillStyle=`rgb(128,128,255)`;c.fillRect(0,0,4,4);return mkTex(cv,repS,repT,8,!1);};
 
-  // 1. Weathered Dark Asphalt Highway (512x512, solid white edges + dashed yellow center + grassy shoulder!)
+  // Track loaded 2K Poly Haven textures for diagnostics & verification
+  window.__horizonPolyHaven={loaded:0,total:15,textures:{}};
+  const loadPH=(url,onReady)=>{
+    let img=new Image();
+    img.decoding=`async`;
+    img.onload=()=>{
+      try{
+        onReady(img);
+        window.__horizonPolyHaven.loaded++;
+        window.__horizonPolyHaven.textures[url]=`${img.naturalWidth}x${img.naturalHeight}`;
+      }catch(err){console.warn(`PolyHaven tex hook err`,url,err);}
+    };
+    img.src=url;
+  };
+
+  // 1. Weathered Dark Asphalt Highway (instant 512 placeholder -> upgrades to 2048x2048 Poly Haven asphalt_02 + crisp photo road markings!)
   let asphaltTex=(()=>{
     let W2=512,H2=512,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
@@ -9859,105 +9875,157 @@ function getHorizonWorldTextures(){
       for(let x=0;x<W2;x++){
         let i=(y*W2+x)<<2;
         let g=(h2(x,y,7)-0.5)*22+(h2(x>>1,y>>1,13)-0.5)*14;
-        // Subtle sunlit tire-track wear in both lanes
         let l1=Math.exp(-((x-154)*(x-154))/1650)+Math.exp(-((x-358)*(x-358))/1650);
         let base=72-l1*12+g;
         let r=base+2,gr=base+3,b=base+6;
-        // Soft natural dirt/grass shoulder blend on outer edges
         if(x<42||x>W2-42){
           let ed=x<42?(42-x)/42:(x-(W2-42))/42;
           let f=ed*ed*(3-2*ed);
           let gv=(h2(x,y,31)-0.5)*24;
-          let sr=94+gv*0.7,sg=114+gv,sb=54+gv*0.5;
-          r=r*(1-f)+sr*f;gr=gr*(1-f)+sg*f;b=b*(1-f)+sb*f;
+          r=r*(1-f)+(94+gv*0.7)*f;gr=gr*(1-f)+(114+gv)*f;b=b*(1-f)+(54+gv*0.5)*f;
         }
         d[i]=clamp255(r);d[i+1]=clamp255(gr);d[i+2]=clamp255(b);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    // Fine natural tar cracks
-    c.strokeStyle=`rgba(30,31,34,0.48)`;c.lineWidth=1.8;
-    for(let k=0;k<10;k++){
-      let sx=68+h2(k,3,41)*376,sy=h2(k,7,43)*480;
-      c.beginPath();c.moveTo(sx,sy);
-      for(let s=1;s<=5;s++){sx+=(h2(k*7+s,2,53)-0.5)*34;sy+=16+h2(k*9+s,5,59)*18;c.lineTo(sx,sy);}
-      c.stroke();
-    }
-    // Crisp solid white outer edge lines (matching the reference photo!)
     c.fillStyle=`rgba(244,246,248,0.92)`;c.fillRect(48,0,9,H2);c.fillRect(W2-57,0,9,H2);
-    // Warm golden-yellow dashed centerline (matching the reference photo!)
     c.fillStyle=`rgba(238,186,42,0.92)`;
     for(let y=18;y<H2;y+=128)c.fillRect(252,y,8,64);
-    return mkTex(cv,!0,!0,8);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/asphalt_02_diff_2k.webp`,img=>{
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.drawImage(img,0,0,2048,2048);
+      // Slight sunlit warm highway wear & subtle tire-lane darkening
+      let gL=ctx.createLinearGradient(0,0,2048,0);
+      gL.addColorStop(0,`rgba(88,104,48,0.88)`);
+      gL.addColorStop(0.07,`rgba(88,104,48,0.0)`);
+      gL.addColorStop(0.28,`rgba(18,20,24,0.18)`);
+      gL.addColorStop(0.50,`rgba(255,250,240,0.03)`);
+      gL.addColorStop(0.72,`rgba(18,20,24,0.18)`);
+      gL.addColorStop(0.93,`rgba(88,104,48,0.0)`);
+      gL.addColorStop(1,`rgba(88,104,48,0.88)`);
+      ctx.fillStyle=gL;ctx.fillRect(0,0,2048,2048);
+      // Crisp solid white outer edge lines (matching reference photo!)
+      ctx.fillStyle=`rgba(246,248,250,0.90)`;
+      ctx.fillRect(190,0,34,2048);ctx.fillRect(2048-224,0,34,2048);
+      // Warm golden-yellow dashed centerline (matching reference photo!)
+      ctx.fillStyle=`rgba(240,188,44,0.92)`;
+      for(let y=72;y<2048;y+=512)ctx.fillRect(1008,y,32,256);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
   })();
+  let asphaltNorTex=mkFlatNor(!0,!0);
+  loadPH(`textures/polyhaven/asphalt_02_nor_gl_2k.webp`,img=>{asphaltNorTex.image=img;asphaltNorTex.needsUpdate=!0;});
 
-  // 2. Alpine Gravel Rally Road (256x256, warm compacted gravel with tire tracks & soft alpha edges)
+  // 2. Alpine Gravel Rally Road (2K Poly Haven gravel_road with soft feathered alpha shoulders!)
   let gravelTex=(()=>{
     let W2=256,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
     for(let y=0;y<H2;y++){
       for(let x=0;x<W2;x++){
         let i=(y*W2+x)<<2;
-        let u=x/W2,edge=Math.min(u/0.14,(1-u)/0.14);
-        let a=edge<1?edge*edge*(3-2*edge):1;
+        let u=x/W2,edge=Math.min(u/0.14,(1-u)/0.14),a=edge<1?edge*edge*(3-2*edge):1;
         let n=(h2(x,y,71)-0.5)*36+(h2(x>>2,y>>2,73)-0.5)*18;
         let rut=Math.exp(-((x-78)*(x-78))/420)+Math.exp(-((x-178)*(x-178))/420);
-        let r=178-rut*24+n,g=162-rut*22+n*0.92,b=132-rut*20+n*0.8;
-        d[i]=clamp255(r);d[i+1]=clamp255(g);d[i+2]=clamp255(b);d[i+3]=clamp255(a*246);
+        d[i]=clamp255(178-rut*24+n);d[i+1]=clamp255(162-rut*22+n*0.92);d[i+2]=clamp255(132-rut*20+n*0.8);d[i+3]=clamp255(a*246);
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!1,!0,8);
+    let tx=mkTex(cv,!1,!0,8,!0);
+    loadPH(`textures/polyhaven/gravel_road_diff_2k.webp`,img=>{
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.drawImage(img,0,0,2048,2048);
+      // Warm sunlit rally wheel ruts
+      let rutG=ctx.createLinearGradient(0,0,2048,0);
+      rutG.addColorStop(0.24,`rgba(0,0,0,0)`);rutG.addColorStop(0.31,`rgba(42,32,20,0.22)`);rutG.addColorStop(0.38,`rgba(0,0,0,0)`);
+      rutG.addColorStop(0.62,`rgba(0,0,0,0)`);rutG.addColorStop(0.69,`rgba(42,32,20,0.22)`);rutG.addColorStop(0.76,`rgba(0,0,0,0)`);
+      ctx.fillStyle=rutG;ctx.fillRect(0,0,2048,2048);
+      // Soft feathered alpha road verges
+      ctx.globalCompositeOperation=`destination-in`;
+      let maskG=ctx.createLinearGradient(0,0,2048,0);
+      maskG.addColorStop(0,`rgba(0,0,0,0)`);maskG.addColorStop(0.13,`rgba(0,0,0,0.96)`);
+      maskG.addColorStop(0.87,`rgba(0,0,0,0.96)`);maskG.addColorStop(1,`rgba(0,0,0,0)`);
+      ctx.fillStyle=maskG;ctx.fillRect(0,0,2048,2048);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
   })();
+  let gravelNorTex=mkFlatNor(!1,!0);
+  loadPH(`textures/polyhaven/gravel_road_nor_gl_2k.webp`,img=>{gravelNorTex.image=img;gravelNorTex.needsUpdate=!0;});
 
-  // 3. Earthy Meadow Two-Track Dirt Rally Trail (256x256, feathered edges + subtle grass center crown)
+  // 3. Earthy Stony Dirt Rally Trail (2K Poly Haven stony_dirt_path with feathered edges & grassy crown!)
   let dirtTex=(()=>{
     let W2=256,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
     for(let y=0;y<H2;y++){
       for(let x=0;x<W2;x++){
         let i=(y*W2+x)<<2;
-        let u=x/W2,edge=Math.min(u/0.16,(1-u)/0.16);
-        let a=edge<1?edge*edge*(3-2*edge):1;
+        let u=x/W2,edge=Math.min(u/0.16,(1-u)/0.16),a=edge<1?edge*edge*(3-2*edge):1;
         let n=(h2(x,y,83)-0.5)*34+(h2(x>>2,y>>2,89)-0.5)*16;
         let rut=Math.exp(-((x-74)*(x-74))/360)+Math.exp(-((x-182)*(x-182))/360);
         let midGrass=Math.exp(-((x-128)*(x-128))/380)*0.48;
-        let r=156-rut*28-midGrass*42+n,g=120-rut*22+midGrass*22+n*0.88,b=82-rut*18-midGrass*28+n*0.7;
-        d[i]=clamp255(r);d[i+1]=clamp255(g);d[i+2]=clamp255(b);d[i+3]=clamp255(a*244);
+        d[i]=clamp255(156-rut*28-midGrass*42+n);d[i+1]=clamp255(120-rut*22+midGrass*22+n*0.88);d[i+2]=clamp255(82-rut*18-midGrass*28+n*0.7);d[i+3]=clamp255(a*244);
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!1,!0,8);
+    let tx=mkTex(cv,!1,!0,8,!0);
+    loadPH(`textures/polyhaven/stony_dirt_path_diff_2k.webp`,img=>{
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.filter=`brightness(1.38) saturate(1.12)`;
+      ctx.drawImage(img,0,0,2048,2048);
+      ctx.filter=`none`;
+      // Subtle grassy center strip on 2-track dirt rally trail
+      let midG=ctx.createLinearGradient(0,0,2048,0);
+      midG.addColorStop(0.41,`rgba(88,122,42,0)`);midG.addColorStop(0.50,`rgba(98,134,44,0.34)`);midG.addColorStop(0.59,`rgba(88,122,42,0)`);
+      ctx.fillStyle=midG;ctx.fillRect(0,0,2048,2048);
+      ctx.globalCompositeOperation=`destination-in`;
+      let maskG=ctx.createLinearGradient(0,0,2048,0);
+      maskG.addColorStop(0,`rgba(0,0,0,0)`);maskG.addColorStop(0.15,`rgba(0,0,0,0.95)`);
+      maskG.addColorStop(0.85,`rgba(0,0,0,0.95)`);maskG.addColorStop(1,`rgba(0,0,0,0)`);
+      ctx.fillStyle=maskG;ctx.fillRect(0,0,2048,2048);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
   })();
+  let dirtNorTex=mkFlatNor(!1,!0);
+  loadPH(`textures/polyhaven/stony_dirt_path_nor_gl_2k.webp`,img=>{dirtNorTex.image=img;dirtNorTex.needsUpdate=!0;});
 
-  // 4. Rich Sunlit Meadow Grass & Natural Terrain Detail (512x512, organic grass blades, soil grain & wildflower flecks!)
+  // 4. Rich Sunlit Meadow Grass & Natural Terrain Detail (2K Poly Haven leafy_grass + 2K Normal Map!)
   let meadowTex=(()=>{
     let W2=512,H2=512,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
     for(let y=0;y<H2;y++){
       for(let x=0;x<W2;x++){
         let i=(y*W2+x)<<2;
-        let n1=(h2(x,y,101)-0.5)*42;
-        let n2=(h2(x>>2,y>>2,107)-0.5)*34;
-        let n3=(h2(x>>4,y>>4,113)-0.5)*28;
+        let n1=(h2(x,y,101)-0.5)*42,n2=(h2(x>>2,y>>2,107)-0.5)*34,n3=(h2(x>>4,y>>4,113)-0.5)*28;
         let clump=Math.sin(x*0.045+Math.sin(y*0.035)*2.0)*14+Math.cos(y*0.05-Math.sin(x*0.04)*1.8)*12;
-        let blade=(h2(x,y>>2,127)-0.5)*28;
-        let speck=h2(x>>1,y>>1,131);
-        let warmPatch=n3>4?14:0;
+        let blade=(h2(x,y>>2,127)-0.5)*28,speck=h2(x>>1,y>>1,131),warmPatch=n3>4?14:0;
         let v=204+n1*0.58+n2*0.62+n3*0.55+clump*0.65+blade*0.52;
-        let r=v*0.95+warmPatch+n2*0.24;
-        let g=v*1.05+n3*0.18;
-        let b=v*0.84-warmPatch*0.4-n2*0.14;
-        // Subtle tiny white/gold meadow clover & wildflower flecks baked into grass
+        let r=v*0.95+warmPatch+n2*0.24,g=v*1.05+n3*0.18,b=v*0.84-warmPatch*0.4-n2*0.14;
         if(speck>0.992){r=248;g=238;b=165;}
         d[i]=clamp255(r);d[i+1]=clamp255(g);d[i+2]=clamp255(b);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,8);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/leafy_grass_diff_2k.webp`,img=>{
+      // Keep full 2048x2048 2K detail, gently lifted so biome vertexColors stay vibrant golden-hour sunlit!
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.filter=`brightness(1.52) contrast(1.06) saturate(1.08)`;
+      ctx.drawImage(img,0,0,2048,2048);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
   })();
+  let meadowNorTex=mkFlatNor(!0,!0);
+  loadPH(`textures/polyhaven/leafy_grass_nor_gl_2k.webp`,img=>{meadowNorTex.image=img;meadowNorTex.needsUpdate=!0;});
 
-  // 5. Fractured Alpine Granite & Golden Cliff Rock (512x512, crisp neutral-warm base for realistic granite boulders & golden cliffs!)
+  // 5A. Warm Stratified Golden Cliff Rock (2K Poly Haven cliff_side + 2K Normal Map!)
   let cliffRockTex=(()=>{
     let W2=512,H2=512,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
@@ -9968,19 +10036,52 @@ function getHorizonWorldTextures(){
         let strata=Math.sin(diag+Math.sin(x*0.032)*1.6)*20+Math.sin(diag*2.9)*12;
         let fine=(h2(x,y,137)-0.5)*34+(h2(x>>2,y>>2,139)-0.5)*30+(h2(x>>4,y>>4,149)-0.5)*22;
         let crk1=Math.abs(Math.sin((x*0.045+y*0.019)+Math.sin(y*0.048)*1.3));
-        let crk2=Math.abs(Math.sin((y*0.052-x*0.022)+Math.cos(x*0.04)*1.1));
-        let crackDark=(crk1<0.065?(1-crk1/0.065)*68:0)+(crk2<0.05?(1-crk2/0.05)*48:0);
-        let r=190+strata*0.85+fine*0.78-crackDark;
-        let g=180+strata*0.75+fine*0.74-crackDark*0.96;
-        let b=166+strata*0.60+fine*0.70-crackDark*0.92;
-        d[i]=clamp255(r);d[i+1]=clamp255(g);d[i+2]=clamp255(b);d[i+3]=255;
+        let crackDark=crk1<0.065?(1-crk1/0.065)*68:0;
+        d[i]=clamp255(190+strata*0.85+fine*0.78-crackDark);
+        d[i+1]=clamp255(168+strata*0.75+fine*0.74-crackDark*0.96);
+        d[i+2]=clamp255(142+strata*0.60+fine*0.70-crackDark*0.92);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,8);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/cliff_side_diff_2k.webp`,img=>{
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.filter=`brightness(1.26) saturate(1.12)`;
+      ctx.drawImage(img,0,0,2048,2048);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
   })();
+  let cliffRockNorTex=mkFlatNor(!0,!0);
+  loadPH(`textures/polyhaven/cliff_side_nor_gl_2k.webp`,img=>{cliffRockNorTex.image=img;cliffRockNorTex.needsUpdate=!0;});
 
-  // 6. Ringed Coconut Palm Bark (128x256)
+  // 5B. Mossy Weathered Granite Boulders & Small Rattling Stones (2K Poly Haven mossy_rock + 2K Normal Map!)
+  let mossyRockTex=(()=>{
+    let W2=256,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
+    let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
+    for(let y=0;y<H2;y++){
+      for(let x=0;x<W2;x++){
+        let i=(y*W2+x)<<2,n=(h2(x,y,141)-0.5)*36+(h2(x>>2,y>>2,143)-0.5)*28;
+        let m=h2(x>>3,y>>3,147)>0.62?1:0;
+        d[i]=clamp255(152+n-m*22);d[i+1]=clamp255(154+n+m*12);d[i+2]=clamp255(142+n-m*38);d[i+3]=255;
+      }
+    }
+    c.putImageData(im,0,0);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/mossy_rock_diff_2k.webp`,img=>{
+      let cv2=document.createElement(`canvas`);cv2.width=2048;cv2.height=2048;
+      let ctx=cv2.getContext(`2d`);
+      ctx.filter=`brightness(1.30) contrast(1.06)`;
+      ctx.drawImage(img,0,0,2048,2048);
+      tx.image=cv2;tx.needsUpdate=!0;
+    });
+    return tx;
+  })();
+  let mossyRockNorTex=mkFlatNor(!0,!0);
+  loadPH(`textures/polyhaven/mossy_rock_nor_gl_2k.webp`,img=>{mossyRockNorTex.image=img;mossyRockNorTex.needsUpdate=!0;});
+
+  // 6A. Ringed Coconut Palm Bark (128x256)
   let palmBarkTex=(()=>{
     let W2=128,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
@@ -9990,87 +10091,125 @@ function getHorizonWorldTextures(){
       for(let x=0;x<W2;x++){
         let i=(y*W2+x)<<2;
         let fib=(h2(x,y>>1,151)-0.5)*26+(h2(x,y,157)-0.5)*16;
-        d[i]=clamp255(138+scar+fib);
-        d[i+1]=clamp255(122+scar*0.92+fib*0.9);
-        d[i+2]=clamp255(102+scar*0.82+fib*0.8);
-        d[i+3]=255;
+        d[i]=clamp255(138+scar+fib);d[i+1]=clamp255(122+scar*0.92+fib*0.9);d[i+2]=clamp255(102+scar*0.82+fib*0.8);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,4);
+    return mkTex(cv,!0,!0,4,!0);
+  })();
+  // 6B. Rugged Alpine Tree Bark (2K Poly Haven bark_brown_02!)
+  let barkTex=(()=>{
+    let cv=document.createElement(`canvas`);cv.width=128;cv.height=128;
+    let c=cv.getContext(`2d`);c.fillStyle=`#6a5442`;c.fillRect(0,0,128,128);
+    let tx=mkTex(cv,!0,!0,4,!0);
+    loadPH(`textures/polyhaven/bark_brown_02_diff_2k.webp`,img=>{tx.image=img;tx.needsUpdate=!0;});
+    return tx;
   })();
 
   // 7. Full, Lush Pinnate Coconut Palm Frond Alpha-Card (256x256, thick overlapping sunlit leaflets visible at all distances!)
   let palmFrondTex=(()=>{
     let cv=document.createElement(`canvas`);cv.width=256;cv.height=256;
     let c=cv.getContext(`2d`);c.clearRect(0,0,256,256);
-    // Warm sunlit emerald-green central rachis spine
     let stemG=c.createLinearGradient(128,254,128,6);
     stemG.addColorStop(0,`#5f8224`);stemG.addColorStop(0.5,`#86b22e`);stemG.addColorStop(1,`#b6d944`);
     c.strokeStyle=stemG;c.lineWidth=9;c.lineCap=`round`;
     c.beginPath();c.moveTo(128,254);c.lineTo(128,8);c.stroke();
-    // 26 full, lush overlapping feather leaflets on each side so mipmapping keeps full palm crowns!
     for(let side of [-1,1]){
       for(let k=0;k<26;k++){
-        let t=k/25;
-        let yBase=246-t*230;
-        let env=Math.sin(Math.pow(t,0.68)*Math.PI*0.96);
+        let t=k/25,yBase=246-t*230,env=Math.sin(Math.pow(t,0.68)*Math.PI*0.96);
         let len=(38+env*84)*(0.92+h2(k,side+3,163)*0.14);
-        let tipX=128+side*len;
-        let tipY=yBase-18-t*16+(1-env)*10;
-        let midX=128+side*len*0.50;
-        let midY=yBase-13-t*9;
+        let tipX=128+side*len,tipY=yBase-18-t*16+(1-env)*10;
+        let midX=128+side*len*0.50,midY=yBase-13-t*9;
         let gL=c.createLinearGradient(128,yBase,tipX,tipY);
-        gL.addColorStop(0,`#2f6218`);
-        gL.addColorStop(0.45,`#5a9824`);
-        gL.addColorStop(0.82,`#8fc232`);
-        gL.addColorStop(1,`#b7dc46`);
+        gL.addColorStop(0,`#2f6218`);gL.addColorStop(0.45,`#5a9824`);gL.addColorStop(0.82,`#8fc232`);gL.addColorStop(1,`#b7dc46`);
         c.fillStyle=gL;
-        c.beginPath();
-        c.moveTo(128,yBase+5.8);
-        c.quadraticCurveTo(midX,midY-7.5,tipX,tipY);
-        c.quadraticCurveTo(midX,midY+7.0,128,yBase-6.2);
-        c.closePath();c.fill();
-        // Crisp bright sunlit center vein on each leaflet
+        c.beginPath();c.moveTo(128,yBase+5.8);c.quadraticCurveTo(midX,midY-7.5,tipX,tipY);c.quadraticCurveTo(midX,midY+7.0,128,yBase-6.2);c.closePath();c.fill();
         c.strokeStyle=`rgba(196,232,96,0.45)`;c.lineWidth=1.4;
         c.beginPath();c.moveTo(128,yBase);c.quadraticCurveTo(midX,midY,tipX,tipY);c.stroke();
       }
     }
-    return mkTex(cv,!1,!1,8);
+    return mkTex(cv,!1,!1,8,!0);
   })();
 
-  // 8. Shimmering Turquoise Mountain Lake Water (256x256)
-  let waterTex=(()=>{
-    let W2=256,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
-    let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
+  // 8A. Rich Seamless Animated Turquoise Lake Water Albedo + Caustics (512x512)
+  // 8B. Seamless Periodic Tangent-Space Water Wave Normal Map (512x512, crisp scrolling specular ripples!)
+  // 8C. Seamless Cross-Wave Surface Shimmer & Caustic Foam Overlay (512x512)
+  let {waterTex,waterNorTex,waterFoamTex}=(()=>{
+    let W2=512,H2=512,TAU=Math.PI*2;
+    let hBuf=new Float32Array(W2*H2);
     for(let y=0;y<H2;y++){
+      let v=y/H2*TAU;
       for(let x=0;x<W2;x++){
-        let i=(y*W2+x)<<2;
-        let wv=Math.sin(x*0.14+Math.sin(y*0.09)*1.5)*0.5+Math.cos(y*0.17+Math.sin(x*0.11)*1.2)*0.5;
-        let glint=wv>0.58?(wv-0.58)*175:0;
-        d[i]=clamp255(36+wv*18+glint);
-        d[i+1]=clamp255(126+wv*22+glint*0.95);
-        d[i+2]=clamp255(158+wv*20+glint*0.9);
-        d[i+3]=235;
+        let u=x/W2*TAU;
+        // 100% tileable multi-directional ocean/lake swell + cross-capillary ripples
+        let w1=Math.sin(u*3+v*2+Math.sin(v*2)*0.7)*0.34;
+        let w2=Math.cos(u*5-v*4+Math.sin(u*3)*0.55)*0.26;
+        let w3=Math.sin(u*9+v*7)*0.16+Math.cos(u*11-v*9)*0.12;
+        let w4=Math.sin(u*17+v*13)*0.07+Math.cos(u*19-v*15)*0.05;
+        hBuf[y*W2+x]=w1+w2+w3+w4;
       }
     }
-    c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,4);
+    // Albedo texture with vivid turquoise depth + sunlit caustic web
+    let cvA=document.createElement(`canvas`);cvA.width=W2;cvA.height=H2;
+    let cA=cvA.getContext(`2d`),imA=cA.createImageData(W2,H2),dA=imA.data;
+    // Normal map texture from central finite differences
+    let cvN=document.createElement(`canvas`);cvN.width=W2;cvN.height=H2;
+    let cN=cvN.getContext(`2d`),imN=cN.createImageData(W2,H2),dN=imN.data;
+    // Secondary cross-scrolling translucent caustic/foam shimmer layer
+    let cvF=document.createElement(`canvas`);cvF.width=W2;cvF.height=H2;
+    let cF=cvF.getContext(`2d`),imF=cF.createImageData(W2,H2),dF=imF.data;
+    for(let y=0;y<H2;y++){
+      let ym=(y-1+H2)%H2,yp=(y+1)%H2;
+      for(let x=0;x<W2;x++){
+        let xm=(x-1+W2)%W2,xp=(x+1)%W2;
+        let idx=y*W2+x,i=idx<<2;
+        let h=hBuf[idx];
+        let dhx=(hBuf[y*W2+xp]-hBuf[y*W2+xm])*4.2;
+        let dhy=(hBuf[yp*W2+x]-hBuf[ym*W2+x])*4.2;
+        let il=1/Math.hypot(dhx,dhy,1);
+        dN[i]=clamp255((-dhx*il*0.5+0.5)*255);
+        dN[i+1]=clamp255((-dhy*il*0.5+0.5)*255);
+        dN[i+2]=clamp255((il*0.5+0.5)*255);
+        dN[i+3]=255;
+
+        // Sharp shimmering caustic crests where wave curvature peaks
+        let crest=Math.max(0,h-0.32);
+        let glint=Math.pow(crest,1.5)*245;
+        let caust=Math.pow(Math.max(0,1-Math.abs(h*1.9)),3.5)*46;
+        dA[i]=clamp255(26+h*24+glint*0.95+caust*0.85);
+        dA[i+1]=clamp255(132+h*28+glint*0.98+caust*1.1);
+        dA[i+2]=clamp255(166+h*22+glint*0.92+caust*1.0);
+        dA[i+3]=242;
+
+        // Translucent crest foam & bright sky-sparkle streaks
+        let fAmt=Math.pow(Math.max(0,h-0.22),1.4)*1.95+Math.pow(Math.max(0,1-Math.abs(h*2.6)),4.0)*0.42;
+        dF[i]=228;dF[i+1]=250;dF[i+2]=255;
+        dF[i+3]=clamp255(fAmt*195);
+      }
+    }
+    cA.putImageData(imA,0,0);cN.putImageData(imN,0,0);cF.putImageData(imF,0,0);
+    return{
+      waterTex:mkTex(cvA,!0,!0,8,!0),
+      waterNorTex:mkTex(cvN,!0,!0,8,!1),
+      waterFoamTex:mkTex(cvF,!0,!0,8,!0)
+    };
   })();
 
-  // 9. Animated Foaming Waterfall & Turquoise Rapids (256x512)
+  // 9. Animated Foaming Waterfall & Turquoise Rapids (256x512 + rushing normal map!)
   let waterfallTex=(()=>{
     let W2=256,H2=512,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`);
     let g=c.createLinearGradient(0,0,W2,0);
-    g.addColorStop(0,`#d6f6fa`);g.addColorStop(0.14,`#3eb6cc`);g.addColorStop(0.5,`#1d89a8`);g.addColorStop(0.86,`#3eb6cc`);g.addColorStop(1,`#d6f6fa`);
+    g.addColorStop(0,`#dcf8fc`);g.addColorStop(0.14,`#36b8d0`);g.addColorStop(0.5,`#1988aa`);g.addColorStop(0.86,`#36b8d0`);g.addColorStop(1,`#dcf8fc`);
     c.fillStyle=g;c.fillRect(0,0,W2,H2);
-    for(let k=0;k<180;k++){
-      let rx=14+h2(k,1,173)*228,ry=h2(k,2,179)*H2,rw=2.5+h2(k,3,181)*13,rh=24+h2(k,4,191)*86;
-      c.fillStyle=h2(k,5,193)>0.38?`rgba(248,254,255,0.78)`:`rgba(96,210,232,0.44)`;
-      c.beginPath();c.ellipse(rx,ry,rw*0.5,rh*0.5,0,0,Math.PI*2);c.fill();
+    for(let k=0;k<220;k++){
+      let rx=10+h2(k,1,173)*236,ry=h2(k,2,179)*H2,rw=2.5+h2(k,3,181)*14,rh=26+h2(k,4,191)*92;
+      c.fillStyle=h2(k,5,193)>0.36?`rgba(248,255,255,0.82)`:`rgba(96,216,238,0.48)`;
+      for(let oy of [-H2,0,H2]){
+        c.beginPath();c.ellipse(rx,ry+oy,rw*0.5,rh*0.5,0,0,Math.PI*2);c.fill();
+      }
     }
-    return mkTex(cv,!1,!0,4);
+    return mkTex(cv,!1,!0,8,!0);
   })();
 
   // 10. European Red-and-White Chevron Curve Sign (128x128, exact photo match!)
@@ -10083,39 +10222,41 @@ function getHorizonWorldTextures(){
       c.beginPath();c.moveTo(ox,10);c.lineTo(ox+30,10);c.lineTo(ox+54,64);c.lineTo(ox+30,118);c.lineTo(ox,118);c.lineTo(ox+24,64);c.closePath();c.fill();
     }
     c.strokeStyle=`#334155`;c.lineWidth=4;c.strokeRect(2,2,124,124);
-    return mkTex(cv,!1,!1,4);
+    return mkTex(cv,!1,!1,4,!0);
   })();
 
-  // 11. Weathered Bridge Concrete (256x256)
+  // 11. Weathered Bridge Concrete (2K Poly Haven concrete_wall_006!)
   let concreteTex=(()=>{
     let W2=256,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
     for(let y=0;y<H2;y++){
       let seam=(y%64)<2?-18:0;
       for(let x=0;x<W2;x++){
-        let i=(y*W2+x)<<2;
-        let v=182+(h2(x,y,211)-0.5)*22+seam;
+        let i=(y*W2+x)<<2,v=182+(h2(x,y,211)-0.5)*22+seam;
         d[i]=clamp255(v+3);d[i+1]=clamp255(v);d[i+2]=clamp255(v-6);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,4);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/concrete_wall_006_diff_2k.webp`,img=>{tx.image=img;tx.needsUpdate=!0;});
+    return tx;
   })();
 
-  // 12. Weathered Alpine Timber (128x256)
+  // 12. Weathered Alpine Timber Planks (2K Poly Haven brown_planks_05!)
   let woodTex=(()=>{
     let W2=128,H2=256,cv=document.createElement(`canvas`);cv.width=W2;cv.height=H2;
     let c=cv.getContext(`2d`),im=c.createImageData(W2,H2),d=im.data;
     for(let y=0;y<H2;y++){
       let plank=(y%32)<2?-34:((y>>5)&1)*9;
       for(let x=0;x<W2;x++){
-        let i=(y*W2+x)<<2;
-        let g=(h2(x>>2,y,223)-0.5)*20+plank;
+        let i=(y*W2+x)<<2,g=(h2(x>>2,y,223)-0.5)*20+plank;
         d[i]=clamp255(138+g);d[i+1]=clamp255(102+g*0.86);d[i+2]=clamp255(72+g*0.7);d[i+3]=255;
       }
     }
     c.putImageData(im,0,0);
-    return mkTex(cv,!0,!0,4);
+    let tx=mkTex(cv,!0,!0,8,!0);
+    loadPH(`textures/polyhaven/brown_planks_05_diff_2k.webp`,img=>{tx.image=img;tx.needsUpdate=!0;});
+    return tx;
   })();
 
   // 13. Golden-Hour Vibrant Azure & Cumulus Sky Dome (1024x512, sun aligned to [-290, 128, -95]!)
@@ -10123,29 +10264,19 @@ function getHorizonWorldTextures(){
     let cv=document.createElement(`canvas`);cv.width=1024;cv.height=512;
     let c=cv.getContext(`2d`);
     let g=c.createLinearGradient(0,0,0,512);
-    g.addColorStop(0.00,`#0b58bc`);
-    g.addColorStop(0.18,`#1e7ae0`);
-    g.addColorStop(0.35,`#55abf0`);
-    g.addColorStop(0.46,`#9fd6f8`);
-    g.addColorStop(0.505,`#e2f1fc`);
-    g.addColorStop(0.55,`#bcd4e0`);
-    g.addColorStop(1.00,`#5d7e58`);
+    g.addColorStop(0.00,`#0b58bc`);g.addColorStop(0.18,`#1e7ae0`);g.addColorStop(0.35,`#55abf0`);
+    g.addColorStop(0.46,`#9fd6f8`);g.addColorStop(0.505,`#e2f1fc`);g.addColorStop(0.55,`#bcd4e0`);g.addColorStop(1.00,`#5d7e58`);
     c.fillStyle=g;c.fillRect(0,0,1024,512);
-    // Exact sun direction alignment: sunPosition = [-290, 128, -95]
     let sl=Math.hypot(-290,128,-95),sdx=-290/sl,sdy=128/sl,sdz=-95/sl;
     let sunU=((Math.atan2(sdz,-sdx)/(Math.PI*2))+1)%1;
     let sunX=sunU*1024,sunY=(Math.acos(sdy)/Math.PI)*512;
-    // Golden sunburst halo (wrapped across u=0/1 seam cleanly!)
     for(let ox of [-1024,0,1024]){
       let gx=sunX+ox;
       let halo=c.createRadialGradient(gx,sunY,8,gx,sunY,290);
-      halo.addColorStop(0,`rgba(255,254,244,1.0)`);
-      halo.addColorStop(0.15,`rgba(255,244,205,0.92)`);
-      halo.addColorStop(0.45,`rgba(255,214,142,0.44)`);
-      halo.addColorStop(1,`rgba(255,200,130,0)`);
+      halo.addColorStop(0,`rgba(255,254,244,1.0)`);halo.addColorStop(0.15,`rgba(255,244,205,0.92)`);
+      halo.addColorStop(0.45,`rgba(255,214,142,0.44)`);halo.addColorStop(1,`rgba(255,200,130,0)`);
       c.fillStyle=halo;c.fillRect(gx-300,0,600,350);
     }
-    // Crisp sculpted puffy white cumulus clouds with soft blue-grey undersides
     for(let k=0;k<74;k++){
       let cx=h2(k,1,233)*1024,cy=54+h2(k,2,239)*162;
       let w=38+h2(k,3,241)*96,h=10+h2(k,4,251)*22;
@@ -10155,18 +10286,18 @@ function getHorizonWorldTextures(){
       for(let p=0;p<3;p++){
         let px=cx+(p-1)*w*0.28,py=cy-(p===1?h*0.22:0),pr=w*(p===1?0.48:0.36);
         let cg=c.createRadialGradient(px,py,2,px,py,pr);
-        cg.addColorStop(0,`rgba(255,254,250,0.94)`);
-        cg.addColorStop(0.55,`rgba(246,251,255,0.56)`);
-        cg.addColorStop(1,`rgba(246,251,255,0)`);
+        cg.addColorStop(0,`rgba(255,254,250,0.94)`);cg.addColorStop(0.55,`rgba(246,251,255,0.56)`);cg.addColorStop(1,`rgba(246,251,255,0)`);
         c.fillStyle=cg;c.beginPath();c.ellipse(px,py,pr,h*(p===1?0.9:0.7),0,0,Math.PI*2);c.fill();
       }
     }
-    return mkTex(cv,!0,!1,4);
+    return mkTex(cv,!0,!1,4,!0);
   })();
 
   window.__horizonTexCache={
-    asphaltTex,gravelTex,dirtTex,meadowTex,cliffRockTex,palmBarkTex,
-    palmFrondTex,waterTex,waterfallTex,chevronTex,concreteTex,woodTex,skyTex
+    asphaltTex,asphaltNorTex,gravelTex,gravelNorTex,dirtTex,dirtNorTex,
+    meadowTex,meadowNorTex,cliffRockTex,cliffRockNorTex,mossyRockTex,mossyRockNorTex,
+    palmBarkTex,barkTex,palmFrondTex,waterTex,waterNorTex,waterFoamTex,waterfallTex,
+    chevronTex,concreteTex,woodTex,skyTex
   };
   return window.__horizonTexCache;
 }
@@ -10333,10 +10464,26 @@ function buildMossyGraniteBoulderGeo(){
     let nx=x*n*1.16,ny=y*n*fy,nz=z*n*0.98;
     p.setXYZ(k,nx,ny,nz);
     let topMoss=Et.clamp((ny-0.28)/0.42,0,1)*0.44;
-    let gr=0.76+Zd(x*2.3,z*2.9,71)*0.22;
-    col[k*3]=gr*0.96*(1-topMoss)+0.42*topMoss;
-    col[k*3+1]=gr*0.95*(1-topMoss)+0.54*topMoss;
-    col[k*3+2]=gr*0.90*(1-topMoss)+0.22*topMoss;
+    let gr=0.80+Zd(x*2.3,z*2.9,71)*0.20;
+    col[k*3]=gr*0.96*(1-topMoss)+0.46*topMoss;
+    col[k*3+1]=gr*0.96*(1-topMoss)+0.58*topMoss;
+    col[k*3+2]=gr*0.92*(1-topMoss)+0.28*topMoss;
+  }
+  g.setAttribute(`color`,new mr(col,3));g.computeVertexNormals();
+  return g;
+}
+
+function buildSmallStoneGeo(){
+  // Crisp low-profile faceted river/meadow cobble stone (drives right under tires for tactile rattle!)
+  let g=new ua(1,1),p=g.attributes.position,col=new Float32Array(p.count*3);
+  for(let k=0;k<p.count;k++){
+    let x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+    let n=0.76+Zd(x*5.1-y*2.7,z*4.9+x*2.3,89)*0.42;
+    let fy=y<0?0.36:0.56;
+    let nx=x*n*1.24,ny=y*n*fy,nz=z*n*1.04;
+    p.setXYZ(k,nx,ny,nz);
+    let gr=0.76+Zd(x*3.1,z*3.7,97)*0.24;
+    col[k*3]=gr*0.98;col[k*3+1]=gr*0.97;col[k*3+2]=gr*0.92;
   }
   g.setAttribute(`color`,new mr(col,3));g.computeVertexNormals();
   return g;
@@ -10361,27 +10508,28 @@ function buildFreerideGrandCanyon(e,t){
   let grp=new K,animList=[];
   let tx=getHorizonWorldTextures();
 
-  // ---- MATERIALS (SHARED & CACHE-BACKED FOR FAST LOAD & LOW DRAW CALLS) ----
-  let asphaltMat=new Z({map:tx.asphaltTex,roughness:0.74,metalness:0.06,polygonOffset:!0,polygonOffsetFactor:-3});
-  let gravelMat=new Z({map:tx.gravelTex,roughness:0.92,metalness:0.02,transparent:!0,opacity:0.97,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-2});
-  let dirtMat=new Z({map:tx.dirtTex,roughness:0.94,metalness:0.02,transparent:!0,opacity:0.95,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-1});
-  let concMat=new Z({map:tx.concreteTex,color:0xdedad2,roughness:0.84,metalness:0.05});
-  let darkConcMat=new Z({map:tx.concreteTex,color:0xa8a39a,roughness:0.88,metalness:0.04});
+  // ---- MATERIALS (2K POLY HAVEN DIFFUSE + NORMAL MAPS, SHARED & CACHE-BACKED FOR 60 FPS!) ----
+  let asphaltMat=new Z({map:tx.asphaltTex,normalMap:tx.asphaltNorTex,normalScale:new W(0.75,0.75),roughness:0.76,metalness:0.05,polygonOffset:!0,polygonOffsetFactor:-3});
+  let gravelMat=new Z({map:tx.gravelTex,normalMap:tx.gravelNorTex,normalScale:new W(0.95,0.95),roughness:0.92,metalness:0.02,transparent:!0,opacity:0.97,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-2});
+  let dirtMat=new Z({map:tx.dirtTex,normalMap:tx.dirtNorTex,normalScale:new W(1.05,1.05),roughness:0.94,metalness:0.02,transparent:!0,opacity:0.95,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-1});
+  let concMat=new Z({map:tx.concreteTex,color:0xe8e4dc,roughness:0.84,metalness:0.04});
+  let darkConcMat=new Z({map:tx.concreteTex,color:0xb2ada4,roughness:0.88,metalness:0.04});
   let steelMat=new Z({color:0xb8c2cc,roughness:0.36,metalness:0.76});
   let chevMat=new Z({map:tx.chevronTex,roughness:0.38,metalness:0.08});
-  let woodMat=new Z({map:tx.woodTex,roughness:0.90,metalness:0.02});
-  let cliffRockMat=new Z({map:tx.cliffRockTex,bumpMap:tx.cliffRockTex,bumpScale:0.55,color:0xe8cba4,roughness:0.92,metalness:0.02,vertexColors:!0,flatShading:!0});
-  let boulderMat=new Z({map:tx.cliffRockTex,bumpMap:tx.cliffRockTex,bumpScale:0.45,color:0xc8cac2,roughness:0.92,metalness:0.02,vertexColors:!0,flatShading:!0});
+  let woodMat=new Z({map:tx.woodTex,color:0xeae2d6,roughness:0.88,metalness:0.02});
+  let cliffRockMat=new Z({map:tx.cliffRockTex,normalMap:tx.cliffRockNorTex,normalScale:new W(1.25,1.25),color:0xf2d8b8,roughness:0.90,metalness:0.02,vertexColors:!0});
+  let boulderMat=new Z({map:tx.mossyRockTex,normalMap:tx.mossyRockNorTex,normalScale:new W(1.15,1.15),color:0xd8dad2,roughness:0.90,metalness:0.02,vertexColors:!0});
+  let smallRockMat=new Z({map:tx.mossyRockTex,normalMap:tx.mossyRockNorTex,normalScale:new W(1.05,1.05),color:0xd2d4cc,roughness:0.91,metalness:0.02,vertexColors:!0});
   let palmTrunkMat=new Z({map:tx.palmBarkTex,color:0xdfd5c6,roughness:0.92,metalness:0.02});
   let palmFrondMat=new Z({map:tx.palmFrondTex,alphaTest:0.20,side:2,vertexColors:!0,roughness:0.64,metalness:0.02});
   let coconutMat=new Z({color:0x634124,roughness:0.86});
   let pineMat=new Z({map:tx.meadowTex,vertexColors:!0,roughness:0.90,metalness:0.01});
   let broadleafMat=new Z({map:tx.meadowTex,vertexColors:!0,roughness:0.84,metalness:0.01});
-  let barkMat=new Z({map:tx.palmBarkTex,color:0x6c5644,roughness:0.95});
+  let barkMat=new Z({map:tx.barkTex,color:0x9c8876,roughness:0.94});
   let grassTuftMat=new Z({vertexColors:!0,roughness:0.90,side:2});
-  let shrubMat=new Z({map:tx.meadowTex,color:0x4a7624,roughness:0.90});
+  let shrubMat=new Z({map:tx.meadowTex,color:0x548228,roughness:0.90});
   let flowerMat=new Z({color:0xf8e672,roughness:0.76,side:2});
-  let shoulderVergeMat=new Z({map:tx.meadowTex,color:0x587626,roughness:0.94,metalness:0.01});
+  let shoulderVergeMat=new Z({map:tx.meadowTex,normalMap:tx.meadowNorTex,normalScale:new W(0.85,0.85),color:0x60802a,roughness:0.94,metalness:0.01});
 
   // ---- 1. WATER SYSTEM GEOMETRY: TURQUOISE ALPINE LAKE + WATERFALL GORGE + VALLEY RIVER ----
   const LAKE_CX=-198,LAKE_CZ=-248,LAKE_Y=3.2;
@@ -10453,14 +10601,16 @@ function buildFreerideGrandCanyon(e,t){
     {x:18,z:315,r:98,h:16.5},     // Southern Valley Swell
     {x:-245,z:335,r:110,h:19.0}   // South-West Open Meadow Ridge
   ];
-  // 6 smooth jumpable grass crests ("Sprunghügel") in the open meadows & hills!
+  // 8 natural jumpable grass crests ("Sprunghügel") across meadows, hills & lakeside approach!
   const JUMP_CRESTS=[
-    {x:225,z:145,r:28,h:5.4},
-    {x:88,z:205,r:27,h:5.0},
-    {x:-155,z:255,r:29,h:5.4},
-    {x:-355,z:28,r:28,h:5.2},
-    {x:120,z:-205,r:28,h:5.5},
-    {x:345,z:65,r:29,h:5.8}
+    {x:22,z:42,r:20,h:4.6},       // Scenic central meadow jump hill near spawn!
+    {x:-92,z:-168,r:18,h:4.2},    // Lakeside splash-jump crest aimed right toward the Turquoise Lake!
+    {x:225,z:145,r:24,h:5.6},
+    {x:88,z:205,r:23,h:5.2},
+    {x:-155,z:255,r:25,h:5.6},
+    {x:-355,z:28,r:24,h:5.4},
+    {x:120,z:-205,r:24,h:5.6},
+    {x:345,z:65,r:25,h:5.8}
   ];
   function rawTerrainY(x,z){
     let h=4.8; // Base sunlit valley floor elevation
@@ -10753,7 +10903,7 @@ function buildFreerideGrandCanyon(e,t){
       colArr[k*3]=Et.clamp(r,0.12,0.98);colArr[k*3+1]=Et.clamp(g,0.15,0.98);colArr[k*3+2]=Et.clamp(b,0.10,0.95);
     }
     tGeo.setAttribute(`color`,new mr(colArr,3));
-    let terrMat=new Z({map:tx.meadowTex,bumpMap:tx.meadowTex,bumpScale:0.48,roughness:0.93,metalness:0.01,vertexColors:!0,side:2});
+    let terrMat=new Z({map:tx.meadowTex,normalMap:tx.meadowNorTex,normalScale:new W(1.15,1.15),roughness:0.92,metalness:0.01,vertexColors:!0,side:2});
     let terrMesh=new J(tGeo,terrMat);terrMesh.receiveShadow=!0;grp.add(terrMesh);
   }
 
@@ -10812,6 +10962,15 @@ function buildFreerideGrandCanyon(e,t){
         arr.push(cl);
       }
     }
+  }
+  const STONE_CELL=16;
+  let stoneGrid=new Map(),smallStoneCount=0;
+  function addSmallStone(st){
+    smallStoneCount++;
+    let key=Math.floor(st.x/STONE_CELL)+`,`+Math.floor(st.z/STONE_CELL);
+    let arr=stoneGrid.get(key);
+    if(!arr){arr=[];stoneGrid.set(key,arr);}
+    arr.push(st);
   }
 
   // Helper to build sleek unified 3D bridge structure (deck underside, concrete/timber side beams, piers & metal railings!)
@@ -10891,21 +11050,70 @@ function buildFreerideGrandCanyon(e,t){
   // Build Bridge 3: Rustic Timber & Stone Valley Creek Bridge (Southern Meadow Trail)
   {let sr=secondaryRoads[2],s0=Math.floor(sr.pts.length*0.44),s1=Math.ceil(sr.pts.length*0.58);buildSplineBridge(sr.pts.slice(s0,s1),sr.halfW,!0);}
 
-  // ---- 8. SHIMMERING TURQUOISE ALPINE LAKE + ANIMATED CASCADING WATERFALL & ROCKY RIVER + LAKESIDE PIER ----
-  {
-    // 8A. Turquoise Alpine Lake Surface (organic polygon disk matching shoreline!)
-    let segs=44,lPos=[LAKE_CX,LAKE_Y,LAKE_CZ],lUv=[0.5,0.5],lIdx=[];
-    for(let k=0;k<=segs;k++){
-      let ang=k/segs*Math.PI*2,rad=lakeRadiusAt(ang)+14;
-      let lx=LAKE_CX+Math.cos(ang)*rad,lz=LAKE_CZ+Math.sin(ang)*rad;
-      lPos.push(lx,LAKE_Y,lz);lUv.push(0.5+Math.cos(ang)*4.2,0.5+Math.sin(ang)*4.2);
-      if(k<segs)lIdx.push(0,k+2,k+1);
+  // ---- 8. ANIMATED MOVING TURQUOISE LAKE, WATERFALL & RIVER + DRIVE-IN / JUMP-IN SPLASH FX ----
+  function sampleWaterAt(x,z){
+    let ld=lakeSignedDist(x,z);
+    if(ld<6){
+      let bed=sampleHeightmap(x,z);
+      if(bed<LAKE_Y+0.22)return{inWater:!0,waterY:LAKE_Y,depth:Math.max(0.05,LAKE_Y-bed),isRiver:!1,ld};
     }
-    let lGeo=new Or;lGeo.setAttribute(`position`,new mr(new Float32Array(lPos),3));lGeo.setAttribute(`uv`,new mr(new Float32Array(lUv),2));lGeo.setIndex(lIdx);lGeo.computeVertexNormals();
-    let lakeMat=new Z({map:tx.waterTex,color:0x66d6ec,roughness:0.12,metalness:0.32,emissive:0x0c445c,emissiveIntensity:0.26,transparent:!0,opacity:0.90});
+    let rv=riverInfo(x,z);
+    let rW=rv.u<0.28?15.5:13.2;
+    if(rv.d<rW){
+      let bed=sampleHeightmap(x,z);
+      if(bed<rv.y+0.25)return{inWater:!0,waterY:rv.y,depth:Math.max(0.05,rv.y-bed),isRiver:!0,ld:99};
+    }
+    return{inWater:!1,waterY:-999,depth:0,isRiver:!1,ld};
+  }
+
+  let waterFX={triggerSplash(){},stepActor(){},getStats(){return{splashes:0,activeDroplets:0,activeRings:0};}};
+  {
+    // 8A. Subdivided Turquoise Alpine Lake Surface (14 radial rings x 52 segs -> smooth real-time 3D wave undulation!)
+    let segs=52,rings=14;
+    let lPos=[],lUv=[],lIdx=[],lBaseXZ=[];
+    lPos.push(LAKE_CX,LAKE_Y,LAKE_CZ);lUv.push(0.5,0.5);lBaseXZ.push(LAKE_CX,LAKE_CZ,0);
+    for(let ir=1;ir<=rings;ir++){
+      let rf=ir/rings;
+      for(let k=0;k<=segs;k++){
+        let ang=k/segs*Math.PI*2,rad=(lakeRadiusAt(ang)+14)*rf;
+        let lx=LAKE_CX+Math.cos(ang)*rad,lz=LAKE_CZ+Math.sin(ang)*rad;
+        lPos.push(lx,LAKE_Y,lz);
+        lUv.push(lx/34,lz/34);
+        lBaseXZ.push(lx,lz,rf);
+      }
+    }
+    let ringStr=segs+1;
+    for(let k=0;k<segs;k++)lIdx.push(0,1+k+1,1+k);
+    for(let ir=1;ir<rings;ir++){
+      let r0=1+(ir-1)*ringStr,r1=1+ir*ringStr;
+      for(let k=0;k<segs;k++){
+        let a=r0+k,b=a+1,c=r1+k,d=c+1;
+        lIdx.push(a,b,c, b,d,c);
+      }
+    }
+    let lGeo=new Or;
+    let lPosAttr=new mr(new Float32Array(lPos),3);
+    lPosAttr.setUsage(Be);
+    lGeo.setAttribute(`position`,lPosAttr);
+    lGeo.setAttribute(`uv`,new mr(new Float32Array(lUv),2));
+    lGeo.setIndex(lIdx);lGeo.computeVertexNormals();
+    let lakeMat=new Z({
+      map:tx.waterTex,normalMap:tx.waterNorTex,normalScale:new W(0.85,0.85),
+      color:0x68dcf2,roughness:0.10,metalness:0.34,emissive:0x0b4860,emissiveIntensity:0.28,
+      transparent:!0,opacity:0.89
+    });
     let lakeMesh=new J(lGeo,lakeMat);lakeMesh.receiveShadow=!0;grp.add(lakeMesh);
 
-    // 8B. Cascading Multi-Tier Waterfall & Rocky Valley River Ribbon (animated flowing water!)
+    // Secondary counter-scrolling translucent caustic/wave-crest shimmer layer directly over lake surface!
+    let lakeFoamMat=new oi({
+      map:tx.waterFoamTex,color:0xe8fcff,transparent:!0,opacity:0.52,
+      depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-1
+    });
+    let lakeFoamMesh=new J(lGeo,lakeFoamMat);
+    lakeFoamMesh.position.y=0.035;
+    grp.add(lakeFoamMesh);
+
+    // 8B. Cascading Multi-Tier Waterfall & Rocky Valley River Ribbon (animated flowing water + wave normal map!)
     let rPos=[],rUv=[],rIdx=[],rAcc=0;
     for(let k=0;k<riverPts.length;k++){
       let p=riverPts[k],p0=riverPts[Math.max(0,k-1)],p1=riverPts[Math.min(riverPts.length-1,k+1)];
@@ -10914,15 +11122,19 @@ function buildFreerideGrandCanyon(e,t){
       let u=k/(riverPts.length-1);
       let hw=(u<0.15)?19.0:(u<0.28?14.5:12.5+Math.sin(k*0.35)*2.2);
       rPos.push(p.x-rx*hw,p.y,p.z-rz*hw, p.x+rx*hw,p.y,p.z+rz*hw);
-      rUv.push(0,rAcc/26, 1,rAcc/26);
+      rUv.push(0,rAcc/24, 1,rAcc/24);
       if(k<riverPts.length-1){let a=k*2;rIdx.push(a,a+1,a+2, a+1,a+3,a+2);}
     }
     let rGeo=new Or;rGeo.setAttribute(`position`,new mr(new Float32Array(rPos),3));rGeo.setAttribute(`uv`,new mr(new Float32Array(rUv),2));rGeo.setIndex(rIdx);rGeo.computeVertexNormals();
-    let wfMat=new Z({map:tx.waterfallTex,color:0xd8f8ff,roughness:0.16,metalness:0.22,emissive:0x1b667c,emissiveIntensity:0.32,transparent:!0,opacity:0.93});
+    let wfMat=new Z({
+      map:tx.waterfallTex,normalMap:tx.waterNorTex,normalScale:new W(0.75,0.75),
+      color:0xdaf8ff,roughness:0.14,metalness:0.24,emissive:0x1b667c,emissiveIntensity:0.32,
+      transparent:!0,opacity:0.93
+    });
     let rMesh=new J(rGeo,wfMat);rMesh.receiveShadow=!0;grp.add(rMesh);
 
     // Foaming white-water waterfall cascade plunge mist (3 glowing animated spray clouds at waterfall steps!)
-    let mistMat=new oi({color:0xeefaff,transparent:!0,opacity:0.42,depthWrite:!1});
+    let mistMat=new oi({color:0xeefaff,transparent:!0,opacity:0.44,depthWrite:!1});
     let mistGeo=new No(4.6,8,6);
     let mists=[];
     for(let mi of [17,22,26]){
@@ -10930,19 +11142,238 @@ function buildFreerideGrandCanyon(e,t){
       ms.position.set(mp.x,mp.y+1.1,mp.z);ms.scale.set(2.2,0.75,1.6);grp.add(ms);
       mists.push({m:ms,baseY:mp.y+1.1,ph:mi*0.9});
     }
-    animList.push(tNow=>{
-      tx.waterfallTex.offset.y=-(tNow*0.42)%1;
-      tx.waterTex.offset.x=(tNow*0.018)%1;
-      tx.waterTex.offset.y=(tNow*0.012)%1;
-      lakeMat.roughness=0.11+Math.sin(tNow*1.3)*0.025;
+
+    // 8C. 3D DRIVE-IN & JUMP-IN WATER SPLASH PLUMES + EXPANDING CONCENTRIC RIPPLE RINGS!
+    const DROP_MAX=220,RING_MAX=28;
+    let dropGeo=new No(0.28,6,5);
+    let dropMat=new Z({color:0xf0fcff,emissive:0x78e2f8,emissiveIntensity:0.34,roughness:0.20,metalness:0.05,transparent:!0,opacity:0.86,depthWrite:!1});
+    let dropInst=new ki(dropGeo,dropMat,DROP_MAX);
+    dropInst.frustumCulled=!1;
+    let dDummy=new Tn;
+    dDummy.position.set(0,-999,0);dDummy.scale.setScalar(0.001);dDummy.updateMatrix();
+    let drops=[];
+    for(let k=0;k<DROP_MAX;k++){
+      dropInst.setMatrixAt(k,dDummy.matrix);
+      drops.push({active:!1,age:0,life:0.8,x:0,y:-999,z:0,vx:0,vy:0,vz:0,sc:0.4,waterY:LAKE_Y});
+    }
+    dropInst.instanceMatrix.needsUpdate=!0;
+    grp.add(dropInst);
+
+    // Custom flat expanding water ripple ring geometry (16 segments annulus lying horizontal)
+    let ringGeo=(()=>{
+      let pos=[],idx=[],seg=24,rIn=0.78,rOut=1.0;
+      for(let k=0;k<=seg;k++){
+        let a=k/seg*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
+        pos.push(ca*rIn,0,sa*rIn, ca*rOut,0,sa*rOut);
+        if(k<seg){let b=k*2;idx.push(b,b+2,b+1, b+1,b+2,b+3);}
+      }
+      let g=new Or;g.setAttribute(`position`,new mr(new Float32Array(pos),3));g.setIndex(idx);g.computeVertexNormals();
+      return g;
+    })();
+    let ringsPool=[];
+    for(let k=0;k<RING_MAX;k++){
+      let rm=new oi({color:0xe8fcff,transparent:!0,opacity:0,depthWrite:!1,side:2});
+      let mesh=new J(ringGeo,rm);
+      mesh.visible=!1;
+      grp.add(mesh);
+      ringsPool.push({mesh,mat:rm,active:!1,age:0,life:1.2,r0:1.0,r1:8.0});
+    }
+    let dropCur=0,ringCur=0,totalSplashes=0;
+
+    function spawnDroplet(x,y,z,vx,vy,vz,sc,life,waterY){
+      let d=drops[dropCur];dropCur=(dropCur+1)%DROP_MAX;
+      d.active=!0;d.age=0;d.life=life;d.x=x;d.y=y;d.z=z;d.vx=vx;d.vy=vy;d.vz=vz;d.sc=sc;d.waterY=waterY;
+    }
+    function spawnRipple(x,waterY,z,r0,r1,life,alpha=0.72){
+      let rg=ringsPool[ringCur];ringCur=(ringCur+1)%RING_MAX;
+      rg.active=!0;rg.age=0;rg.life=life;rg.r0=r0;rg.r1=r1;rg.alpha=alpha;
+      rg.mesh.position.set(x,waterY+0.06,z);
+      rg.mesh.scale.set(r0,1,r0);
+      rg.mat.opacity=alpha;
+      rg.mesh.visible=!0;
+    }
+    function triggerSplash(x,waterY,z,intensity=1.0,vx=0,vz=0,isPlunge=!1){
+      let pwr=Et.clamp(intensity,0.25,2.4);
+      totalSplashes++;
+      let count=Math.min(72,Math.round((isPlunge?28:12)+pwr*22));
+      for(let k=0;k<count;k++){
+        let ang=(k/count)*Math.PI*2+(Math.random()-0.5)*0.45;
+        let radial=(isPlunge?3.2:2.0)+Math.random()*(isPlunge?7.5:4.8)*pwr;
+        let up=(isPlunge?4.6:2.6)+Math.random()*(isPlunge?8.2:4.8)*pwr;
+        let ox=(Math.random()-0.5)*(isPlunge?2.2:1.6),oz=(Math.random()-0.5)*(isPlunge?2.2:1.6);
+        spawnDroplet(
+          x+ox,waterY+0.12+Math.random()*0.35,z+oz,
+          Math.cos(ang)*radial+vx*0.32,up,Math.sin(ang)*radial+vz*0.32,
+          (isPlunge?0.55:0.38)+Math.random()*0.68*Math.min(1.5,pwr),
+          0.52+Math.random()*0.58,waterY
+        );
+      }
+      // Concentric splash wave rings expanding outward across the water!
+      let nRings=isPlunge?3:2;
+      for(let r=0;r<nRings;r++){
+        spawnRipple(
+          x+(Math.random()-0.5)*0.6,waterY,z+(Math.random()-0.5)*0.6,
+          0.9+r*0.85,
+          (isPlunge?7.5:4.6)+pwr*3.8+r*2.4,
+          0.95+r*0.38+pwr*0.22,
+          (isPlunge?0.84:0.64)-r*0.14
+        );
+      }
+      if(window.__playWaterSplash)window.__playWaterSplash(pwr,isPlunge);
+    }
+
+    // Track water entry / jump-in / wake state per vehicle or human actor
+    let actorWaterMap=new WeakMap();
+    function stepActor(st,dt,tNow,isFoot=!1){
+      if(!st||!st.pos)return;
+      let rec=actorWaterMap.get(st);
+      if(!rec){rec={inWater:!1,wasAir:!1,wakeAccum:0,ringAccum:0,soundCd:0,prevY:st.pos.y,prevVy:0};actorWaterMap.set(st,rec);}
+      if(rec.soundCd>0)rec.soundCd=Math.max(0,rec.soundCd-dt);
+      let w=sampleWaterAt(st.pos.x,st.pos.z);
+      let subDepth=w.inWater?(w.waterY-st.pos.y):0;
+      let isTouch=w.inWater&&(st.pos.y<=w.waterY+0.18);
+      let vx=st.vel?st.vel.x:0,vy=st.vel?st.vel.y:0,vz=st.vel?st.vel.z:0;
+      let hSpd=Math.hypot(vx,vz);
+      st.inWater=isTouch;
+      st.waterDepth=isTouch?Math.max(0,subDepth):0;
+
+      // 1. DRAMATIC SPLASH ON DRIVING OR JUMPING INTO WATER!
+      if(isTouch&&!rec.inWater){
+        let plungeVy=Math.max(0,-Math.min(vy,rec.prevVy));
+        let isPlunge=rec.wasAir||plungeVy>2.4;
+        let impact=isFoot?Et.clamp(0.45+plungeVy*0.14+hSpd*0.06,0.35,1.35):Et.clamp(0.48+hSpd*0.048+plungeVy*0.16,0.45,2.25);
+        triggerSplash(st.pos.x,w.waterY,st.pos.z,impact,vx,vz,isPlunge);
+        rec.soundCd=0.35;
+        if(!isFoot&&st.vel){
+          // Tactile hydrodynamic nose-dip & splash resistance when hitting water!
+          let drag=isPlunge?0.74:0.86;
+          st.vel.x*=drag;st.vel.z*=drag;
+          if(st.joltPitchVel!==undefined)st.joltPitchVel-=Et.clamp(impact*1.45,0.45,2.6);
+          if(st.heaveVel!==undefined)st.heaveVel-=Et.clamp(impact*1.85,0.5,3.2);
+          if(st.ramImpactShake!==undefined)st.ramImpactShake=Math.max(st.ramImpactShake,Et.clamp(impact*0.32,0.12,0.52));
+        }
+      }else if(isTouch&&hSpd>1.6){
+        // 2. CONTINUOUS V-WAKE WHEEL SPRAY & TRAILING RIPPLES WHILE DRIVING THROUGH WATER!
+        let spN=Et.clamp(hSpd/22,0.2,1.6);
+        rec.wakeAccum+=dt*(isFoot?8:18+spN*34);
+        let sh=Math.sin(st.heading||st.yaw||0),ch=Math.cos(st.heading||st.yaw||0);
+        let fx=-sh,fz=-ch,rx=ch,rz=-sh;
+        while(rec.wakeAccum>=1){
+          rec.wakeAccum-=1;
+          if(isFoot){
+            let ang=Math.random()*Math.PI*2;
+            spawnDroplet(st.pos.x,w.waterY+0.08,st.pos.z,Math.cos(ang)*1.8+vx*0.2,1.4+Math.random()*1.6,Math.sin(ang)*1.8+vz*0.2,0.26+Math.random()*0.22,0.42,w.waterY);
+          }else{
+            for(let side of [-1,1]){
+              let front=(Math.random()<0.55)?1.18:-1.18;
+              let wx=st.pos.x+rx*side*1.02+fx*front,wz=st.pos.z+rz*side*1.02+fz*front;
+              let sprayOut=(2.4+spN*4.2+Math.random()*2.2)*side;
+              let sprayUp=2.2+spN*4.4+Math.random()*2.4;
+              spawnDroplet(
+                wx,w.waterY+0.12,wz,
+                rx*sprayOut-fx*(1.4+spN*2.0)+vx*0.35,sprayUp,rz*sprayOut-fz*(1.4+spN*2.0)+vz*0.35,
+                0.34+Math.random()*0.44*Math.min(1.4,spN),0.45+Math.random()*0.38,w.waterY
+              );
+            }
+          }
+        }
+        rec.ringAccum+=dt*(isFoot?2.6:3.5+spN*4.5);
+        if(rec.ringAccum>=1){
+          rec.ringAccum=0;
+          spawnRipple(st.pos.x-fx*0.8,w.waterY,st.pos.z-fz*0.8,0.85,3.2+spN*3.6,0.85+spN*0.25,0.52);
+        }
+        if(rec.soundCd<=0&&hSpd>5.5&&!isFoot){
+          rec.soundCd=0.38;
+          if(window.__playWaterSplash)window.__playWaterSplash(Et.clamp(0.28+spN*0.32,0.25,0.68),!1);
+        }
+      }
+      rec.inWater=isTouch;
+      rec.wasAir=!!st.airborne;
+      rec.prevY=st.pos.y;
+      rec.prevVy=vy;
+    }
+
+    waterFX={
+      triggerSplash,stepActor,
+      getStats(){
+        let ad=0,ar=0;
+        for(let d of drops)if(d.active)ad++;
+        for(let r of ringsPool)if(r.active)ar++;
+        return{splashes:totalSplashes,activeDroplets:ad,activeRings:ar};
+      }
+    };
+
+    animList.push((tNow,dt)=>{
+      let dts=Math.min(0.05,dt||0.016);
+      // 1. Scroll dual-layer moving water textures & normal maps!
+      tx.waterfallTex.offset.y=-(tNow*0.64)%1;
+      tx.waterTex.offset.x=(tNow*0.036)%1;
+      tx.waterTex.offset.y=(tNow*0.024)%1;
+      tx.waterNorTex.offset.x=(tNow*0.044)%1;
+      tx.waterNorTex.offset.y=-(tNow*0.030)%1;
+      tx.waterFoamTex.offset.x=-(tNow*0.028)%1;
+      tx.waterFoamTex.offset.y=(tNow*0.040)%1;
+      lakeMat.roughness=0.09+Math.sin(tNow*1.6)*0.025;
+      lakeFoamMat.opacity=0.44+Math.sin(tNow*1.9)*0.10;
+
+      // 2. Smooth real-time 3D wave undulation on the lake surface vertices!
+      let arr=lPosAttr.array;
+      for(let k=0;k<lPosAttr.count;k++){
+        let bx=lBaseXZ[k*3],bz=lBaseXZ[k*3+1],rf=lBaseXZ[k*3+2];
+        // Damp waves smoothly right at the outer beach edge so water never detaches from shore
+        let amp=(1-rf*rf*0.65)*0.18;
+        let wy=LAKE_Y+(Math.sin(bx*0.09+tNow*2.1)*0.55+Math.cos(bz*0.11-tNow*1.75)*0.45+Math.sin((bx+bz)*0.06+tNow*2.6)*0.32)*amp;
+        arr[k*3+1]=wy;
+      }
+      lPosAttr.needsUpdate=!0;
+
+      // 3. Waterfall plunge mist animation
       for(let it of mists){
-        it.m.position.y=it.baseY+Math.sin(tNow*2.4+it.ph)*0.45;
-        let s=1.0+Math.sin(tNow*1.9+it.ph)*0.12;
-        it.m.scale.set(2.2*s,0.75*s,1.6*s);
+        it.m.position.y=it.baseY+Math.sin(tNow*2.6+it.ph)*0.48;
+        let s=1.0+Math.sin(tNow*2.1+it.ph)*0.14;
+        it.m.scale.set(2.2*s,0.78*s,1.6*s);
+      }
+
+      // 4. Advance 3D splash droplets
+      let anyDrop=!1;
+      for(let k=0;k<DROP_MAX;k++){
+        let d=drops[k];
+        if(!d.active)continue;
+        anyDrop=!0;
+        d.age+=dts;
+        if(d.age>=d.life||(d.y<d.waterY-0.35&&d.vy<0)){
+          d.active=!1;
+          dDummy.position.set(0,-999,0);dDummy.scale.setScalar(0.001);dDummy.updateMatrix();
+          dropInst.setMatrixAt(k,dDummy.matrix);
+          continue;
+        }
+        d.vy-=13.8*dts;
+        let drag=Math.max(0,1-1.6*dts);
+        d.vx*=drag;d.vz*=drag;
+        d.x+=d.vx*dts;d.y+=d.vy*dts;d.z+=d.vz*dts;
+        let f=d.age/d.life;
+        let scNow=d.sc*(0.55+Math.sin(Math.min(1,f*1.4)*Math.PI*0.75)*1.15)*(1-f*0.62);
+        dDummy.position.set(d.x,d.y,d.z);
+        dDummy.scale.set(scNow,scNow*1.18,scNow);
+        dDummy.updateMatrix();
+        dropInst.setMatrixAt(k,dDummy.matrix);
+      }
+      if(anyDrop)dropInst.instanceMatrix.needsUpdate=!0;
+
+      // 5. Advance expanding concentric ripple rings
+      for(let k=0;k<RING_MAX;k++){
+        let rg=ringsPool[k];
+        if(!rg.active)continue;
+        rg.age+=dts;
+        if(rg.age>=rg.life){rg.active=!1;rg.mesh.visible=!1;continue;}
+        let f=rg.age/rg.life;
+        let r=Et.lerp(rg.r0,rg.r1,1-Math.pow(1-f,2.1));
+        rg.mesh.scale.set(r,1,r);
+        rg.mat.opacity=rg.alpha*Math.pow(1-f,1.6);
       }
     });
 
-    // 8C. Charming Wooden Lakeside Pier / Dock extending into the Turquoise Lake!
+    // 8D. Charming Wooden Lakeside Pier / Dock extending into the Turquoise Lake!
     let pierG=new K;
     pierG.position.set(-108,LAKE_Y+0.68,-178);pierG.rotation.y=-2.25;
     let pDeck=new J(new Y(5.4,0.28,22.0),woodMat);pDeck.position.set(0,0,11);pDeck.castShadow=!0;pDeck.receiveShadow=!0;pierG.add(pDeck);
@@ -11201,6 +11632,76 @@ function buildFreerideGrandCanyon(e,t){
       grassList.push({x:gx,y:gy-0.04,z:gz,sc:0.60+Zd(k,4.7,881)*0.50,ry:Zd(k,6.1,883)*6.28});
     }
 
+    // 11D. MANY SMALLER STONES & COBBLES ACROSS ROADSIDE VERGES, GRAVEL/DIRT TRAILS, MEADOWS, RIVERBANKS & LAKESHORE!
+    // Low-profile drivable stones (r = 0.22..0.52m, h = 0.10..0.26m) -> wheels roll over them & rattle the chassis!
+    let smallStoneList=[];
+    let pushSmallStone=(sx,sz,sc,ry,allowOnDirt=!1)=>{
+      let nr=queryNearestRoad(sx,sz,!0);
+      if(nr){
+        // Keep paved asphalt lanes clean (stones allowed on outer asphalt verge & ON gravel/dirt trails!)
+        if(nr.sg.surface===`highway`||nr.sg.surface===`sideroad`){
+          if(nr.d<nr.sg.halfW+0.55)return;
+        }else if(!allowOnDirt&&nr.d<nr.sg.halfW-0.35){
+          return;
+        }
+      }
+      let sy=sampleHeightmap(sx,sz);
+      if(sy<LAKE_Y-1.1&&lakeSignedDist(sx,sz)<-10)return;
+      let r=sc*1.12,h=sc*0.52;
+      let stObj={id:smallStoneList.length,x:sx,y:sy-h*0.18,z:sz,sc,r,h,ry,sx:0.92+Zd(sx,sz,953)*0.45,sy:0.55+Zd(sz,sx,967)*0.45,sz:0.88+Zd(sx+3,sz-2,971)*0.42};
+      smallStoneList.push(stObj);
+      addSmallStone(stObj);
+    };
+    // (a) Rich foreground clusters around Spawn Curve verges, meadows & right cliff base (matching reference photo!)
+    for(let k=0;k<280;k++){
+      let sx=-75+Zd(k,1.7,1009)*215,sz=-118+Zd(k,3.1,1013)*195;
+      let sc=0.20+Zd(k,4.7,1019)*0.32;
+      pushSmallStone(sx,sz,sc,Zd(k,6.1,1021)*6.28,!0);
+    }
+    // (a2) Highway roadside verge stones nestled along both shoulders of the sweeping Horizon Highway!
+    for(let k=0;k<hwyPts.length-1;k+=2){
+      let p=hwyPts[k],pN=hwyPts[k+1],dx=pN.x-p.x,dz=pN.z-p.z,l=Math.hypot(dx,dz)||1,rx=-dz/l,rz=dx/l;
+      for(let side of [-1,1]){
+        if(Zd(k,side+4.2,1027)>0.68)continue;
+        let lat=side*(HWY_HALF_W+1.2+Zd(k*2+side,2.1,1029)*5.2);
+        let sc=0.22+Zd(k*3+side,5.7,1030)*0.30;
+        pushSmallStone(p.x+rx*lat,p.z+rz*lat,sc,Zd(k,side+9.1,1032)*6.28,!1);
+      }
+    }
+    // (b) Gravel & dirt rally road stones (embedded directly on & beside trails so rally driving rattles authentically!)
+    for(let sr of secondaryRoads){
+      if(sr.kind===`asphalt`)continue;
+      let pts=sr.pts;
+      for(let k=1;k<pts.length-1;k++){
+        let p=pts[k],pN=pts[k+1],dx=pN.x-p.x,dz=pN.z-p.z,l=Math.hypot(dx,dz)||1,rx=-dz/l,rz=dx/l;
+        for(let j=0;j<2;j++){
+          let lat=(Zd(k*3+j,1.9,1031)*2-1)*(sr.halfW+3.2);
+          let sx=p.x+rx*lat+(Zd(k,j+2.3,1033)-0.5)*2.5;
+          let sz=p.z+rz*lat+(Zd(k,j+4.1,1039)-0.5)*2.5;
+          let sc=0.18+Zd(k*5+j,6.7,1049)*0.24;
+          pushSmallStone(sx,sz,sc,Zd(k+j,7.3,1051)*6.28,!0);
+        }
+      }
+    }
+    // (c) Rocky riverbanks, waterfall gorge & turquoise lake pebble beach!
+    for(let k=0;k<260;k++){
+      if(k<140){
+        let rp=riverPts[Math.min(riverPts.length-1,8+Math.floor(Zd(k,1.3,1061)*98))];
+        let ang=Zd(k,2.7,1063)*Math.PI*2,rad=6+Zd(k,4.1,1069)*19;
+        pushSmallStone(rp.x+Math.cos(ang)*rad,rp.z+Math.sin(ang)*rad,0.22+Zd(k,5.3,1087)*0.36,Zd(k,7.1,1091)*6.28,!0);
+      }else{
+        let ang=Zd(k,1.9,1093)*Math.PI*2,rad=lakeRadiusAt(ang)-4+Zd(k,3.7,1097)*22;
+        pushSmallStone(LAKE_CX+Math.cos(ang)*rad,LAKE_CZ+Math.sin(ang)*rad,0.20+Zd(k,5.9,1103)*0.34,Zd(k,8.3,1109)*6.28,!0);
+      }
+    }
+    // (d) Wide scatter across all sunlit meadows, hillsides & forest floor (1.5 km valley coverage!)
+    for(let k=0;k<720;k++){
+      let ang=Zd(k,1.1,1117)*Math.PI*2,rad=16+Math.sqrt(Zd(k,2.3,1123))*635;
+      let sx=Math.cos(ang)*rad,sz=Math.sin(ang)*rad;
+      let sc=0.20+Zd(k,3.9,1129)*0.34;
+      pushSmallStone(sx,sz,sc,Zd(k,5.7,1151)*6.28,!0);
+    }
+
     // ---- BUILD ALL INSTANCED MESHES (ULTRA-LOW DRAW CALLS!) ----
     // 1. Coconut Palms (Trunk + Full Lush Pinnate Frond Crown + Coconuts)
     if(palmList.length){
@@ -11258,7 +11759,7 @@ function buildFreerideGrandCanyon(e,t){
       grp.add(trInst,crInst);
     }
 
-    // 4. Mossy Weathered Granite Boulders & Warm Golden Cliff Outcrops
+    // 4. Mossy Weathered Granite Boulders, Warm Golden Cliff Outcrops & ~1500+ Smaller Rattling Stones!
     let bGeo=buildMossyGraniteBoulderGeo();
     if(boulderList.length){
       let bInst=new ki(bGeo,boulderMat,boulderList.length);
@@ -11283,6 +11784,24 @@ function buildFreerideGrandCanyon(e,t){
       }
       cInst.castShadow=!0;cInst.receiveShadow=!0;cInst.instanceColor&&(cInst.instanceColor.needsUpdate=!0);
       grp.add(cInst);
+    }
+    if(smallStoneList.length){
+      let smGeo=buildSmallStoneGeo();
+      let smInst=new ki(smGeo,smallRockMat,smallStoneList.length);
+      for(let k=0;k<smallStoneList.length;k++){
+        let s=smallStoneList[k];
+        dm.position.set(s.x,s.y,s.z);
+        dm.rotation.set((Zd(k,1.4,1163)-0.5)*0.32,s.ry,(Zd(k,2.8,1171)-0.5)*0.32);
+        dm.scale.set(s.sc*s.sx,s.sc*s.sy,s.sc*s.sz);
+        dm.updateMatrix();
+        smInst.setMatrixAt(k,dm.matrix);
+        let w=0.72+Zd(k,3.6,1181)*0.36;
+        let warm=Zd(k,4.8,1187);
+        smInst.setColorAt(k,tmpCol.setRGB(w*(0.94+warm*0.14),w*(0.94+warm*0.08),w*(0.88-warm*0.08)));
+      }
+      smInst.castShadow=!0;smInst.receiveShadow=!0;
+      smInst.instanceColor&&(smInst.instanceColor.needsUpdate=!0);
+      grp.add(smInst);
     }
 
     // 5. Lush Meadow Grass Tufts, Bushes & Wildflowers
@@ -11366,14 +11885,15 @@ function buildFreerideGrandCanyon(e,t){
         };
       }
     }
-    // 2. O(1) Bilinear Heightmap Sampling for Open Meadows, Hills, Forest Floor & Lakeshore!
+    // 2. O(1) Bilinear Heightmap Sampling for Open Meadows, Hills, Forest Floor, Lakeshore & Rocky River!
     let h0=sampleHeightmap(x,z);
     let eps=1.1,hx=sampleHeightmap(x+eps,z)-sampleHeightmap(x-eps,z),hz=sampleHeightmap(x,z+eps)-sampleHeightmap(x,z-eps);
     let norm=new G(-hx/(eps*2),1,-hz/(eps*2)).normalize();
-    let inLake=lakeSignedDist(x,z)<8&&h0<LAKE_Y+0.35;
-    // Keep cars safely drivable in shallow shoreline water without sinking into deep lake bed
-    if(inLake&&h0<LAKE_Y-0.95){h0=LAKE_Y-0.95;norm.set(0,1,0);}
-    let zLbl=inLake?`lake`:(h0>19?`hills`:(z<-210?`forest`:`meadow`));
+    let wInfo=sampleWaterAt(x,z);
+    let inLake=wInfo.inWater&&!wInfo.isRiver;
+    // Keep cars safely drivable in turquoise lake shallows & rocky river without sinking underground
+    if(wInfo.inWater&&h0<wInfo.waterY-0.88){h0=wInfo.waterY-0.88;norm.set(0,1,0);}
+    let zLbl=wInfo.inWater?`lake`:(h0>19?`hills`:(z<-210?`forest`:`meadow`));
     return{
       height:h0,roadY:h0,normal:norm,tangent:new G(0,0,-1),right:new G(1,0,0),
       onRoad:!1,surface:`dirt`,zoneLabel:zLbl,lateral:0,rawLateral:0,halfWidth:999,
@@ -11382,7 +11902,8 @@ function buildFreerideGrandCanyon(e,t){
     };
   }
 
-  // ---- 14. O(1) SPATIAL-GRID COLLISIONS (TREES, BOULDERS, CLIFFS, GUARDRAILS, BRIDGES & DEEP LAKE BUOYANCY!) ----
+  // ---- 14. O(1) SPATIAL-GRID COLLISIONS (TREES, BOULDERS, CLIFFS, GUARDRAILS, SMALL-STONE RATTLE & WATER!) ----
+  let stoneCooldowns=new Map(),lastStoneSndAt=0;
   function collideFreeride(st){
     let carR=1.08,px=st.pos.x,py=st.pos.y,pz=st.pos.z;
     let sh=Math.sin(st.heading),ch=Math.cos(st.heading);
@@ -11410,14 +11931,59 @@ function buildFreerideGrandCanyon(e,t){
     let rad=Math.hypot(px,pz);
     if(rad>780)pushOut(-px/rad,-pz/rad,rad-780,`wall`);
 
-    // Gentle deep-lake shoreline pushback (allows driving in turquoise shallows, keeps car out of deep center!)
-    let ld=lakeSignedDist(px,pz);
-    if(ld<-24){
-      let dx=px-LAKE_CX,dz=pz-LAKE_CZ,dl=Math.hypot(dx,dz)||1;
-      st.pos.x+=(dx/dl)*(-24-ld);st.pos.z+=(dz/dl)*(-24-ld);
-      st.vel.multiplyScalar(0.92);
-    }else if(ld<0){
-      st.vel.multiplyScalar(0.985); // Subtle shallow-water splash drag
+    // Hydrodynamic water drag when driving/wading in the Turquoise Alpine Lake or Rocky River (no invisible wall!)
+    if(st.inWater){
+      let wDrag=1.0-Et.clamp(0.012+(st.waterDepth||0)*0.022,0.012,0.036);
+      st.vel.x*=wDrag;st.vel.z*=wDrag;
+    }
+
+    // Per-wheel O(1) Small-Stone Rattle! Driving over small rocks jolts individual wheels, chassis & camera!
+    let hSpd=Math.hypot(st.vel.x,st.vel.z);
+    if(st.grounded&&hSpd>1.2){
+      let nowMs=performance.now();
+      let spdFactor=Et.clamp(hSpd/16,0.28,1.55);
+      let hitCount=0,maxIntensity=0;
+      for(let wi=0;wi<5;wi++){
+        let off=wi<4?kf[wi]:{x:0,z:0};
+        let wx=px+rtX*off.x-fwdX*off.z,wz=pz+rtZ*off.x-fwdZ*off.z;
+        let sx0=Math.floor(wx/STONE_CELL),sz0=Math.floor(wz/STONE_CELL);
+        for(let ox=-1;ox<=1;ox++){
+          for(let oz=-1;oz<=1;oz++){
+            let sArr=stoneGrid.get((sx0+ox)+`,`+(sz0+oz));
+            if(!sArr)continue;
+            for(let k=0;k<sArr.length;k++){
+              let sk=sArr[k];
+              let dx=wx-sk.x,dz=wz-sk.z,hitR=sk.r+(wi<4?0.56:0.52);
+              if(Math.abs(dx)>hitR||Math.abs(dz)>hitR)continue;
+              if(dx*dx+dz*dz>hitR*hitR)continue;
+              let cdKey=(sk.id<<3)|wi;
+              let prevT=stoneCooldowns.get(cdKey)||0;
+              if(nowMs-prevT<220)continue;
+              stoneCooldowns.set(cdKey,nowMs);
+              if(stoneCooldowns.size>512)stoneCooldowns.clear();
+              let intensity=Et.clamp(sk.h*4.4*spdFactor*(wi<4?1.0:0.75),0.26,1.28);
+              hitCount++;
+              if(intensity>maxIntensity)maxIntensity=intensity;
+              // Individual wheel suspension compression + realistic directional chassis pitch/roll/heave rattle!
+              if(wi<4&&st.wheelCompression)st.wheelCompression[wi]=Et.clamp(st.wheelCompression[wi]+sk.h*0.95,-0.22,0.24);
+              let frontSgn=(wi<2)?1:(wi<4?-1:0.5); // Front wheels lift nose (+pitch), rear wheels pitch nose down
+              let sideSgn=wi<4?((wi%2===0)?1:-1):((sk.id&1)?0.6:-0.6); // Left wheels roll right, right wheels roll left
+              st.heaveVel=Et.clamp(st.heaveVel+0.72*intensity,-3.2,3.2);
+              st.joltPitchVel=Et.clamp(st.joltPitchVel+frontSgn*0.60*intensity,-2.6,2.6);
+              st.joltRollVel=Et.clamp(st.joltRollVel+sideSgn*0.86*intensity,-2.8,2.8);
+              st.rockRattle=Math.min(1.0,(st.rockRattle||0)+0.48*intensity);
+              st.ramImpactShake=Math.max(st.ramImpactShake,Math.min(0.44,0.17+0.19*intensity));
+              st.stoneRattleCount=(st.stoneRattleCount||0)+1;
+              // Tiny realistic steering nibble & speed scrub on rougher stones
+              st.vel.x*=0.996;st.vel.z*=0.996;
+            }
+          }
+        }
+      }
+      if(hitCount>0&&nowMs-lastStoneSndAt>62){
+        lastStoneSndAt=nowMs;
+        if(window.__playRockRattle)window.__playRockRattle(maxIntensity);
+      }
     }
 
     // Query only the 3x3 spatial cells around the car!
@@ -11470,7 +12036,13 @@ function buildFreerideGrandCanyon(e,t){
     hazards:{group:new K,update(){},evaluateCar(){return{gripScale:1,lateralCarryBoost:0,windForceX:0,windForceZ:0,activeBadge:``,inRottenHole:!1,impact:null}},reset(){},counts:{}},
     minY:-30,maxY:340,center:new G(0,0,0),
     getSampleAtDistance,getSurfacePoint,sampleGround,collideFreeride,addSkidMark,freerideRoads,
-    update(tNow,dt){for(let fn of animList)fn(tNow,dt);},
+    sampleWaterAt,waterFX,smallStoneCount,stoneGrid,jumpCrests:JUMP_CRESTS,
+    update(tNow,dt,carState,peerState,humState){
+      for(let fn of animList)fn(tNow,dt);
+      if(carState)waterFX.stepActor(carState,dt||0.016,tNow,!1);
+      if(peerState)waterFX.stepActor(peerState,dt||0.016,tNow,!1);
+      if(humState)waterFX.stepActor(humState,dt||0.016,tNow,!0);
+    },
     dispose(){grp.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&(Array.isArray(o.material)?o.material.forEach(m=>m.dispose()):o.material.dispose());});}
   };
 }
@@ -13603,7 +14175,7 @@ function Of(e,t={}){
     }
   };
 }
-var kf=[{x:-.94,z:-1.32},{x:.94,z:-1.32},{x:-.94,z:1.28},{x:.94,z:1.28}];function Af(){let e={pos:new G,vel:new G,heading:0,pitch:0,roll:0,pitchVel:0,rollVel:0,steerAngle:0,grounded:!0,airborne:!1,airTime:0,jumpStartPos:new G,lastJumpMeters:0,maxJumpMeters:0,maxSpeedKmh:0,speedKmh:0,forwardSpeed:0,slipAmount:0,yawVel:0,driftAngle:0,rearSpin:0,driftTransTimer:0,driftPrevSign:0,freerideZone:`highway`,gear:1,braking:!1,wheelSpinDelta:0,wheelCompression:[0,0,0,0],armedJumpIndex:-1,armedJumpPeakS:-1,jumpCooldown:0,inLoop:!1,activeLoopIndex:-1,loopTheta:0,loopLat:0,loopSpeed:0,loopYaw:0,loopCompleted:!1,loopDone:[],inCorkscrew:!1,corkIndex:-1,corkU:0,corkLat:0,corkSpeed:0,corkYaw:0,corkCompleted:[],corkDetachCooldown:0,loopQuat:new Dt,loopUp:new G(0,1,0),loopForward:new G(0,0,-1),hazardHitCooldown:0,activeHazardBadge:``,justHitHazard:null,heave:0,heaveVel:0,joltPitch:0,joltPitchVel:0,joltRoll:0,joltRollVel:0,prevGroundY:0,smoothSlopeVy:0,sampleIndex:12,s:20,lastSafeS:20,lateral:0,onRoad:!0,isAbyssFall:!1,fallTimer:0,offTrackTimer:0,wrongWay:!1,loopDetachCooldown:0,ejectReason:``,tumblePitchVel:0,tumbleRollVel:0,ramDriftTimer:0,ramYawVel:0,ramImpactShake:0,ramFlashTimer:0,justLandedIntensity:0,justFinishedJumpMeters:0,justCompletedLoop:!1,justEjectedReason:``,didRespawn:!1,crashEvents:[],dmgRef:null};function t(t,n,r=!1,i=0){let a=Math.max(8,Math.min(t.totalLength-18,n));if(t.corkscrews)for(let e of t.corkscrews)a>=e.startS-4&&a<=e.endS+4&&(a=Math.max(8,e.startS-18));let o=t.getSurfacePoint(a,i);e.pos.copy(o.point),e.vel.set(0,0,0),e.yawVel=0,e.driftAngle=0,e.rearSpin=0,e.driftTransTimer=0,e.driftPrevSign=0,e.heading=Math.atan2(-o.tangent.x,-o.tangent.z),e.pitch=Math.atan2(o.tangent.y,Math.hypot(o.tangent.x,o.tangent.z)),e.roll=0,e.pitchVel=0,e.rollVel=0,e.steerAngle=0,e.grounded=!0,e.airborne=!1,e.airTime=0,e.armedJumpIndex=-1,e.armedJumpPeakS=-1,e.jumpCooldown=0,e.inLoop=!1,e.activeLoopIndex=-1,e.loopTheta=0,e.loopLat=0,e.loopSpeed=0,e.loopYaw=0,e.loopDriftVel=0,e.loopCompleted=t.loop?a>t.loop.entryS+10:!1,e.loopDone=(t.loops||[]).map(lp=>a>lp.entryS+10),e.inCorkscrew=!1,e.corkIndex=-1,e.corkU=0,e.corkLat=0,e.corkSpeed=0,e.corkYaw=0,e.corkDriftVel=0,e.corkCompleted=(t.corkscrews||[]).map(e=>a>e.endS+4),e.corkDetachCooldown=0,e.hazardHitCooldown=0,e.activeHazardBadge=``,e.justHitHazard=null,e.loopUp.set(0,1,0),e.loopForward.set(-Math.sin(e.heading),0,-Math.cos(e.heading)),e.heave=0,e.heaveVel=0,e.joltPitch=0,e.joltPitchVel=0,e.joltRoll=0,e.joltRollVel=0,e.prevGroundY=o.point.y,e.smoothSlopeVy=0,e.s=a,e.lastSafeS=a,e.sampleIndex=Math.round(o.t*(t.samples.length-1)),e.lateral=i,e.onRoad=!0,e.isAbyssFall=!1,e.fallTimer=0,e.offTrackTimer=0,e.wrongWay=!1,e.loopDetachCooldown=0,e.ejectReason=``,e.justEjectedReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0,e.speedKmh=0,e.forwardSpeed=0,e.slipAmount=0,e.gear=1,e.wheelCompression=[0,0,0,0],e.ramDriftTimer=0,e.ramYawVel=0,e.ramImpactShake=0,e.ramFlashTimer=0,r||(e.lastJumpMeters=0,e.maxJumpMeters=0,e.maxSpeedKmh=0)}function n(t,n,r){let i=(r.loops&&e.activeLoopIndex>=0&&r.loops[e.activeLoopIndex])||r.loop,a=r.definition.gravity<5,o=+!!n.throttle,s=+!!n.brake,c=+!!n.left-!!n.right;e.steerAngle+=(c*.38-e.steerAngle)*Math.min(1,t*10),e.braking=s>0,e.grounded=!0,e.airborne=!1,e.slipAmount=0;let l=Math.sin(e.loopTheta),u=o>0?a?22:28.5:-3.5,d=s>0?34:0,f=l*(a?5.2:14.5);e.loopSpeed+=(u-d-f)*t,e.loopSpeed=Math.max(0,Math.min(55,e.loopSpeed));e.loopYaw=Et.clamp(e.loopYaw+e.steerAngle*2.35*Math.min(1,e.loopSpeed/9)*t,-1.15,1.15);e.loopDriftVel=(e.loopDriftVel||0)*Math.exp(-5.2*t);let cy=Math.cos(e.loopYaw),sy=Math.sin(e.loopYaw);e.loopLat+=(-e.loopSpeed*sy+e.loopDriftVel)*t,e.loopTheta+=e.loopSpeed*Math.max(.18,cy)/i.radius*t;if(r.definition.id===`aquarium`&&Math.abs(e.loopLat)>i.halfW-.78){e.loopLat=Math.sign(e.loopLat)*(i.halfW-.78);e.loopDriftVel*=-.25;e.loopYaw*=.65;}if(r.definition.id!==`aquarium`&&Math.abs(e.loopLat)>i.halfW-.65&&e.loopTheta>.005&&e.loopTheta<Math.PI*1.98){let sgn=e.loopLat>=0?1:-1,fr=i.getFrame(e.loopTheta,sgn*i.halfW);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inLoop=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.loopDetachCooldown=3.2,e.ejectReason=`loop`,e.justEjectedReason=`loop`,e.pos.copy(fr.pos).addScaledVector(fr.right,sgn*.85),e.vel.copy(cf).multiplyScalar(e.loopSpeed*.94).addScaledVector(fr.right,sgn*5.5),e.heading=Math.atan2(-e.vel.x,-e.vel.z),e.pitch=Et.clamp(Math.atan2(e.vel.y,Math.max(4,Math.hypot(e.vel.x,e.vel.z))),-.8,.8),e.roll=sgn*.55,e.tumblePitchVel=.7,e.tumbleRollVel=sgn*3,e.isAbyssFall=!0,e.fallTimer=2.15;return}let m=Math.max(.28,-Math.cos(e.loopTheta)),h=(a?13.5:19.5)*Math.sqrt(m);if(r.definition.id===`aquarium`){if(o>0&&e.loopSpeed<h+2.5)e.loopSpeed=h+2.5;else if(e.loopSpeed<0.8&&e.loopTheta>0.02){e.loopSpeed=-Math.max(8,Math.abs(e.loopSpeed));if(e.loopTheta<=0.04){let fr=i.getFrame(0,e.loopLat);e.inLoop=!1,e.activeLoopIndex=-1,e.grounded=!0,e.airborne=!1,e.loopDetachCooldown=1.2,e.pos.copy(fr.pos),e.vel.copy(i.loopFwd).multiplyScalar(-6),e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z),e.pitch=0,e.roll=0;return}}}else if(e.loopTheta>Math.PI*.36&&e.loopTheta<Math.PI*1.6&&e.loopSpeed<h){let fr=i.getFrame(e.loopTheta,e.loopLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inLoop=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.loopDetachCooldown=3.2,e.ejectReason=`loop`,e.justEjectedReason=`loop`,e.pos.copy(fr.pos).addScaledVector(fr.normal,.5),e.vel.copy(cf).multiplyScalar(e.loopSpeed),e.vel.y-=2.4,e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw,e.pitch=.3,e.roll=(e.loopLat>=0?1:-1)*1.25,e.tumblePitchVel=-1.4,e.tumbleRollVel=(e.loopLat>=0?1:-1)*2.5,e.isAbyssFall=!0,e.fallTimer=2.1;return}if(e.loopSpeed<.8&&e.loopTheta<Math.PI*.44){let fr=i.getFrame(e.loopTheta,e.loopLat);let isAqL=r.definition.id===`aquarium`;e.inLoop=!1,e.activeLoopIndex=-1,e.grounded=isAqL,e.airborne=!isAqL,e.loopDetachCooldown=1.4,e.pos.copy(isAqL?i.getFrame(0,e.loopLat).pos:fr.pos),e.vel.copy(i.loopFwd).multiplyScalar(-5.5),e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw,e.pitch=0,e.roll=0;return}if(e.loopTheta>=Math.PI*2){let fr=i.getFrame(Math.PI*2,e.loopLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy).normalize();e.inLoop=!1,e.loopCompleted=!0,e.activeLoopIndex>=0&&(e.loopDone[e.activeLoopIndex]=!0),e.activeLoopIndex=-1,e.justCompletedLoop=!0,e.grounded=!0,e.airborne=!1,e.pos.copy(fr.pos).addScaledVector(cf,.25),e.vel.copy(cf).multiplyScalar(e.loopSpeed),e.heading=Math.atan2(-cf.x,-cf.z),e.pitch=0,e.roll=0,e.prevGroundY=e.pos.y,e.smoothSlopeVy=0,e.s=i.entryS+2,e.lastSafeS=i.entryS+4,e.jumpCooldown=.35;return}let g=i.getFrame(e.loopTheta,e.loopLat);let carFwd=g.tangent.clone().multiplyScalar(cy).addScaledVector(g.right,-sy).normalize();let carRight=g.right.clone().multiplyScalar(cy).addScaledVector(g.tangent,sy).normalize();e.pos.copy(g.pos),e.vel.copy(carFwd).multiplyScalar(e.loopSpeed),e.loopUp.copy(g.normal),e.loopForward.copy(carFwd);let _=new Zt().makeBasis(carRight,g.normal,carFwd.clone().negate());e.loopQuat.setFromRotationMatrix(_),e.heave=Et.lerp(e.heave,-.055,Math.min(1,t*8)),e.joltPitch=Et.lerp(e.joltPitch,.02,Math.min(1,t*8)),e.joltRoll=Et.lerp(e.joltRoll,-c*.05,Math.min(1,t*8)),e.wheelCompression=[.04,.04,.04,.04],e.s=i.entryS,e.forwardSpeed=e.loopSpeed,e.speedKmh=e.loopSpeed*3.6,e.speedKmh>e.maxSpeedKmh&&(e.maxSpeedKmh=e.speedKmh),e.wheelSpinDelta=e.loopSpeed/.4*t,e.gear=e.speedKmh<68?2:e.speedKmh<104?3:e.speedKmh<138?4:5,e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw}function r(t,n,r){let i=r.corkscrews&&r.corkscrews[e.corkIndex];if(!i){e.inCorkscrew=!1;return}let a=r.definition.gravity<5,o=+!!n.throttle,s=+!!n.brake,c=+!!n.left-!!n.right;e.steerAngle+=(c*.38-e.steerAngle)*Math.min(1,t*10),e.braking=s>0,e.grounded=!0,e.airborne=!1,e.slipAmount=0,e.activeHazardBadge=``;let l=i.getFrame(e.corkU,e.corkLat),u=l.tangent.y,d=a?43:45.5,f=Math.max(.18,1-(Math.max(0,e.corkSpeed)/d)**1.65),p=o>0?(a?22:28.5)*f:-3.2,m=s>0?34:0,h=u*(a?4.8:13);e.corkSpeed+=(p-m-h-e.corkSpeed*.16)*t,e.corkSpeed=Math.max(0,Math.min(d,e.corkSpeed));e.corkYaw=Et.clamp(e.corkYaw+e.steerAngle*2.35*Math.min(1,e.corkSpeed/9)*t,-1.15,1.15);e.corkDriftVel=(e.corkDriftVel||0)*Math.exp(-5.2*t);let cy=Math.cos(e.corkYaw),sy=Math.sin(e.corkYaw);e.corkLat+=(-e.corkSpeed*sy+e.corkDriftVel)*t,e.corkU+=e.corkSpeed*Math.max(.18,cy)/Math.max(20,l.dsDu)*t;if(Math.abs(e.corkLat)>i.halfW-.65&&e.corkU>.005&&e.corkU<.99){let sgn=e.corkLat>=0?1:-1,fr=i.getFrame(e.corkU,sgn*i.halfW);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inCorkscrew=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.corkDetachCooldown=3,e.ejectReason=`corkscrew`,e.justEjectedReason=`corkscrew`,e.pos.copy(fr.pos).addScaledVector(fr.right,sgn*.85),e.vel.copy(cf).multiplyScalar(e.corkSpeed*.94).addScaledVector(fr.right,sgn*5.5),e.heading=Math.atan2(-e.vel.x,-e.vel.z),e.pitch=Et.clamp(Math.atan2(e.vel.y,Math.max(4,Math.hypot(e.vel.x,e.vel.z))),-.8,.8),e.roll=sgn*.6,e.tumblePitchVel=.6,e.tumbleRollVel=sgn*3.1,e.isAbyssFall=!0,e.fallTimer=2.1;return}let _=Math.cos(l.phi);if(_<-.25&&e.corkU>.25&&e.corkU<.75){let minSpd=(a?11.5:16.5)*Math.sqrt(Math.max(.3,-_));if(e.corkSpeed<minSpd){let cf=l.tangent.clone().multiplyScalar(cy).addScaledVector(l.right,-sy);e.inCorkscrew=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.corkDetachCooldown=3,e.ejectReason=`corkscrew`,e.justEjectedReason=`corkscrew`,e.pos.copy(l.pos).addScaledVector(l.normal,.55),e.vel.copy(cf).multiplyScalar(e.corkSpeed),e.vel.y-=2.5,e.heading=Math.atan2(-i.axisFwd.x,-i.axisFwd.z)+e.corkYaw,e.pitch=.28,e.roll=i.dir*1.4,e.tumblePitchVel=-1.2,e.tumbleRollVel=i.dir*2.6,e.isAbyssFall=!0,e.fallTimer=2.05;return}}if(e.corkU>=1){let fr=i.getFrame(1,e.corkLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy).normalize();e.inCorkscrew=!1,e.corkCompleted[e.corkIndex]=!0,e.corkIndex=-1,e.grounded=!0,e.airborne=!1,e.pos.copy(fr.pos).addScaledVector(cf,.25),e.vel.copy(cf).multiplyScalar(e.corkSpeed),e.heading=Math.atan2(-cf.x,-cf.z),e.pitch=Math.atan2(cf.y,Math.hypot(cf.x,cf.z)),e.roll=0,e.prevGroundY=e.pos.y,e.smoothSlopeVy=0,e.s=i.endS+1.6,e.lastSafeS=i.endS+4,e.jumpCooldown=.3;return}let v=i.getFrame(e.corkU,e.corkLat);let carFwd=v.tangent.clone().multiplyScalar(cy).addScaledVector(v.right,-sy).normalize();let carRight=v.right.clone().multiplyScalar(cy).addScaledVector(v.tangent,sy).normalize();e.pos.copy(v.pos),e.vel.copy(carFwd).multiplyScalar(e.corkSpeed),e.loopUp.copy(v.normal),e.loopForward.copy(carFwd);let y=new Zt().makeBasis(carRight,v.normal,carFwd.clone().negate());e.loopQuat.setFromRotationMatrix(y),e.heave=Et.lerp(e.heave,-.048,Math.min(1,t*8)),e.joltPitch=Et.lerp(e.joltPitch,.015,Math.min(1,t*8)),e.joltRoll=Et.lerp(e.joltRoll,-c*.05,Math.min(1,t*8)),e.wheelCompression=[.035,.035,.035,.035],e.s=Et.lerp(i.startS,i.endS,e.corkU),e.forwardSpeed=e.corkSpeed,e.speedKmh=e.corkSpeed*3.6,e.speedKmh>e.maxSpeedKmh&&(e.maxSpeedKmh=e.speedKmh),e.wheelSpinDelta=e.corkSpeed/.4*t,e.gear=e.speedKmh<68?2:e.speedKmh<104?3:e.speedKmh<138?4:5,e.heading=Math.atan2(-i.axisFwd.x,-i.axisFwd.z)+e.corkYaw}function i(i,a,o){if(e.justLandedIntensity=0,e.justFinishedJumpMeters=0,e.justCompletedLoop=!1,e.justEjectedReason=``,e.justHitHazard=null,e.activeHazardBadge=``,e.didRespawn=!1,e.crashEvents.length=0,e.jumpCooldown>0&&(e.jumpCooldown-=i),e.loopDetachCooldown>0&&(e.loopDetachCooldown-=i),e.corkDetachCooldown>0&&(e.corkDetachCooldown-=i),e.hazardHitCooldown>0&&(e.hazardHitCooldown-=i),e.ramDriftTimer>0&&(e.ramDriftTimer=Math.max(0,e.ramDriftTimer-i)),e.ramFlashTimer>0&&(e.ramFlashTimer=Math.max(0,e.ramFlashTimer-i)),e.ramImpactShake*=Math.exp(-10*i),e.ramYawVel*=Math.exp(-4.8*i),e.inLoop&&((o.loops&&o.loops.length)||o.loop)){n(i,a,o);return}if(e.inCorkscrew&&o.corkscrews){r(i,a,o);return}let c=o.definition.gravity,s=c<5,l=Math.sin(e.heading),u=Math.cos(e.heading),d=new G(-l,0,-u),f=new G(u,0,-l),p=(+!!a.left-!!a.right)*(.62-Math.min(1,Math.abs(e.forwardSpeed)/44)*.22);e.steerAngle+=(p-e.steerAngle)*Math.min(1,i*13);let m=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(e.sampleIndex=m.sampleIndex,e.s=m.s,e.lateral=m.lateral,e.onRoad=m.onRoad,o.loop&&m.s<o.loop.entryS-18&&(e.loopCompleted=!1),o.loops&&o.loops.forEach((lp,li)=>{m.s<lp.entryS-18&&(e.loopDone[li]=!1)}),o.corkscrews)for(let t=0;t<o.corkscrews.length;t++)m.s<o.corkscrews[t].startS-16&&(e.corkCompleted[t]=!1);if(m.onRoad&&!m.isCorkscrew&&e.grounded&&!e.isAbyssFall&&Math.abs(m.lateral)<m.halfWidth*.85){let t=Math.max(o.startS-4,m.s-6),n=!(o.loops&&o.loops.some(lp=>Math.abs(t-lp.entryS)<=8));if(n&&o.corkscrews){for(let e of o.corkscrews)if(t>=e.startS-6&&t<=e.endS+6){n=!1;break}}n&&(e.lastSafeS=t)}let h=o.hazards?o.hazards.evaluateCar(e,i):null;if(h){if(e.activeHazardBadge=h.activeBadge||``,h.impact){let t=h.impact;e.hazardHitCooldown=.85,e.justHitHazard=t,e.vel.x=e.vel.x*t.speedKeep+t.knockX,e.vel.z=e.vel.z*t.speedKeep+t.knockZ,t.knockY>.5&&(e.vel.y=Math.max(e.vel.y,t.knockY),e.pos.y+=.14,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos)),e.ramYawVel=Et.clamp(e.ramYawVel+t.yawKick,-1.25,1.25),e.ramDriftTimer=Math.max(e.ramDriftTimer,.58),e.ramImpactShake=Math.max(e.ramImpactShake,.92),e.joltPitchVel-=1.25,e.joltRollVel+=Math.sign(t.yawKick||1)*2.4;
+var kf=[{x:-.94,z:-1.32},{x:.94,z:-1.32},{x:-.94,z:1.28},{x:.94,z:1.28}];function Af(){let e={pos:new G,vel:new G,heading:0,pitch:0,roll:0,pitchVel:0,rollVel:0,steerAngle:0,grounded:!0,airborne:!1,airTime:0,jumpStartPos:new G,lastJumpMeters:0,maxJumpMeters:0,maxSpeedKmh:0,speedKmh:0,forwardSpeed:0,slipAmount:0,yawVel:0,driftAngle:0,rearSpin:0,driftTransTimer:0,driftPrevSign:0,freerideZone:`highway`,gear:1,braking:!1,wheelSpinDelta:0,wheelCompression:[0,0,0,0],armedJumpIndex:-1,armedJumpPeakS:-1,jumpCooldown:0,inLoop:!1,activeLoopIndex:-1,loopTheta:0,loopLat:0,loopSpeed:0,loopYaw:0,loopCompleted:!1,loopDone:[],inCorkscrew:!1,corkIndex:-1,corkU:0,corkLat:0,corkSpeed:0,corkYaw:0,corkCompleted:[],corkDetachCooldown:0,loopQuat:new Dt,loopUp:new G(0,1,0),loopForward:new G(0,0,-1),hazardHitCooldown:0,activeHazardBadge:``,justHitHazard:null,heave:0,heaveVel:0,joltPitch:0,joltPitchVel:0,joltRoll:0,joltRollVel:0,prevGroundY:0,smoothSlopeVy:0,peakRampVy:0,peakRampTimer:0,rockRattle:0,stoneRattleCount:0,inWater:!1,waterDepth:0,sampleIndex:12,s:20,lastSafeS:20,lateral:0,onRoad:!0,isAbyssFall:!1,fallTimer:0,offTrackTimer:0,wrongWay:!1,loopDetachCooldown:0,ejectReason:``,tumblePitchVel:0,tumbleRollVel:0,ramDriftTimer:0,ramYawVel:0,ramImpactShake:0,ramFlashTimer:0,justLandedIntensity:0,justFinishedJumpMeters:0,justCompletedLoop:!1,justEjectedReason:``,didRespawn:!1,crashEvents:[],dmgRef:null};function t(t,n,r=!1,i=0){let a=Math.max(8,Math.min(t.totalLength-18,n));if(t.corkscrews)for(let e of t.corkscrews)a>=e.startS-4&&a<=e.endS+4&&(a=Math.max(8,e.startS-18));let o=t.getSurfacePoint(a,i);e.pos.copy(o.point),e.vel.set(0,0,0),e.yawVel=0,e.driftAngle=0,e.rearSpin=0,e.driftTransTimer=0,e.driftPrevSign=0,e.heading=Math.atan2(-o.tangent.x,-o.tangent.z),e.pitch=Math.atan2(o.tangent.y,Math.hypot(o.tangent.x,o.tangent.z)),e.roll=0,e.pitchVel=0,e.rollVel=0,e.steerAngle=0,e.grounded=!0,e.airborne=!1,e.airTime=0,e.armedJumpIndex=-1,e.armedJumpPeakS=-1,e.jumpCooldown=0,e.inLoop=!1,e.activeLoopIndex=-1,e.loopTheta=0,e.loopLat=0,e.loopSpeed=0,e.loopYaw=0,e.loopDriftVel=0,e.loopCompleted=t.loop?a>t.loop.entryS+10:!1,e.loopDone=(t.loops||[]).map(lp=>a>lp.entryS+10),e.inCorkscrew=!1,e.corkIndex=-1,e.corkU=0,e.corkLat=0,e.corkSpeed=0,e.corkYaw=0,e.corkDriftVel=0,e.corkCompleted=(t.corkscrews||[]).map(e=>a>e.endS+4),e.corkDetachCooldown=0,e.hazardHitCooldown=0,e.activeHazardBadge=``,e.justHitHazard=null,e.loopUp.set(0,1,0),e.loopForward.set(-Math.sin(e.heading),0,-Math.cos(e.heading)),e.heave=0,e.heaveVel=0,e.joltPitch=0,e.joltPitchVel=0,e.joltRoll=0,e.joltRollVel=0,e.prevGroundY=o.point.y,e.smoothSlopeVy=0,e.peakRampVy=0,e.peakRampTimer=0,e.rockRattle=0,e.inWater=!1,e.waterDepth=0,e.s=a,e.lastSafeS=a,e.sampleIndex=Math.round(o.t*(t.samples.length-1)),e.lateral=i,e.onRoad=!0,e.isAbyssFall=!1,e.fallTimer=0,e.offTrackTimer=0,e.wrongWay=!1,e.loopDetachCooldown=0,e.ejectReason=``,e.justEjectedReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0,e.speedKmh=0,e.forwardSpeed=0,e.slipAmount=0,e.gear=1,e.wheelCompression=[0,0,0,0],e.ramDriftTimer=0,e.ramYawVel=0,e.ramImpactShake=0,e.ramFlashTimer=0,r||(e.lastJumpMeters=0,e.maxJumpMeters=0,e.maxSpeedKmh=0)}function n(t,n,r){let i=(r.loops&&e.activeLoopIndex>=0&&r.loops[e.activeLoopIndex])||r.loop,a=r.definition.gravity<5,o=+!!n.throttle,s=+!!n.brake,c=+!!n.left-!!n.right;e.steerAngle+=(c*.38-e.steerAngle)*Math.min(1,t*10),e.braking=s>0,e.grounded=!0,e.airborne=!1,e.slipAmount=0;let l=Math.sin(e.loopTheta),u=o>0?a?22:28.5:-3.5,d=s>0?34:0,f=l*(a?5.2:14.5);e.loopSpeed+=(u-d-f)*t,e.loopSpeed=Math.max(0,Math.min(55,e.loopSpeed));e.loopYaw=Et.clamp(e.loopYaw+e.steerAngle*2.35*Math.min(1,e.loopSpeed/9)*t,-1.15,1.15);e.loopDriftVel=(e.loopDriftVel||0)*Math.exp(-5.2*t);let cy=Math.cos(e.loopYaw),sy=Math.sin(e.loopYaw);e.loopLat+=(-e.loopSpeed*sy+e.loopDriftVel)*t,e.loopTheta+=e.loopSpeed*Math.max(.18,cy)/i.radius*t;if(r.definition.id===`aquarium`&&Math.abs(e.loopLat)>i.halfW-.78){e.loopLat=Math.sign(e.loopLat)*(i.halfW-.78);e.loopDriftVel*=-.25;e.loopYaw*=.65;}if(r.definition.id!==`aquarium`&&Math.abs(e.loopLat)>i.halfW-.65&&e.loopTheta>.005&&e.loopTheta<Math.PI*1.98){let sgn=e.loopLat>=0?1:-1,fr=i.getFrame(e.loopTheta,sgn*i.halfW);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inLoop=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.loopDetachCooldown=3.2,e.ejectReason=`loop`,e.justEjectedReason=`loop`,e.pos.copy(fr.pos).addScaledVector(fr.right,sgn*.85),e.vel.copy(cf).multiplyScalar(e.loopSpeed*.94).addScaledVector(fr.right,sgn*5.5),e.heading=Math.atan2(-e.vel.x,-e.vel.z),e.pitch=Et.clamp(Math.atan2(e.vel.y,Math.max(4,Math.hypot(e.vel.x,e.vel.z))),-.8,.8),e.roll=sgn*.55,e.tumblePitchVel=.7,e.tumbleRollVel=sgn*3,e.isAbyssFall=!0,e.fallTimer=2.15;return}let m=Math.max(.28,-Math.cos(e.loopTheta)),h=(a?13.5:19.5)*Math.sqrt(m);if(r.definition.id===`aquarium`){if(o>0&&e.loopSpeed<h+2.5)e.loopSpeed=h+2.5;else if(e.loopSpeed<0.8&&e.loopTheta>0.02){e.loopSpeed=-Math.max(8,Math.abs(e.loopSpeed));if(e.loopTheta<=0.04){let fr=i.getFrame(0,e.loopLat);e.inLoop=!1,e.activeLoopIndex=-1,e.grounded=!0,e.airborne=!1,e.loopDetachCooldown=1.2,e.pos.copy(fr.pos),e.vel.copy(i.loopFwd).multiplyScalar(-6),e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z),e.pitch=0,e.roll=0;return}}}else if(e.loopTheta>Math.PI*.36&&e.loopTheta<Math.PI*1.6&&e.loopSpeed<h){let fr=i.getFrame(e.loopTheta,e.loopLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inLoop=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.loopDetachCooldown=3.2,e.ejectReason=`loop`,e.justEjectedReason=`loop`,e.pos.copy(fr.pos).addScaledVector(fr.normal,.5),e.vel.copy(cf).multiplyScalar(e.loopSpeed),e.vel.y-=2.4,e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw,e.pitch=.3,e.roll=(e.loopLat>=0?1:-1)*1.25,e.tumblePitchVel=-1.4,e.tumbleRollVel=(e.loopLat>=0?1:-1)*2.5,e.isAbyssFall=!0,e.fallTimer=2.1;return}if(e.loopSpeed<.8&&e.loopTheta<Math.PI*.44){let fr=i.getFrame(e.loopTheta,e.loopLat);let isAqL=r.definition.id===`aquarium`;e.inLoop=!1,e.activeLoopIndex=-1,e.grounded=isAqL,e.airborne=!isAqL,e.loopDetachCooldown=1.4,e.pos.copy(isAqL?i.getFrame(0,e.loopLat).pos:fr.pos),e.vel.copy(i.loopFwd).multiplyScalar(-5.5),e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw,e.pitch=0,e.roll=0;return}if(e.loopTheta>=Math.PI*2){let fr=i.getFrame(Math.PI*2,e.loopLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy).normalize();e.inLoop=!1,e.loopCompleted=!0,e.activeLoopIndex>=0&&(e.loopDone[e.activeLoopIndex]=!0),e.activeLoopIndex=-1,e.justCompletedLoop=!0,e.grounded=!0,e.airborne=!1,e.pos.copy(fr.pos).addScaledVector(cf,.25),e.vel.copy(cf).multiplyScalar(e.loopSpeed),e.heading=Math.atan2(-cf.x,-cf.z),e.pitch=0,e.roll=0,e.prevGroundY=e.pos.y,e.smoothSlopeVy=0,e.s=i.entryS+2,e.lastSafeS=i.entryS+4,e.jumpCooldown=.35;return}let g=i.getFrame(e.loopTheta,e.loopLat);let carFwd=g.tangent.clone().multiplyScalar(cy).addScaledVector(g.right,-sy).normalize();let carRight=g.right.clone().multiplyScalar(cy).addScaledVector(g.tangent,sy).normalize();e.pos.copy(g.pos),e.vel.copy(carFwd).multiplyScalar(e.loopSpeed),e.loopUp.copy(g.normal),e.loopForward.copy(carFwd);let _=new Zt().makeBasis(carRight,g.normal,carFwd.clone().negate());e.loopQuat.setFromRotationMatrix(_),e.heave=Et.lerp(e.heave,-.055,Math.min(1,t*8)),e.joltPitch=Et.lerp(e.joltPitch,.02,Math.min(1,t*8)),e.joltRoll=Et.lerp(e.joltRoll,-c*.05,Math.min(1,t*8)),e.wheelCompression=[.04,.04,.04,.04],e.s=i.entryS,e.forwardSpeed=e.loopSpeed,e.speedKmh=e.loopSpeed*3.6,e.speedKmh>e.maxSpeedKmh&&(e.maxSpeedKmh=e.speedKmh),e.wheelSpinDelta=e.loopSpeed/.4*t,e.gear=e.speedKmh<68?2:e.speedKmh<104?3:e.speedKmh<138?4:5,e.heading=Math.atan2(-i.loopFwd.x,-i.loopFwd.z)+e.loopYaw}function r(t,n,r){let i=r.corkscrews&&r.corkscrews[e.corkIndex];if(!i){e.inCorkscrew=!1;return}let a=r.definition.gravity<5,o=+!!n.throttle,s=+!!n.brake,c=+!!n.left-!!n.right;e.steerAngle+=(c*.38-e.steerAngle)*Math.min(1,t*10),e.braking=s>0,e.grounded=!0,e.airborne=!1,e.slipAmount=0,e.activeHazardBadge=``;let l=i.getFrame(e.corkU,e.corkLat),u=l.tangent.y,d=a?43:45.5,f=Math.max(.18,1-(Math.max(0,e.corkSpeed)/d)**1.65),p=o>0?(a?22:28.5)*f:-3.2,m=s>0?34:0,h=u*(a?4.8:13);e.corkSpeed+=(p-m-h-e.corkSpeed*.16)*t,e.corkSpeed=Math.max(0,Math.min(d,e.corkSpeed));e.corkYaw=Et.clamp(e.corkYaw+e.steerAngle*2.35*Math.min(1,e.corkSpeed/9)*t,-1.15,1.15);e.corkDriftVel=(e.corkDriftVel||0)*Math.exp(-5.2*t);let cy=Math.cos(e.corkYaw),sy=Math.sin(e.corkYaw);e.corkLat+=(-e.corkSpeed*sy+e.corkDriftVel)*t,e.corkU+=e.corkSpeed*Math.max(.18,cy)/Math.max(20,l.dsDu)*t;if(Math.abs(e.corkLat)>i.halfW-.65&&e.corkU>.005&&e.corkU<.99){let sgn=e.corkLat>=0?1:-1,fr=i.getFrame(e.corkU,sgn*i.halfW);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy);e.inCorkscrew=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.corkDetachCooldown=3,e.ejectReason=`corkscrew`,e.justEjectedReason=`corkscrew`,e.pos.copy(fr.pos).addScaledVector(fr.right,sgn*.85),e.vel.copy(cf).multiplyScalar(e.corkSpeed*.94).addScaledVector(fr.right,sgn*5.5),e.heading=Math.atan2(-e.vel.x,-e.vel.z),e.pitch=Et.clamp(Math.atan2(e.vel.y,Math.max(4,Math.hypot(e.vel.x,e.vel.z))),-.8,.8),e.roll=sgn*.6,e.tumblePitchVel=.6,e.tumbleRollVel=sgn*3.1,e.isAbyssFall=!0,e.fallTimer=2.1;return}let _=Math.cos(l.phi);if(_<-.25&&e.corkU>.25&&e.corkU<.75){let minSpd=(a?11.5:16.5)*Math.sqrt(Math.max(.3,-_));if(e.corkSpeed<minSpd){let cf=l.tangent.clone().multiplyScalar(cy).addScaledVector(l.right,-sy);e.inCorkscrew=!1,e.grounded=!1,e.airborne=!0,e.airTime=0,e.corkDetachCooldown=3,e.ejectReason=`corkscrew`,e.justEjectedReason=`corkscrew`,e.pos.copy(l.pos).addScaledVector(l.normal,.55),e.vel.copy(cf).multiplyScalar(e.corkSpeed),e.vel.y-=2.5,e.heading=Math.atan2(-i.axisFwd.x,-i.axisFwd.z)+e.corkYaw,e.pitch=.28,e.roll=i.dir*1.4,e.tumblePitchVel=-1.2,e.tumbleRollVel=i.dir*2.6,e.isAbyssFall=!0,e.fallTimer=2.05;return}}if(e.corkU>=1){let fr=i.getFrame(1,e.corkLat);let cf=fr.tangent.clone().multiplyScalar(cy).addScaledVector(fr.right,-sy).normalize();e.inCorkscrew=!1,e.corkCompleted[e.corkIndex]=!0,e.corkIndex=-1,e.grounded=!0,e.airborne=!1,e.pos.copy(fr.pos).addScaledVector(cf,.25),e.vel.copy(cf).multiplyScalar(e.corkSpeed),e.heading=Math.atan2(-cf.x,-cf.z),e.pitch=Math.atan2(cf.y,Math.hypot(cf.x,cf.z)),e.roll=0,e.prevGroundY=e.pos.y,e.smoothSlopeVy=0,e.s=i.endS+1.6,e.lastSafeS=i.endS+4,e.jumpCooldown=.3;return}let v=i.getFrame(e.corkU,e.corkLat);let carFwd=v.tangent.clone().multiplyScalar(cy).addScaledVector(v.right,-sy).normalize();let carRight=v.right.clone().multiplyScalar(cy).addScaledVector(v.tangent,sy).normalize();e.pos.copy(v.pos),e.vel.copy(carFwd).multiplyScalar(e.corkSpeed),e.loopUp.copy(v.normal),e.loopForward.copy(carFwd);let y=new Zt().makeBasis(carRight,v.normal,carFwd.clone().negate());e.loopQuat.setFromRotationMatrix(y),e.heave=Et.lerp(e.heave,-.048,Math.min(1,t*8)),e.joltPitch=Et.lerp(e.joltPitch,.015,Math.min(1,t*8)),e.joltRoll=Et.lerp(e.joltRoll,-c*.05,Math.min(1,t*8)),e.wheelCompression=[.035,.035,.035,.035],e.s=Et.lerp(i.startS,i.endS,e.corkU),e.forwardSpeed=e.corkSpeed,e.speedKmh=e.corkSpeed*3.6,e.speedKmh>e.maxSpeedKmh&&(e.maxSpeedKmh=e.speedKmh),e.wheelSpinDelta=e.corkSpeed/.4*t,e.gear=e.speedKmh<68?2:e.speedKmh<104?3:e.speedKmh<138?4:5,e.heading=Math.atan2(-i.axisFwd.x,-i.axisFwd.z)+e.corkYaw}function i(i,a,o){if(e.justLandedIntensity=0,e.justFinishedJumpMeters=0,e.justCompletedLoop=!1,e.justEjectedReason=``,e.justHitHazard=null,e.activeHazardBadge=``,e.didRespawn=!1,e.crashEvents.length=0,e.jumpCooldown>0&&(e.jumpCooldown-=i),e.loopDetachCooldown>0&&(e.loopDetachCooldown-=i),e.corkDetachCooldown>0&&(e.corkDetachCooldown-=i),e.hazardHitCooldown>0&&(e.hazardHitCooldown-=i),e.ramDriftTimer>0&&(e.ramDriftTimer=Math.max(0,e.ramDriftTimer-i)),e.ramFlashTimer>0&&(e.ramFlashTimer=Math.max(0,e.ramFlashTimer-i)),e.ramImpactShake*=Math.exp(-10*i),e.rockRattle=(e.rockRattle||0)*Math.exp(-9.5*i),e.ramYawVel*=Math.exp(-4.8*i),e.inLoop&&((o.loops&&o.loops.length)||o.loop)){n(i,a,o);return}if(e.inCorkscrew&&o.corkscrews){r(i,a,o);return}let c=o.definition.gravity,s=c<5,l=Math.sin(e.heading),u=Math.cos(e.heading),d=new G(-l,0,-u),f=new G(u,0,-l),p=(+!!a.left-!!a.right)*(.62-Math.min(1,Math.abs(e.forwardSpeed)/44)*.22);e.steerAngle+=(p-e.steerAngle)*Math.min(1,i*13);let m=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(e.sampleIndex=m.sampleIndex,e.s=m.s,e.lateral=m.lateral,e.onRoad=m.onRoad,o.loop&&m.s<o.loop.entryS-18&&(e.loopCompleted=!1),o.loops&&o.loops.forEach((lp,li)=>{m.s<lp.entryS-18&&(e.loopDone[li]=!1)}),o.corkscrews)for(let t=0;t<o.corkscrews.length;t++)m.s<o.corkscrews[t].startS-16&&(e.corkCompleted[t]=!1);if(m.onRoad&&!m.isCorkscrew&&e.grounded&&!e.isAbyssFall&&Math.abs(m.lateral)<m.halfWidth*.85){let t=Math.max(o.startS-4,m.s-6),n=!(o.loops&&o.loops.some(lp=>Math.abs(t-lp.entryS)<=8));if(n&&o.corkscrews){for(let e of o.corkscrews)if(t>=e.startS-6&&t<=e.endS+6){n=!1;break}}n&&(e.lastSafeS=t)}let h=o.hazards?o.hazards.evaluateCar(e,i):null;if(h){if(e.activeHazardBadge=h.activeBadge||``,h.impact){let t=h.impact;e.hazardHitCooldown=.85,e.justHitHazard=t,e.vel.x=e.vel.x*t.speedKeep+t.knockX,e.vel.z=e.vel.z*t.speedKeep+t.knockZ,t.knockY>.5&&(e.vel.y=Math.max(e.vel.y,t.knockY),e.pos.y+=.14,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos)),e.ramYawVel=Et.clamp(e.ramYawVel+t.yawKick,-1.25,1.25),e.ramDriftTimer=Math.max(e.ramDriftTimer,.58),e.ramImpactShake=Math.max(e.ramImpactShake,.92),e.joltPitchVel-=1.25,e.joltRollVel+=Math.sign(t.yawKick||1)*2.4;
 let hrx=t.pos.x-e.pos.x,hrz=t.pos.z-e.pos.z,hlx=hrx*f.x+hrz*f.z,hlz=-(hrx*d.x+hrz*d.z);
 e.crashEvents.push({lx:Et.clamp(hlx,-.95,.95),ly:.68,lz:Et.clamp(hlz,-2.05,2.05),dx:-Math.sign(hlx||.1)*.45,dy:.08,dz:hlz<0?.85:-.85,intensity:Et.clamp(.48+t.intensity*.48,.42,1.15),worldPos:t.pos.clone(),kind:`hazard`});}h.inRottenHole&&e.grounded&&!e.isAbyssFall&&(e.grounded=!1,e.airborne=!0,e.airTime=0,e.ejectReason=`hole`,e.justEjectedReason=`hole`,e.vel.x*=.48,e.vel.z*=.48,e.vel.y=-4.2,e.pos.y-=.45,e.tumblePitchVel=-1.6,e.tumbleRollVel=(e.lateral>=0?1:-1)*1.4,e.isAbyssFall=!0,e.fallTimer=1.65)}let g=d.x*m.tangent.x+d.z*m.tangent.z;e.wrongWay=g<-.35&&e.s>o.startS+15;let _=[0,0,0,0];for(let t=0;t<4;t++){let n=kf[t],r=e.pos.x+f.x*n.x-d.x*n.z,i=e.pos.z+f.z*n.x-d.z*n.z,a=o.sampleGround(r,i,e.sampleIndex,e.pos.y);_[t]=a.height}let v=(_[0]+_[1]+_[2]+_[3])*.25,y=(_[0]+_[1])*.5,b=(_[2]+_[3])*.5,x=(_[0]+_[2])*.5,S=(_[1]+_[3])*.5,C=Math.atan2(y-b,2.6),w=Math.atan2(S-x,1.88),T=e.vel.x*d.x+e.vel.z*d.z,E=e.vel.x*f.x+e.vel.z*f.z,D=+!!a.throttle,O=+!!a.brake,k=a.left||a.right,A=a.handbrake,j=O>0&&k&&T>4.2||A&&T>3.8,M=e.ramDriftTimer>0,N=O>0&&!j;e.braking=O>0&&T>1.5||A;let P=m.bowl||0,F=Math.abs(P)>.16&&m.onRoad;if(e.grounded){let _lps=o.loops&&o.loops.length?o.loops:(o.loop?[o.loop]:[]);if(_lps.length&&e.loopDetachCooldown<=0)for(let li=0;li<_lps.length;li++){if(e.loopDone[li])continue;let lp=_lps[li],rx=e.pos.x-lp.origin.x,rz=e.pos.z-lp.origin.z,fwdD=rx*lp.loopFwd.x+rz*lp.loopFwd.z,lLat=rx*lp.loopRight.x+rz*lp.loopRight.z+lp.halfShift,rDot=d.x*lp.loopFwd.x+d.z*lp.loopFwd.z;if(fwdD>=-.05&&fwdD<=2.2&&Math.abs(lLat)<=lp.halfW-.95&&rDot>.45&&T>5){let fh=Math.atan2(-lp.loopFwd.x,-lp.loopFwd.z),hYaw=Et.clamp(Math.atan2(Math.sin(e.heading-fh),Math.cos(e.heading-fh)),-1.2,1.2),vFwd=e.vel.x*lp.loopFwd.x+e.vel.z*lp.loopFwd.z,vLat=e.vel.x*lp.loopRight.x+e.vel.z*lp.loopRight.z,spd=Math.hypot(vFwd,vLat);e.inLoop=!0,e.activeLoopIndex=li,e.loopTheta=Math.max(.001,fwdD/lp.radius),e.loopLat=lLat,e.loopYaw=hYaw,e.loopSpeed=spd,e.loopDriftVel=vLat+spd*Math.sin(hYaw),n(i,a,o);return}}if(o.corkscrews&&o.corkscrews.length>0&&e.corkDetachCooldown<=0)for(let t=0;t<o.corkscrews.length;t++){if(e.corkCompleted[t])continue;let cn=o.corkscrews[t],rx=e.pos.x-cn.startPos.x,rz=e.pos.z-cn.startPos.z,fwdD=rx*cn.axisFwd.x+rz*cn.axisFwd.z,cLat=rx*cn.axisRight.x+rz*cn.axisRight.z,cDot=d.x*cn.axisFwd.x+d.z*cn.axisFwd.z;if(fwdD>=-.05&&fwdD<=2.4&&Math.abs(cLat)<=cn.halfW-.95&&cDot>.45&&T>5){let fh=Math.atan2(-cn.axisFwd.x,-cn.axisFwd.z),hYaw=Et.clamp(Math.atan2(Math.sin(e.heading-fh),Math.cos(e.heading-fh)),-1.2,1.2),vFwd=e.vel.x*cn.axisFwd.x+e.vel.z*cn.axisFwd.z,vLat=e.vel.x*cn.axisRight.x+e.vel.z*cn.axisRight.z,spd=Math.hypot(vFwd,vLat);e.inCorkscrew=!0,e.corkIndex=t,e.corkU=Math.max(.001,fwdD/Math.max(20,cn.length)),e.corkLat=cLat,e.corkYaw=hYaw,e.corkSpeed=spd,e.corkDriftVel=vLat+spd*Math.sin(hYaw),r(i,a,o);return}}if(m.onJumpRamp&&e.jumpCooldown<=0&&T>6.5){e.armedJumpIndex=m.jumpIndex,e.armedJumpPeakS=m.jumpPeakS;let t=Math.min(1.8,T*T/720)*Math.max(.25,m.slope*2.2);e.heaveVel-=t*6.5*i,e.joltPitchVel+=t*.55*i}let t=o.definition.id===`jungle`||o.definition.id===`candy`||o.definition.id===`snow_peak`||o.definition.id===`magma_rift`||o.definition.id===`aquarium`||o.definition.id===`dino_volcano`||!!o.definition.isEventTrack,l=(s?24:t?29.2:28.5)+(C>.14?6:0),u=s?47:t?51.5:51;let dmgObj=e.dmgRef,engMul=dmgObj?(1-dmgObj.engine*.26):1,suspPull=dmgObj?((dmgObj.susp[0]-dmgObj.susp[1])*.13):0;if(D>0){let e=Math.max(.22,1-(Math.max(0,T)/(u*engMul))**1.65);T+=l*engMul*e*i}j?T*=Math.max(0,1-(D>0?.34:.7)*i):N&&(T=T>1.2?Math.max(0,T-36*i):Math.max(-25.5,T-24.0*i));let p=Math.sin(C)*c*(s?2.1:1.05);T-=p*i;let g=o.definition.isFreeride?0:(m.onRoad?0:1.1);T*=Math.max(0,1-(.19+g)*i),D===0&&O===0&&Math.abs(T)<.35&&Math.abs(C)<.04&&(T=0);let te,ne,re,ie;
 if(o.definition.isFreeride){
@@ -13761,7 +14333,7 @@ if(o.definition.isFreeride){
 }else{
   e.yawVel=0;e.driftAngle=0;
   let y=h?h.gripScale:1,b=h?h.lateralCarryBoost:0,x=Math.max(0,(Math.abs(T)-29)/22),S=11.4-x*4.6,k=s?4.8:t?7.8:7.2,A=(F?S:m.onRoad?k:4.2)*y;if(E*=Math.exp(-(j?Math.min(1.85,A):M?Math.min(1.95,A):A)*i),F){let e=Math.sin(w)*c*(s?1.1:.45);E-=e*i}let P=T>=-.2?1:-1,I=Math.min(1,Math.abs(T)/4.8),ee=j?1.92:F?1.44:1,L=(e.steerAngle+suspPull)*2.75*I*ee*P+e.ramYawVel;e.heading+=L*i;te=Math.sin(e.heading),ne=Math.cos(e.heading),re=new G(-te,0,-ne),ie=new G(ne,0,-te);let ae=j?.58:M?.52:F?.07+x*.24:s?.28:t?.16:.19,R=Math.min(.84,ae+b),oe=d.x*T+f.x*E,se=d.z*T+f.z*E,ce=re.x*T+ie.x*E,le=re.z*T+ie.z*E;e.vel.x=Et.lerp(ce,oe,R),e.vel.z=Et.lerp(le,se,R),h&&(h.windForceX!==0||h.windForceZ!==0)&&(e.vel.x+=h.windForceX*i,e.vel.z+=h.windForceZ*i),e.slipAmount=Math.min(1.6,Math.abs(E)/7.5+(j&&Math.abs(T)>4.5?.95:0)+(M?.72*Math.min(1,e.ramDriftTimer/.45):0)+(b>.1&&Math.abs(T)>8?.45:0)),e.pos.x+=e.vel.x*i,e.pos.z+=e.vel.z*i;
-}let ue=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(ue.isBridge||o.definition.id===`aquarium`){let t=ue.halfWidth-(o.definition.id===`aquarium`?.95:.9);if(Math.abs(ue.lateral)>t){let n=ue.lateral>0?1:-1,r=Math.abs(ue.lateral)-t,i=ue.right.clone().multiplyScalar(-n);e.pos.addScaledVector(i,r);let a=e.vel.x*-i.x+e.vel.z*-i.z;a>0&&(e.vel.x+=i.x*a*1.22,e.vel.z+=i.z*a*1.22,e.vel.multiplyScalar(.95),a>5.2&&e.crashEvents.push({lx:n*.95,ly:.65,lz:-.55,dx:-n*.9,dy:.05,dz:.25,intensity:Et.clamp(a/16,.28,1.05),worldPos:e.pos.clone().addScaledVector(ue.right,n*.95).add(new G(0,.6,0)),kind:`bridge`})),ue=o.sampleGround(e.pos.x,e.pos.z,ue.sampleIndex,e.pos.y)}}let de=!1,fe=Math.abs(m.bowl||0)>=.22?m.bowl:ue.bowl;if(o.definition.id!==`aquarium`&&Math.abs(fe||0)>=.22){let t=fe>0?-1:1,n=ue.lateral*t,r=ue.right.clone().multiplyScalar(t),i=e.vel.x*r.x+e.vel.z*r.z,a=Math.hypot(e.vel.x,e.vel.z);if(n>ue.halfWidth-.12&&(i>1.8||a>14.5)){de=!0,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=`curve`,e.justEjectedReason=`curve`;let n=s?Et.clamp(i*.2+1.5,1.4,3.4):Et.clamp(i*.56+4.4,4.2,10.5);e.vel.y=n,e.vel.x+=r.x*3,e.vel.z+=r.z*3,e.pos.y+=.34,e.tumbleRollVel=t*Et.clamp(i*.14+.65,.7,2.3),e.tumblePitchVel=.35}}let pe=0;for(let t=0;t<4;t++){let n=kf[t],r=e.pos.x+ie.x*n.x-re.x*n.z,i=e.pos.z+ie.z*n.x-re.z*n.z;pe+=o.sampleGround(r,i,ue.sampleIndex,e.pos.y).height}let me=pe*.25,he=(me-e.prevGroundY)/Math.max(.004,i);e.smoothSlopeVy=Et.lerp(e.smoothSlopeVy,he,Math.min(1,i*16));let ge=Math.abs(ue.bowl||0)>=.22;if(!de&&!o.definition.isFreeride&&((!ue.onRoad&&me<e.pos.y-.85)||(!ge&&!ue.isBridge&&Math.abs(ue.lateral)>ue.halfWidth+.35&&me<e.pos.y-.42&&Math.hypot(e.vel.x,e.vel.z)>10))&&(de=!0,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=ue.isCorkscrew?`corkscrew`:`curve`,e.justEjectedReason=ue.isCorkscrew?`corkscrew`:`curve`,e.vel.y=Math.max(-1.5,Math.min(2.5,e.smoothSlopeVy*.35+(s?.4:.8))),e.tumbleRollVel=(ue.lateral>=0?1:-1)*1.2,e.tumblePitchVel=-.35,ue.isAbyss&&me<e.pos.y-4&&(e.isAbyssFall=!0,e.fallTimer=1.85)),!de){let t=e.armedJumpIndex>=0&&e.jumpCooldown<=0&&ue.s>=e.armedJumpPeakS-.15&&T>6.5,n=e.pos.y+e.smoothSlopeVy*i-.5*c*i*i,frLaunch=o.definition.isFreeride&&e.jumpCooldown<=0&&Math.abs(T)>14.5&&((e.smoothSlopeVy>1.9&&(e.smoothSlopeVy-he)>1.35)||(e.smoothSlopeVy>1.35&&n>me+.038)||(me<e.pos.y-.24)),r=frLaunch||(!ge&&!ue.isDip&&!ue.isLandingRamp&&!ue.isBridge&&e.jumpCooldown<=0&&T>14&&e.smoothSlopeVy>(s?1.55:3.6)&&n>me+.19);if(t){let _jDef=o.definition.jumps&&o.definition.jumps[e.armedJumpIndex];e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.armedJumpIndex=-1,e.armedJumpPeakS=-1,e.ejectReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0;let t=o.getSampleAtDistance(Math.min(o.totalLength,ue.s+40)),n=Et.clamp((t.pos.y-ue.roadY)/40,0,.32)*T,r=Et.clamp(Math.max(m.slope,C,.14),.14,.42),i=Et.clamp(-e.heave*2.8,0,.65),a=C<-.04?.8:1,c;c=s?Et.clamp((T*(.018+r*.028)+.22+i*.16)*a,.65,1.35)+n*.12:Et.clamp((T*(.076+r*.125)+.48+i*.45)*a,1.9,4.95)+n*.18;if(_jDef&&_jDef.megaBoost){let _hSp=Math.hypot(e.vel.x,e.vel.z);if(D>0&&_hSp<35){let _sc=35/Math.max(1,_hSp);e.vel.x*=_sc;e.vel.z*=_sc;_hSp=35;}c=Et.clamp(_jDef.megaBoost-(_hSp-35)*0.11,4.6,7.0);}e.vel.y=c,e.pos.y=Math.max(e.pos.y,me)+(s?.12:.08);let l=Et.clamp(.32+T/48*.42-(D>0?0:.14),.14,.78);e.pitchVel=l,e.rollVel=Et.clamp(-e.steerAngle*(T/38)*.55,-.48,.48),e.heaveVel+=2.4}else if(r){e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0;let t=o.definition.isFreeride?11.5:(s?1.15:4.2);e.vel.y=Math.min(t,Math.max(o.definition.isFreeride?2.1:(s?.6:1.8),e.smoothSlopeVy*(o.definition.isFreeride?.94:.62))),e.pos.y=Math.max(e.pos.y,me)+.06,e.pitchVel=Et.clamp(e.vel.y*.075,.12,.52),e.rollVel=Et.clamp(-e.steerAngle*.3,-.36,.36),e.heaveVel+=1.6}else{e.armedJumpIndex>=0&&(ue.s<e.armedJumpPeakS-65||ue.s>e.armedJumpPeakS+14)&&(e.armedJumpIndex=-1);let dGroundY=me-e.prevGroundY,vertAccel=Et.clamp((he-e.smoothSlopeVy),-.55*60,.55*60);e.heaveVel+=Et.clamp(-vertAccel*0.036,-.65,.65)*6.2*(.85+m.bump*.42)*i;let twist=(_[0]-_[1]-_[2]+_[3])*.5,latSlope=(_[1]+_[3]-_[0]-_[2])*.5,fwdBump=((_[0]+_[1])-(_[2]+_[3]))*.5;e.joltRollVel+=(twist*3.2+latSlope*0.65)*Math.min(1.4,Math.abs(T)/14)*i;e.joltPitchVel+=(Et.clamp(-dGroundY*1.35,-.35,.35)+fwdBump*0.85)*Math.min(1.3,Math.abs(T)/15)*i;e.pos.y=me,e.vel.y=he;let a=Math.min(1,i*(F?18:14));e.pitch+=(C-e.pitch)*a,e.roll+=(w-e.roll)*a,e.pitchVel=(C-e.pitch)*4,e.rollVel=(w-e.roll)*4;for(let t=0;t<4;t++){let targetW=Et.clamp(_[t]-v,-.22,.22);e.wheelCompression[t]+=(targetW-e.wheelCompression[t])*Math.min(1,i*26);}}}if(!ge&&!ue.isBridge&&ue.isWall&&Math.abs(ue.lateral)>ue.halfWidth+1.6){let t=ue.lateral>0?-1:1,n=ue.right.clone().multiplyScalar(t);e.pos.addScaledVector(n,.45);let r=e.vel.x*n.x+e.vel.z*n.z;r<0&&(e.vel.x-=n.x*r*1.35,e.vel.z-=n.z*r*1.35,e.vel.multiplyScalar(.84),-r>4.5&&e.crashEvents.push({lx:-t*.92,ly:.68,lz:e.forwardSpeed<-1.5?1.90:-.95,dx:t*.85,dy:.08,dz:e.forwardSpeed<-1.5?-.75:.45,intensity:Et.clamp(-r/15,.32,1.15),worldPos:e.pos.clone().add(new G(0,.65,0)),kind:`wall`}))}m.onRoad&&!de&&(e.ejectReason=``,e.offTrackTimer=0),e.prevGroundY=me}else{e.airTime+=i;e.vel.y-=c*i;let hSpd=Math.hypot(e.vel.x,e.vel.z),qDrag=Math.max(0,1-(s?.0002:.0013)*hSpd*i);e.vel.x*=qDrag,e.vel.z*=qDrag;h&&(h.windForceX!==0||h.windForceZ!==0)&&(e.vel.x+=h.windForceX*i,e.vel.z+=h.windForceZ*i);let pitchIn=+!!a.throttle-!!a.brake,steerIn=+!!a.left-!!a.right;e.steerAngle+=(steerIn*.38-e.steerAngle)*Math.min(1,i*8);e.wheelSpinDelta=a.throttle?(Math.max(18,hSpd*1.15)*i)/.4:a.brake?0:(hSpd*.55*i)/.4;if(e.ejectReason===`loop`||e.ejectReason===`corkscrew`||e.ejectReason===`curve`||e.ejectReason===`hole`){e.pitch=Et.clamp(e.pitch+e.tumblePitchVel*i,-1.45,1.45),e.roll+=e.tumbleRollVel*i,e.tumblePitchVel*=Math.exp(-.85*i),e.tumbleRollVel*=Math.exp(-.75*i)}else{let spdSafe=Math.max(9,hSpd),arcPitch=Math.atan2(e.vel.y,spdSafe)*.86;let stabK=s?1.8:3.4;e.pitchVel+=(arcPitch-e.pitch)*stabK*i,e.pitchVel*=Math.exp(-(s?2.4:3.2)*i);e.pitch=Et.clamp(e.pitch+e.pitchVel*i,-.72,.72);e.rollVel+=(-e.roll*3.2)*i,e.rollVel*=Math.exp(-3.8*i),e.roll=Et.clamp(e.roll+e.rollVel*i,-.52,.52);e.heading+=e.ramYawVel*.55*i}e.pos.addScaledVector(e.vel,i),o.collideFreeride&&o.collideFreeride(e),e.slipAmount=0;for(let t=0;t<4;t++)e.wheelCompression[t]=Et.lerp(e.wheelCompression[t],-.22,Math.min(1,i*11));let u=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(o.definition.id===`aquarium`){let tAq=u.halfWidth-.95;if(Math.abs(u.lateral)>tAq){let sgn=u.lateral>0?1:-1,ov=Math.abs(u.lateral)-tAq,inV=u.right.clone().multiplyScalar(-sgn);e.pos.addScaledVector(inV,ov);let vn=e.vel.x*-inV.x+e.vel.z*-inV.z;vn>0&&(e.vel.x+=inV.x*vn*1.25,e.vel.z+=inV.z*vn*1.25,e.vel.multiplyScalar(.92));u=o.sampleGround(e.pos.x,e.pos.z,u.sampleIndex,e.pos.y);}let maxAqY=u.roadY+9.2;if(e.pos.y>maxAqY){e.pos.y=maxAqY;e.vel.y=Math.min(e.vel.y,-2.5);}}else if(!u.onRoad&&!u.isBridge&&u.isWall&&Math.abs(u.lateral)>u.halfWidth+1.2&&e.pos.y<u.height+2.2){let sW=u.lateral>0?-1:1,nW=u.right.clone().multiplyScalar(sW);e.pos.addScaledVector(nW,.65);let vn=e.vel.x*nW.x+e.vel.z*nW.z;vn<0&&(e.vel.x-=nW.x*vn*1.35,e.vel.z-=nW.z*vn*1.35,e.vel.multiplyScalar(.82),-vn>4.5&&e.crashEvents.push({lx:-sW*.9,ly:.72,lz:e.forwardSpeed<-1.5?1.90:-1.1,dx:sW*.8,dy:.1,dz:e.forwardSpeed<-1.5?-.75:.55,intensity:Et.clamp(-vn/14,.35,1.2),worldPos:e.pos.clone().add(new G(0,.7,0)),kind:`wall`}));u=o.sampleGround(e.pos.x,e.pos.z,u.sampleIndex,e.pos.y);}if(e.pos.y<=u.height){let t=u.normal.clone().normalize(),n=e.vel.x*t.x+e.vel.y*t.y+e.vel.z*t.z,r=Math.max(0,-n),slpAng=Math.atan2(u.tangent.y,Math.max(.01,Math.hypot(u.tangent.x,u.tangent.z))),aDiff=Math.abs(e.pitch-slpAng);e.pos.y=u.height;let isRampLand=u.isLandingRamp||u.onRoad&&u.slope<-.06,cleanLand=isRampLand||aDiff<.24;if(isRampLand&&e.ejectReason===``){e.vel.x-=t.x*n,e.vel.z-=t.z*n;let boost=Math.min(3.2,r*(aDiff<.25?.18:.11)),fx=-Math.sin(e.heading),fz=-Math.cos(e.heading);e.vel.x+=fx*boost,e.vel.z+=fz*boost}else if(!cleanLand&&r>6.5&&e.ejectReason===``){let scrub=Et.clamp((r-6.5)*.01+aDiff*.07,0,.13);e.vel.x*=1-scrub,e.vel.z*=1-scrub}let imp=r*(isRampLand?.38:cleanLand?.62:1.05);!cleanLand&&!s&&r>15.5&&e.ejectReason===``?(e.vel.y=Math.min(2.6,r*.14),e.pos.y=u.height+.08,e.grounded=!1,e.airborne=!0,e.pitchVel=(slpAng-e.pitch)*5.2):(e.vel.y=0,e.grounded=!0,e.airborne=!1,e.prevGroundY=u.height,e.smoothSlopeVy=0,e.jumpCooldown=.32,e.tumblePitchVel=0,e.tumbleRollVel=0,e.pitchVel=(slpAng-e.pitch)*3,e.rollVel=0);let l=Math.min(2.1,imp/9.5);e.heaveVel-=Math.min(4.8,imp*.38),e.joltPitchVel-=l*(isRampLand?.38:cleanLand?.62:0.95+aDiff*.75),e.justLandedIntensity=l;if((!cleanLand&&imp>10.5)||e.ejectReason!==``&&imp>6.5){let isFlip=Math.abs(e.roll)>.95;e.crashEvents.push({lx:isFlip?0:Math.sin(e.roll)*.6,ly:isFlip?1.35:.48,lz:e.pitch<-.2?-1.75:e.pitch>.25?1.75:-.2,dx:0,dy:isFlip?-.95:.65,dz:e.pitch<-.2?.55:0,intensity:Et.clamp(imp/18,.35,1.2),worldPos:e.pos.clone().add(new G(0,.5,0)),kind:isFlip?`roof`:`landing`});}for(let t=0;t<4;t++)e.wheelCompression[t]=0;let d=Math.hypot(e.pos.x-e.jumpStartPos.x,e.pos.z-e.jumpStartPos.z);e.airTime>.28&&d>=8&&!e.isAbyssFall&&!e.ejectReason&&(e.lastJumpMeters=Math.round(d),e.justFinishedJumpMeters=e.lastJumpMeters,e.lastJumpMeters>e.maxJumpMeters&&(e.maxJumpMeters=e.lastJumpMeters))}}let I=m.roadY-e.pos.y,ee=Math.abs(m.lateral)>m.halfWidth+13.5;ee&&!e.isAbyssFall?e.offTrackTimer+=i:ee||(e.offTrackTimer=Math.max(0,e.offTrackTimer-i*2)),o.definition.id!==`aquarium`&&!e.isAbyssFall&&(m.isAbyss&&Math.abs(m.lateral)>m.halfWidth+5.5&&I>8||I>22||e.ejectReason===`curve`&&(ee&&e.offTrackTimer>.55||I>13)||e.offTrackTimer>1.8||e.pos.y<o.definition.floorY+3)&&(e.isAbyssFall=!0,e.ejectReason||=`abyss`,e.fallTimer=1.45),e.isAbyssFall&&(e.fallTimer-=i,e.fallTimer<=0&&(t(o,e.lastSafeS,!0),e.didRespawn=!0));let spdF=Math.min(1,Math.abs(T)/22),latGForce=e.grounded?Et.clamp(e.yawVel*T*0.0046+E*0.0085+e.steerAngle*spdF*0.062,-.078,.078):0;let L=(D>0&&e.grounded?(0.046*(1.12-spdF*0.52)):0)-(e.braking&&e.grounded?0.064:0)+(T<-1.8&&e.grounded?-0.032:0),te=-latGForce,squatY=(D>0&&e.grounded?-0.016:0)+(e.braking&&e.grounded?-0.012:0);e.heaveVel+=(-36*(e.heave-squatY)-6.2*e.heaveVel)*i,e.heave=Et.clamp(e.heave+e.heaveVel*i,-.18,.18),e.joltPitchVel+=(-34*(e.joltPitch-L)-6.6*e.joltPitchVel)*i,e.joltPitch=Et.clamp(e.joltPitch+e.joltPitchVel*i,-.095,.090),e.joltRollVel+=(-34*(e.joltRoll-te)-6.4*e.joltRollVel)*i,e.joltRoll=Et.clamp(e.joltRoll+e.joltRollVel*i,-.090,.090);let ne=Math.hypot(e.vel.x,e.vel.z);e.forwardSpeed=T,e.speedKmh=ne*3.6,e.speedKmh>e.maxSpeedKmh&&!e.isAbyssFall&&(e.maxSpeedKmh=e.speedKmh),T<-.5?e.gear=`R`:e.speedKmh<34?e.gear=1:e.speedKmh<68?e.gear=2:e.speedKmh<104?e.gear=3:e.speedKmh<138?e.gear=4:e.gear=5,e.wheelSpinDelta=T/.4*i}return{state:e,placeOnTrack:t,step:i}}function jf(e,t,n){let r=e.state,i=t.state;if(r.inLoop&&i.inLoop&&n&&r.activeLoopIndex===i.activeLoopIndex&&((n.loops&&n.loops[r.activeLoopIndex])||n.loop)){let e=(n.loops&&n.loops[r.activeLoopIndex])||n.loop,t=(i.loopTheta-r.loopTheta)*e.radius,a=i.loopLat-r.loopLat;if(Math.abs(t)<4.1&&Math.abs(a)<2.05){let t=(a>=0?1:-1)*(2.05-Math.abs(a))*.52;r.loopLat=Et.clamp(r.loopLat-t,-e.halfW+1.35,e.halfW-1.35),i.loopLat=Et.clamp(i.loopLat+t,-e.halfW+1.35,e.halfW-1.35);let n=(r.loopTheta+i.loopTheta)*.5,o=(r.loopLat+i.loopLat)*.5,s=e.getFrame(n,o);return{hit:!0,contactPos:s.pos.clone().addScaledVector(s.normal,.7),normal:s.right.clone(),tangent:s.tangent.clone(),intensity:1,avgVel:r.vel.clone().add(i.vel).multiplyScalar(.5),groundY:s.pos.y,victim:0}}return null}if(r.inCorkscrew&&i.inCorkscrew&&r.corkIndex===i.corkIndex&&n&&n.corkscrews){let e=n.corkscrews[r.corkIndex];if(e){let t=(i.corkU-r.corkU)*e.arcLength,n=i.corkLat-r.corkLat;if(Math.abs(t)<4.1&&Math.abs(n)<2.05){let t=(n>=0?1:-1)*(2.05-Math.abs(n))*.52;r.corkLat=Et.clamp(r.corkLat-t,-e.halfW+1.35,e.halfW-1.35),i.corkLat=Et.clamp(i.corkLat+t,-e.halfW+1.35,e.halfW-1.35);let a=(r.corkU+i.corkU)*.5,o=(r.corkLat+i.corkLat)*.5,s=e.getFrame(a,o);return{hit:!0,contactPos:s.pos.clone().addScaledVector(s.normal,.7),normal:s.right.clone(),tangent:s.tangent.clone(),intensity:1,avgVel:r.vel.clone().add(i.vel).multiplyScalar(.5),groundY:s.pos.y,victim:0}}return null}}if(r.inLoop||i.inLoop||r.inCorkscrew||i.inCorkscrew||r.isAbyssFall||i.isAbyssFall||Math.abs(r.pos.y-i.pos.y)>2.2)return null;let a=i.pos.x-r.pos.x,o=i.pos.z-r.pos.z;if(a*a+o*o>26)return null;let s=-Math.sin(r.heading),c=-Math.cos(r.heading),l=-Math.sin(i.heading),u=-Math.cos(i.heading),d=1.05,f=2.12,p=[{x:r.pos.x+s*d,z:r.pos.z+c*d,end:1},{x:r.pos.x-s*d,z:r.pos.z-c*d,end:-1}],m=[{x:i.pos.x+l*d,z:i.pos.z+u*d,end:1},{x:i.pos.x-l*d,z:i.pos.z-u*d,end:-1}],h=0,g=null;for(let e=0;e<2;e++)for(let t=0;t<2;t++){let n=p[e],r=m[t],i=r.x-n.x,a=r.z-n.z,o=Math.hypot(i,a);if(o<f){let e=f-o;e>h&&(h=e,g={ca:n,cb:r,dx:i,dz:a,dist:o})}}if(!g)return null;let _=Math.max(.001,g.dist),v=g.dx/_,y=g.dz/_,b=-y,x=v,S=h*.52;r.pos.x-=v*S,r.pos.z-=y*S,i.pos.x+=v*S,i.pos.z+=y*S;let C=i.vel.x-r.vel.x,w=i.vel.z-r.vel.z,T=C*v+w*y,E=C*b+w*x,D=Math.max(0,-T),O=Math.abs(E),k=Math.max(0,r.vel.x*v+r.vel.z*y),A=k+Math.max(0,-(i.vel.x*v+i.vel.z*y))+.01,j=Et.clamp(.32+k/A*.38,.32,.7),M=1-j,N=Math.min(15,D*.96+(D>1?2.6:1.1));T<.6&&(r.vel.x-=v*N*M,r.vel.z-=y*N*M,i.vel.x+=v*N*j,i.vel.z+=y*N*j,D>2&&(r.vel.x+=b*E*.08,r.vel.z+=x*E*.08,i.vel.x-=b*E*.08,i.vel.z-=x*E*.08));let P=Math.min(2,Math.max(.38,D*.14+O*.055)),F=(e,t,n,r)=>{let i=-Math.sin(e.heading),a=-Math.cos(e.heading),o=Math.cos(e.heading),s=-Math.sin(e.heading),c=v*n,l=y*n,u=c*o+l*s,d=Math.abs(u)>.15?Math.sign(u):t*n>=0?1:-1,f=Math.min(6.2,(1.8+N*.34)*r);e.vel.x+=o*d*f*.45,e.vel.z+=s*d*f*.45;let p=t===-1?1.15:.72,m=Et.clamp(d*(.42+P*.48)*r*p,-.95,.95);e.ramYawVel=Et.clamp(e.ramYawVel+m,-1.15,1.15),e.ramDriftTimer=Math.max(e.ramDriftTimer,.42+Math.min(.45,P*.28)*r*1.4),e.ramImpactShake=Math.max(e.ramImpactShake,Math.min(1,.35+P*.42)),e.joltRollVel+=d*2.2*r*P,e.joltPitchVel-=.45*P,r>.52&&P>.45&&(e.ramFlashTimer=.85),e.vel.x*i+e.vel.z*a>4&&D<8&&(e.vel.x+=i*.2,e.vel.z+=a*.2)};return(D>.7||O>2.2||h>.08)&&(F(r,g.ca.end,-1,M),F(i,g.cb.end,1,j)),{hit:!0,contactPos:new G((g.ca.x+g.cb.x)*.5,(r.pos.y+i.pos.y)*.5+.68,(g.ca.z+g.cb.z)*.5),normal:new G(v,0,y),tangent:new G(b,0,x),intensity:P,avgVel:new G((r.vel.x+i.vel.x)*.5,0,(r.vel.z+i.vel.z)*.5),groundY:Math.min(r.pos.y,i.pos.y),victim:j>M+.08?2:+(M>j+.08)}}function Mf(){let e=document.createElement(`canvas`);e.width=64,e.height=64;let t=e.getContext(`2d`),n=t.createRadialGradient(32,32,1,32,32,32);n.addColorStop(0,`rgba(255, 255, 240, 1.0)`),n.addColorStop(.25,`rgba(255, 220, 110, 0.92)`),n.addColorStop(.58,`rgba(255, 115, 20, 0.42)`),n.addColorStop(1,`rgba(255, 60, 0, 0.0)`),t.fillStyle=n,t.fillRect(0,0,64,64);let r=new ra(e);return r.colorSpace=Fe,r}function Nf(e){let t=[];for(let e=0;e<220;e++)t.push({active:!1,age:0,life:.45,pos:new G,vel:new G,groundY:-999,streakLen:.055});let n=new Float32Array(1320),r=new Float32Array(1320),i=new Or,a=new mr(n,3),o=new mr(r,3);a.setUsage(Be),o.setUsage(Be),i.setAttribute(`position`,a),i.setAttribute(`color`,o);let s=new Ji(i,new Ii({vertexColors:!0,transparent:!0,opacity:.96,blending:2,depthWrite:!1}));s.frustumCulled=!1,e.add(s);let c=Mf(),l=[];for(let t=0;t<10;t++){let t=new zr({map:c,color:16765562,transparent:!0,opacity:0,blending:2,depthWrite:!1}),n=new $r(t);n.visible=!1,e.add(n),l.push({sprite:n,mat:t,active:!1,age:0,life:.16,maxScale:2.2})}let u=new Rs(16753720,0,18,1.8);e.add(u);let d=1,f=.14,p=0,m=0,h=0;function g(e,n,r,i=1,a=null,o=-999){let s=Math.max(.35,Math.min(2.2,i)),c=Math.round(14+s*20);for(let i=0;i<c;i++){let i=t[m];m=(m+1)%220,i.active=!0,i.age=0,i.life=.28+Math.random()*.42*Math.min(1.4,.7+s*.4),i.groundY=o,i.streakLen=.042+Math.random()*.036,i.pos.copy(e),i.pos.x+=(Math.random()-.5)*.35,i.pos.y+=(Math.random()-.35)*.35,i.pos.z+=(Math.random()-.5)*.35;let c=(Math.random()<.5?1:-1)*(4+Math.random()*11.5*s),l=(Math.random()-.5)*7.5*s,u=2.6+Math.random()*7.2*s;i.vel.set(r.x*c+n.x*l+(Math.random()-.5)*3,u,r.z*c+n.z*l+(Math.random()-.5)*3),a&&i.vel.addScaledVector(a,.32)}let g=l[h];h=(h+1)%10,g.active=!0,g.age=0,g.life=.12+s*.05,g.maxScale=1.3+s*1.15,g.sprite.position.copy(e),g.sprite.scale.set(g.maxScale*.45,g.maxScale*.45,1),g.mat.opacity=1,g.sprite.visible=!0,u.position.copy(e).add(new G(0,.4,0)),d=0,f=.14,p=Math.min(34,14+s*14),u.intensity=p}function _(e,i=9.81){let s=Math.max(4.5,i*1.35);for(let i=0;i<220;i++){let a=t[i],o=i*6;if(!a.active){n[o]=0,n[o+1]=-9999,n[o+2]=0,n[o+3]=0,n[o+4]=-9999,n[o+5]=0;continue}if(a.age+=e,a.age>=a.life){a.active=!1,n[o+1]=-9999,n[o+4]=-9999;continue}a.vel.y-=s*e;let c=Math.max(0,1-1.5*e);a.vel.x*=c,a.vel.z*=c,a.pos.addScaledVector(a.vel,e),a.pos.y<a.groundY+.06&&(a.pos.y=a.groundY+.06,a.vel.y=Math.abs(a.vel.y)*.46,a.vel.x*=.82,a.vel.z*=.82);let l=a.age/a.life,u=(1-l)**1.25,d=a.pos.x-a.vel.x*a.streakLen,f=a.pos.y-a.vel.y*a.streakLen,p=a.pos.z-a.vel.z*a.streakLen;n[o]=a.pos.x,n[o+1]=a.pos.y,n[o+2]=a.pos.z,n[o+3]=d,n[o+4]=f,n[o+5]=p,r[o]=1*u,r[o+1]=(.98-l*.42)*u,r[o+2]=(.78-l*.72)*u,r[o+3]=1*u*.85,r[o+4]=(.48-l*.35)*u*.85,r[o+5]=.06*u}a.needsUpdate=!0,o.needsUpdate=!0;for(let t=0;t<10;t++){let n=l[t];if(!n.active)continue;if(n.age+=e,n.age>=n.life){n.active=!1,n.sprite.visible=!1;continue}let r=n.age/n.life,i=n.maxScale*(.45+.75*Math.sin(r*Math.PI*.65));n.sprite.scale.set(i,i,1),n.mat.opacity=(1-r)**1.5}if(d<f){d+=e;let t=Math.min(1,d/f);u.intensity=p*(1-t)*(1-t)}else u.intensity=0}function v(){for(let e=0;e<220;e++){t[e].active=!1;let r=e*6;n[r+1]=-9999,n[r+4]=-9999}a.needsUpdate=!0;for(let e=0;e<10;e++)l[e].active=!1,l[e].sprite.visible=!1;u.intensity=0,d=f}return{burst:g,update:_,clear:v}}function Pf(){
+}let ue=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(ue.isBridge||o.definition.id===`aquarium`){let t=ue.halfWidth-(o.definition.id===`aquarium`?.95:.9);if(Math.abs(ue.lateral)>t){let n=ue.lateral>0?1:-1,r=Math.abs(ue.lateral)-t,i=ue.right.clone().multiplyScalar(-n);e.pos.addScaledVector(i,r);let a=e.vel.x*-i.x+e.vel.z*-i.z;a>0&&(e.vel.x+=i.x*a*1.22,e.vel.z+=i.z*a*1.22,e.vel.multiplyScalar(.95),a>5.2&&e.crashEvents.push({lx:n*.95,ly:.65,lz:-.55,dx:-n*.9,dy:.05,dz:.25,intensity:Et.clamp(a/16,.28,1.05),worldPos:e.pos.clone().addScaledVector(ue.right,n*.95).add(new G(0,.6,0)),kind:`bridge`})),ue=o.sampleGround(e.pos.x,e.pos.z,ue.sampleIndex,e.pos.y)}}let de=!1,fe=Math.abs(m.bowl||0)>=.22?m.bowl:ue.bowl;if(o.definition.id!==`aquarium`&&Math.abs(fe||0)>=.22){let t=fe>0?-1:1,n=ue.lateral*t,r=ue.right.clone().multiplyScalar(t),i=e.vel.x*r.x+e.vel.z*r.z,a=Math.hypot(e.vel.x,e.vel.z);if(n>ue.halfWidth-.12&&(i>1.8||a>14.5)){de=!0,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=`curve`,e.justEjectedReason=`curve`;let n=s?Et.clamp(i*.2+1.5,1.4,3.4):Et.clamp(i*.56+4.4,4.2,10.5);e.vel.y=n,e.vel.x+=r.x*3,e.vel.z+=r.z*3,e.pos.y+=.34,e.tumbleRollVel=t*Et.clamp(i*.14+.65,.7,2.3),e.tumblePitchVel=.35}}let pe=0;for(let t=0;t<4;t++){let n=kf[t],r=e.pos.x+ie.x*n.x-re.x*n.z,i2=e.pos.z+ie.z*n.x-re.z*n.z;pe+=o.sampleGround(r,i2,ue.sampleIndex,e.pos.y).height}let me=pe*.25,he=(me-e.prevGroundY)/Math.max(.004,i),preVy=e.smoothSlopeVy;if(o.definition.isFreeride){if(he>.38){e.peakRampVy=Math.max((e.peakRampVy||0)*Math.exp(-3.0*i),Math.min(he,Math.max(preVy,he)*1.08));e.peakRampTimer=.22}else{e.peakRampTimer=Math.max(0,(e.peakRampTimer||0)-i);if(e.peakRampTimer<=0)e.peakRampVy=(e.peakRampVy||0)*Math.exp(-8.5*i)}}e.smoothSlopeVy=Et.lerp(e.smoothSlopeVy,he,Math.min(1,i*16));let ge=Math.abs(ue.bowl||0)>=.22;if(!de&&!o.definition.isFreeride&&((!ue.onRoad&&me<e.pos.y-.85)||(!ge&&!ue.isBridge&&Math.abs(ue.lateral)>ue.halfWidth+.35&&me<e.pos.y-.42&&Math.hypot(e.vel.x,e.vel.z)>10))&&(de=!0,e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=ue.isCorkscrew?`corkscrew`:`curve`,e.justEjectedReason=ue.isCorkscrew?`corkscrew`:`curve`,e.vel.y=Math.max(-1.5,Math.min(2.5,e.smoothSlopeVy*.35+(s?.4:.8))),e.tumbleRollVel=(ue.lateral>=0?1:-1)*1.2,e.tumblePitchVel=-.35,ue.isAbyss&&me<e.pos.y-4&&(e.isAbyssFall=!0,e.fallTimer=1.85)),!de){let t=e.armedJumpIndex>=0&&e.jumpCooldown<=0&&ue.s>=e.armedJumpPeakS-.15&&T>6.5,n=e.pos.y+preVy*i-.5*c*i*i,frLaunch=!1,frLaunchVy=0;if(o.definition.isFreeride&&e.jumpCooldown<=0){let frHSpd=Math.hypot(e.vel.x,e.vel.z);if(frHSpd>8.5){let dirX=e.vel.x/frHSpd,dirZ=e.vel.z/frHSpd;let hBack=o.sampleGround(e.pos.x-dirX*1.8,e.pos.z-dirZ*1.8,ue.sampleIndex,e.pos.y).height;let hFwd=o.sampleGround(e.pos.x+dirX*1.8,e.pos.z+dirZ*1.8,ue.sampleIndex,e.pos.y).height;let hFwd2=o.sampleGround(e.pos.x+dirX*3.6,e.pos.z+dirZ*3.6,ue.sampleIndex,e.pos.y).height;let sBack=(ue.height-hBack)/1.8,sFwd=(hFwd-ue.height)/1.8,sFwd2=(hFwd2-hFwd)/1.8;let crestCurv=Math.max((sBack-sFwd)/1.8,(sBack-sFwd2)/2.7*.92);let aCrest=frHSpd*frHSpd*crestCurv;let crestLift=aCrest>c*.78&&(sBack>.04||e.peakRampVy>.65||sFwd<sBack-.06);let ballisticSep=preVy>.70&&n>me+.009&&(preVy-he)>c*i*1.12;let ledgeDrop=me<e.pos.y-.14;if(crestLift||ballisticSep||ledgeDrop){frLaunch=!0;let rampVy=Math.max(sBack*frHSpd,preVy,e.peakRampVy||0);let rebound=Math.max(0,-e.heave)*2.1;frLaunchVy=ledgeDrop&&rampVy<.4?Et.clamp(he,-2.2,1.2):Et.clamp(rampVy*.98+rebound,-1.5,14.5)}else if(aCrest>c*.46){let frLight=Et.clamp((aCrest-c*.46)/(c*.36),0,1);e.heaveVel+=frLight*2.8*i}}}let r=frLaunch||(!ge&&!ue.isDip&&!ue.isLandingRamp&&!ue.isBridge&&e.jumpCooldown<=0&&T>14&&e.smoothSlopeVy>(s?1.55:3.6)&&n>me+.19);if(t){let _jDef=o.definition.jumps&&o.definition.jumps[e.armedJumpIndex];e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.armedJumpIndex=-1,e.armedJumpPeakS=-1,e.ejectReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0;let t=o.getSampleAtDistance(Math.min(o.totalLength,ue.s+40)),n=Et.clamp((t.pos.y-ue.roadY)/40,0,.32)*T,r=Et.clamp(Math.max(m.slope,C,.14),.14,.42),i=Et.clamp(-e.heave*2.8,0,.65),a=C<-.04?.8:1,c;c=s?Et.clamp((T*(.018+r*.028)+.22+i*.16)*a,.65,1.35)+n*.12:Et.clamp((T*(.076+r*.125)+.48+i*.45)*a,1.9,4.95)+n*.18;if(_jDef&&_jDef.megaBoost){let _hSp=Math.hypot(e.vel.x,e.vel.z);if(D>0&&_hSp<35){let _sc=35/Math.max(1,_hSp);e.vel.x*=_sc;e.vel.z*=_sc;_hSp=35;}c=Et.clamp(_jDef.megaBoost-(_hSp-35)*0.11,4.6,7.0);}e.vel.y=c,e.pos.y=Math.max(e.pos.y,me)+(s?.12:.08);let l=Et.clamp(.32+T/48*.42-(D>0?0:.14),.14,.78);e.pitchVel=l,e.rollVel=Et.clamp(-e.steerAngle*(T/38)*.55,-.48,.48),e.heaveVel+=2.4}else if(r){e.grounded=!1,e.airborne=!0,e.airTime=0,e.jumpStartPos.copy(e.pos),e.ejectReason=``,e.tumblePitchVel=0,e.tumbleRollVel=0,e.peakRampVy=0,e.peakRampTimer=0;let t=s?1.15:4.2;e.vel.y=frLaunch?frLaunchVy:Math.min(t,Math.max(s?.6:1.8,e.smoothSlopeVy*.62)),e.pos.y=Math.max(e.pos.y,me)+(frLaunch?.09:.06),e.pitchVel=frLaunch?Et.clamp(frLaunchVy*.062,-.18,.44):Et.clamp(e.vel.y*.075,.12,.52),e.rollVel=Et.clamp(-e.steerAngle*.3,-.36,.36),e.heaveVel+=frLaunch?1.35:1.6}else{e.armedJumpIndex>=0&&(ue.s<e.armedJumpPeakS-65||ue.s>e.armedJumpPeakS+14)&&(e.armedJumpIndex=-1);let dGroundY=me-e.prevGroundY,vertAccel=Et.clamp((he-e.smoothSlopeVy),-.55*60,.55*60);e.heaveVel+=Et.clamp(-vertAccel*0.036,-.65,.65)*6.2*(.85+m.bump*.42)*i;let twist=(_[0]-_[1]-_[2]+_[3])*.5,latSlope=(_[1]+_[3]-_[0]-_[2])*.5,fwdBump=((_[0]+_[1])-(_[2]+_[3]))*.5;e.joltRollVel+=(twist*3.2+latSlope*0.65)*Math.min(1.4,Math.abs(T)/14)*i;e.joltPitchVel+=(Et.clamp(-dGroundY*1.35,-.35,.35)+fwdBump*0.85)*Math.min(1.3,Math.abs(T)/15)*i;e.pos.y=me,e.vel.y=he;let a=Math.min(1,i*(F?18:14));e.pitch+=(C-e.pitch)*a,e.roll+=(w-e.roll)*a,e.pitchVel=(C-e.pitch)*4,e.rollVel=(w-e.roll)*4;for(let t=0;t<4;t++){let targetW=Et.clamp(_[t]-v,-.22,.22);e.wheelCompression[t]+=(targetW-e.wheelCompression[t])*Math.min(1,i*26);}}}if(!ge&&!ue.isBridge&&ue.isWall&&Math.abs(ue.lateral)>ue.halfWidth+1.6){let t=ue.lateral>0?-1:1,n=ue.right.clone().multiplyScalar(t);e.pos.addScaledVector(n,.45);let r=e.vel.x*n.x+e.vel.z*n.z;r<0&&(e.vel.x-=n.x*r*1.35,e.vel.z-=n.z*r*1.35,e.vel.multiplyScalar(.84),-r>4.5&&e.crashEvents.push({lx:-t*.92,ly:.68,lz:e.forwardSpeed<-1.5?1.90:-.95,dx:t*.85,dy:.08,dz:e.forwardSpeed<-1.5?-.75:.45,intensity:Et.clamp(-r/15,.32,1.15),worldPos:e.pos.clone().add(new G(0,.65,0)),kind:`wall`}))}m.onRoad&&!de&&(e.ejectReason=``,e.offTrackTimer=0),e.prevGroundY=me}else{e.airTime+=i;e.vel.y-=c*i;let hSpd=Math.hypot(e.vel.x,e.vel.z),qDrag=Math.max(0,1-(s?.0002:.0013)*hSpd*i);e.vel.x*=qDrag,e.vel.z*=qDrag;h&&(h.windForceX!==0||h.windForceZ!==0)&&(e.vel.x+=h.windForceX*i,e.vel.z+=h.windForceZ*i);let pitchIn=+!!a.throttle-!!a.brake,steerIn=+!!a.left-!!a.right;e.steerAngle+=(steerIn*.38-e.steerAngle)*Math.min(1,i*8);e.wheelSpinDelta=a.throttle?(Math.max(18,hSpd*1.15)*i)/.4:a.brake?0:(hSpd*.55*i)/.4;if(e.ejectReason===`loop`||e.ejectReason===`corkscrew`||e.ejectReason===`curve`||e.ejectReason===`hole`){e.pitch=Et.clamp(e.pitch+e.tumblePitchVel*i,-1.45,1.45),e.roll+=e.tumbleRollVel*i,e.tumblePitchVel*=Math.exp(-.85*i),e.tumbleRollVel*=Math.exp(-.75*i)}else{let spdSafe=Math.max(9,hSpd),arcPitch=Math.atan2(e.vel.y,spdSafe)*.86;let stabK=s?1.8:3.4;e.pitchVel+=(arcPitch-e.pitch)*stabK*i,e.pitchVel*=Math.exp(-(s?2.4:3.2)*i);e.pitch=Et.clamp(e.pitch+e.pitchVel*i,-.72,.72);e.rollVel+=(-e.roll*3.2)*i,e.rollVel*=Math.exp(-3.8*i),e.roll=Et.clamp(e.roll+e.rollVel*i,-.52,.52);e.heading+=e.ramYawVel*.55*i}e.pos.addScaledVector(e.vel,i),o.collideFreeride&&o.collideFreeride(e),e.slipAmount=0;for(let t=0;t<4;t++)e.wheelCompression[t]=Et.lerp(e.wheelCompression[t],-.22,Math.min(1,i*11));let u=o.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y);if(o.definition.id===`aquarium`){let tAq=u.halfWidth-.95;if(Math.abs(u.lateral)>tAq){let sgn=u.lateral>0?1:-1,ov=Math.abs(u.lateral)-tAq,inV=u.right.clone().multiplyScalar(-sgn);e.pos.addScaledVector(inV,ov);let vn=e.vel.x*-inV.x+e.vel.z*-inV.z;vn>0&&(e.vel.x+=inV.x*vn*1.25,e.vel.z+=inV.z*vn*1.25,e.vel.multiplyScalar(.92));u=o.sampleGround(e.pos.x,e.pos.z,u.sampleIndex,e.pos.y);}let maxAqY=u.roadY+9.2;if(e.pos.y>maxAqY){e.pos.y=maxAqY;e.vel.y=Math.min(e.vel.y,-2.5);}}else if(!u.onRoad&&!u.isBridge&&u.isWall&&Math.abs(u.lateral)>u.halfWidth+1.2&&e.pos.y<u.height+2.2){let sW=u.lateral>0?-1:1,nW=u.right.clone().multiplyScalar(sW);e.pos.addScaledVector(nW,.65);let vn=e.vel.x*nW.x+e.vel.z*nW.z;vn<0&&(e.vel.x-=nW.x*vn*1.35,e.vel.z-=nW.z*vn*1.35,e.vel.multiplyScalar(.82),-vn>4.5&&e.crashEvents.push({lx:-sW*.9,ly:.72,lz:e.forwardSpeed<-1.5?1.90:-1.1,dx:sW*.8,dy:.1,dz:e.forwardSpeed<-1.5?-.75:.55,intensity:Et.clamp(-vn/14,.35,1.2),worldPos:e.pos.clone().add(new G(0,.7,0)),kind:`wall`}));u=o.sampleGround(e.pos.x,e.pos.z,u.sampleIndex,e.pos.y);}if(e.pos.y<=u.height){let t=u.normal.clone().normalize(),n=e.vel.x*t.x+e.vel.y*t.y+e.vel.z*t.z,r=Math.max(0,-n),slpAng=Math.atan2(u.tangent.y,Math.max(.01,Math.hypot(u.tangent.x,u.tangent.z))),aDiff=Math.abs(e.pitch-slpAng);e.pos.y=u.height;let isRampLand=u.isLandingRamp||u.onRoad&&u.slope<-.06,cleanLand=isRampLand||aDiff<.24;if(isRampLand&&e.ejectReason===``){e.vel.x-=t.x*n,e.vel.z-=t.z*n;let boost=Math.min(3.2,r*(aDiff<.25?.18:.11)),fx=-Math.sin(e.heading),fz=-Math.cos(e.heading);e.vel.x+=fx*boost,e.vel.z+=fz*boost}else if(!cleanLand&&r>6.5&&e.ejectReason===``){let scrub=Et.clamp((r-6.5)*.01+aDiff*.07,0,.13);e.vel.x*=1-scrub,e.vel.z*=1-scrub}let imp=r*(isRampLand?.38:cleanLand?.62:1.05);!cleanLand&&!s&&r>15.5&&e.ejectReason===``?(e.vel.y=Math.min(2.6,r*.14),e.pos.y=u.height+.08,e.grounded=!1,e.airborne=!0,e.pitchVel=(slpAng-e.pitch)*5.2):(e.vel.y=0,e.grounded=!0,e.airborne=!1,e.prevGroundY=u.height,e.smoothSlopeVy=0,e.peakRampVy=0,e.peakRampTimer=0,e.jumpCooldown=o.definition.isFreeride?.22:.32,e.tumblePitchVel=0,e.tumbleRollVel=0,e.pitchVel=(slpAng-e.pitch)*3,e.rollVel=0);let l=Math.min(2.1,imp/9.5);e.heaveVel-=Math.min(4.8,imp*.38),e.joltPitchVel-=l*(isRampLand?.38:cleanLand?.62:0.95+aDiff*.75),e.justLandedIntensity=l;if((!cleanLand&&imp>10.5)||e.ejectReason!==``&&imp>6.5){let isFlip=Math.abs(e.roll)>.95;e.crashEvents.push({lx:isFlip?0:Math.sin(e.roll)*.6,ly:isFlip?1.35:.48,lz:e.pitch<-.2?-1.75:e.pitch>.25?1.75:-.2,dx:0,dy:isFlip?-.95:.65,dz:e.pitch<-.2?.55:0,intensity:Et.clamp(imp/18,.35,1.2),worldPos:e.pos.clone().add(new G(0,.5,0)),kind:isFlip?`roof`:`landing`});}for(let t=0;t<4;t++)e.wheelCompression[t]=0;let d=Math.hypot(e.pos.x-e.jumpStartPos.x,e.pos.z-e.jumpStartPos.z);e.airTime>.28&&d>=8&&!e.isAbyssFall&&!e.ejectReason&&(e.lastJumpMeters=Math.round(d),e.justFinishedJumpMeters=e.lastJumpMeters,e.lastJumpMeters>e.maxJumpMeters&&(e.maxJumpMeters=e.lastJumpMeters))}}let I=m.roadY-e.pos.y,ee=Math.abs(m.lateral)>m.halfWidth+13.5;ee&&!e.isAbyssFall?e.offTrackTimer+=i:ee||(e.offTrackTimer=Math.max(0,e.offTrackTimer-i*2)),o.definition.id!==`aquarium`&&!e.isAbyssFall&&(m.isAbyss&&Math.abs(m.lateral)>m.halfWidth+5.5&&I>8||I>22||e.ejectReason===`curve`&&(ee&&e.offTrackTimer>.55||I>13)||e.offTrackTimer>1.8||e.pos.y<o.definition.floorY+3)&&(e.isAbyssFall=!0,e.ejectReason||=`abyss`,e.fallTimer=1.45),e.isAbyssFall&&(e.fallTimer-=i,e.fallTimer<=0&&(t(o,e.lastSafeS,!0),e.didRespawn=!0));let spdF=Math.min(1,Math.abs(T)/22),latGForce=e.grounded?Et.clamp(e.yawVel*T*0.0046+E*0.0085+e.steerAngle*spdF*0.062,-.078,.078):0;let L=(D>0&&e.grounded?(0.046*(1.12-spdF*0.52)):0)-(e.braking&&e.grounded?0.064:0)+(T<-1.8&&e.grounded?-0.032:0),te=-latGForce,squatY=(D>0&&e.grounded?-0.016:0)+(e.braking&&e.grounded?-0.012:0);e.heaveVel+=(-36*(e.heave-squatY)-6.2*e.heaveVel)*i,e.heave=Et.clamp(e.heave+e.heaveVel*i,-.18,.18),e.joltPitchVel+=(-34*(e.joltPitch-L)-6.6*e.joltPitchVel)*i,e.joltPitch=Et.clamp(e.joltPitch+e.joltPitchVel*i,-.095,.090),e.joltRollVel+=(-34*(e.joltRoll-te)-6.4*e.joltRollVel)*i,e.joltRoll=Et.clamp(e.joltRoll+e.joltRollVel*i,-.090,.090);let ne=Math.hypot(e.vel.x,e.vel.z);e.forwardSpeed=T,e.speedKmh=ne*3.6,e.speedKmh>e.maxSpeedKmh&&!e.isAbyssFall&&(e.maxSpeedKmh=e.speedKmh),T<-.5?e.gear=`R`:e.speedKmh<34?e.gear=1:e.speedKmh<68?e.gear=2:e.speedKmh<104?e.gear=3:e.speedKmh<138?e.gear=4:e.gear=5,e.wheelSpinDelta=T/.4*i}return{state:e,placeOnTrack:t,step:i}}function jf(e,t,n){let r=e.state,i=t.state;if(r.inLoop&&i.inLoop&&n&&r.activeLoopIndex===i.activeLoopIndex&&((n.loops&&n.loops[r.activeLoopIndex])||n.loop)){let e=(n.loops&&n.loops[r.activeLoopIndex])||n.loop,t=(i.loopTheta-r.loopTheta)*e.radius,a=i.loopLat-r.loopLat;if(Math.abs(t)<4.1&&Math.abs(a)<2.05){let t=(a>=0?1:-1)*(2.05-Math.abs(a))*.52;r.loopLat=Et.clamp(r.loopLat-t,-e.halfW+1.35,e.halfW-1.35),i.loopLat=Et.clamp(i.loopLat+t,-e.halfW+1.35,e.halfW-1.35);let n=(r.loopTheta+i.loopTheta)*.5,o=(r.loopLat+i.loopLat)*.5,s=e.getFrame(n,o);return{hit:!0,contactPos:s.pos.clone().addScaledVector(s.normal,.7),normal:s.right.clone(),tangent:s.tangent.clone(),intensity:1,avgVel:r.vel.clone().add(i.vel).multiplyScalar(.5),groundY:s.pos.y,victim:0}}return null}if(r.inCorkscrew&&i.inCorkscrew&&r.corkIndex===i.corkIndex&&n&&n.corkscrews){let e=n.corkscrews[r.corkIndex];if(e){let t=(i.corkU-r.corkU)*e.arcLength,n=i.corkLat-r.corkLat;if(Math.abs(t)<4.1&&Math.abs(n)<2.05){let t=(n>=0?1:-1)*(2.05-Math.abs(n))*.52;r.corkLat=Et.clamp(r.corkLat-t,-e.halfW+1.35,e.halfW-1.35),i.corkLat=Et.clamp(i.corkLat+t,-e.halfW+1.35,e.halfW-1.35);let a=(r.corkU+i.corkU)*.5,o=(r.corkLat+i.corkLat)*.5,s=e.getFrame(a,o);return{hit:!0,contactPos:s.pos.clone().addScaledVector(s.normal,.7),normal:s.right.clone(),tangent:s.tangent.clone(),intensity:1,avgVel:r.vel.clone().add(i.vel).multiplyScalar(.5),groundY:s.pos.y,victim:0}}return null}}if(r.inLoop||i.inLoop||r.inCorkscrew||i.inCorkscrew||r.isAbyssFall||i.isAbyssFall||Math.abs(r.pos.y-i.pos.y)>2.2)return null;let a=i.pos.x-r.pos.x,o=i.pos.z-r.pos.z;if(a*a+o*o>26)return null;let s=-Math.sin(r.heading),c=-Math.cos(r.heading),l=-Math.sin(i.heading),u=-Math.cos(i.heading),d=1.05,f=2.12,p=[{x:r.pos.x+s*d,z:r.pos.z+c*d,end:1},{x:r.pos.x-s*d,z:r.pos.z-c*d,end:-1}],m=[{x:i.pos.x+l*d,z:i.pos.z+u*d,end:1},{x:i.pos.x-l*d,z:i.pos.z-u*d,end:-1}],h=0,g=null;for(let e=0;e<2;e++)for(let t=0;t<2;t++){let n=p[e],r=m[t],i=r.x-n.x,a=r.z-n.z,o=Math.hypot(i,a);if(o<f){let e=f-o;e>h&&(h=e,g={ca:n,cb:r,dx:i,dz:a,dist:o})}}if(!g)return null;let _=Math.max(.001,g.dist),v=g.dx/_,y=g.dz/_,b=-y,x=v,S=h*.52;r.pos.x-=v*S,r.pos.z-=y*S,i.pos.x+=v*S,i.pos.z+=y*S;let C=i.vel.x-r.vel.x,w=i.vel.z-r.vel.z,T=C*v+w*y,E=C*b+w*x,D=Math.max(0,-T),O=Math.abs(E),k=Math.max(0,r.vel.x*v+r.vel.z*y),A=k+Math.max(0,-(i.vel.x*v+i.vel.z*y))+.01,j=Et.clamp(.32+k/A*.38,.32,.7),M=1-j,N=Math.min(15,D*.96+(D>1?2.6:1.1));T<.6&&(r.vel.x-=v*N*M,r.vel.z-=y*N*M,i.vel.x+=v*N*j,i.vel.z+=y*N*j,D>2&&(r.vel.x+=b*E*.08,r.vel.z+=x*E*.08,i.vel.x-=b*E*.08,i.vel.z-=x*E*.08));let P=Math.min(2,Math.max(.38,D*.14+O*.055)),F=(e,t,n,r)=>{let i=-Math.sin(e.heading),a=-Math.cos(e.heading),o=Math.cos(e.heading),s=-Math.sin(e.heading),c=v*n,l=y*n,u=c*o+l*s,d=Math.abs(u)>.15?Math.sign(u):t*n>=0?1:-1,f=Math.min(6.2,(1.8+N*.34)*r);e.vel.x+=o*d*f*.45,e.vel.z+=s*d*f*.45;let p=t===-1?1.15:.72,m=Et.clamp(d*(.42+P*.48)*r*p,-.95,.95);e.ramYawVel=Et.clamp(e.ramYawVel+m,-1.15,1.15),e.ramDriftTimer=Math.max(e.ramDriftTimer,.42+Math.min(.45,P*.28)*r*1.4),e.ramImpactShake=Math.max(e.ramImpactShake,Math.min(1,.35+P*.42)),e.joltRollVel+=d*2.2*r*P,e.joltPitchVel-=.45*P,r>.52&&P>.45&&(e.ramFlashTimer=.85),e.vel.x*i+e.vel.z*a>4&&D<8&&(e.vel.x+=i*.2,e.vel.z+=a*.2)};return(D>.7||O>2.2||h>.08)&&(F(r,g.ca.end,-1,M),F(i,g.cb.end,1,j)),{hit:!0,contactPos:new G((g.ca.x+g.cb.x)*.5,(r.pos.y+i.pos.y)*.5+.68,(g.ca.z+g.cb.z)*.5),normal:new G(v,0,y),tangent:new G(b,0,x),intensity:P,avgVel:new G((r.vel.x+i.vel.x)*.5,0,(r.vel.z+i.vel.z)*.5),groundY:Math.min(r.pos.y,i.pos.y),victim:j>M+.08?2:+(M>j+.08)}}function Mf(){let e=document.createElement(`canvas`);e.width=64,e.height=64;let t=e.getContext(`2d`),n=t.createRadialGradient(32,32,1,32,32,32);n.addColorStop(0,`rgba(255, 255, 240, 1.0)`),n.addColorStop(.25,`rgba(255, 220, 110, 0.92)`),n.addColorStop(.58,`rgba(255, 115, 20, 0.42)`),n.addColorStop(1,`rgba(255, 60, 0, 0.0)`),t.fillStyle=n,t.fillRect(0,0,64,64);let r=new ra(e);return r.colorSpace=Fe,r}function Nf(e){let t=[];for(let e=0;e<220;e++)t.push({active:!1,age:0,life:.45,pos:new G,vel:new G,groundY:-999,streakLen:.055});let n=new Float32Array(1320),r=new Float32Array(1320),i=new Or,a=new mr(n,3),o=new mr(r,3);a.setUsage(Be),o.setUsage(Be),i.setAttribute(`position`,a),i.setAttribute(`color`,o);let s=new Ji(i,new Ii({vertexColors:!0,transparent:!0,opacity:.96,blending:2,depthWrite:!1}));s.frustumCulled=!1,e.add(s);let c=Mf(),l=[];for(let t=0;t<10;t++){let t=new zr({map:c,color:16765562,transparent:!0,opacity:0,blending:2,depthWrite:!1}),n=new $r(t);n.visible=!1,e.add(n),l.push({sprite:n,mat:t,active:!1,age:0,life:.16,maxScale:2.2})}let u=new Rs(16753720,0,18,1.8);e.add(u);let d=1,f=.14,p=0,m=0,h=0;function g(e,n,r,i=1,a=null,o=-999){let s=Math.max(.35,Math.min(2.2,i)),c=Math.round(14+s*20);for(let i=0;i<c;i++){let i=t[m];m=(m+1)%220,i.active=!0,i.age=0,i.life=.28+Math.random()*.42*Math.min(1.4,.7+s*.4),i.groundY=o,i.streakLen=.042+Math.random()*.036,i.pos.copy(e),i.pos.x+=(Math.random()-.5)*.35,i.pos.y+=(Math.random()-.35)*.35,i.pos.z+=(Math.random()-.5)*.35;let c=(Math.random()<.5?1:-1)*(4+Math.random()*11.5*s),l=(Math.random()-.5)*7.5*s,u=2.6+Math.random()*7.2*s;i.vel.set(r.x*c+n.x*l+(Math.random()-.5)*3,u,r.z*c+n.z*l+(Math.random()-.5)*3),a&&i.vel.addScaledVector(a,.32)}let g=l[h];h=(h+1)%10,g.active=!0,g.age=0,g.life=.12+s*.05,g.maxScale=1.3+s*1.15,g.sprite.position.copy(e),g.sprite.scale.set(g.maxScale*.45,g.maxScale*.45,1),g.mat.opacity=1,g.sprite.visible=!0,u.position.copy(e).add(new G(0,.4,0)),d=0,f=.14,p=Math.min(34,14+s*14),u.intensity=p}function _(e,i=9.81){let s=Math.max(4.5,i*1.35);for(let i=0;i<220;i++){let a=t[i],o=i*6;if(!a.active){n[o]=0,n[o+1]=-9999,n[o+2]=0,n[o+3]=0,n[o+4]=-9999,n[o+5]=0;continue}if(a.age+=e,a.age>=a.life){a.active=!1,n[o+1]=-9999,n[o+4]=-9999;continue}a.vel.y-=s*e;let c=Math.max(0,1-1.5*e);a.vel.x*=c,a.vel.z*=c,a.pos.addScaledVector(a.vel,e),a.pos.y<a.groundY+.06&&(a.pos.y=a.groundY+.06,a.vel.y=Math.abs(a.vel.y)*.46,a.vel.x*=.82,a.vel.z*=.82);let l=a.age/a.life,u=(1-l)**1.25,d=a.pos.x-a.vel.x*a.streakLen,f=a.pos.y-a.vel.y*a.streakLen,p=a.pos.z-a.vel.z*a.streakLen;n[o]=a.pos.x,n[o+1]=a.pos.y,n[o+2]=a.pos.z,n[o+3]=d,n[o+4]=f,n[o+5]=p,r[o]=1*u,r[o+1]=(.98-l*.42)*u,r[o+2]=(.78-l*.72)*u,r[o+3]=1*u*.85,r[o+4]=(.48-l*.35)*u*.85,r[o+5]=.06*u}a.needsUpdate=!0,o.needsUpdate=!0;for(let t=0;t<10;t++){let n=l[t];if(!n.active)continue;if(n.age+=e,n.age>=n.life){n.active=!1,n.sprite.visible=!1;continue}let r=n.age/n.life,i=n.maxScale*(.45+.75*Math.sin(r*Math.PI*.65));n.sprite.scale.set(i,i,1),n.mat.opacity=(1-r)**1.5}if(d<f){d+=e;let t=Math.min(1,d/f);u.intensity=p*(1-t)*(1-t)}else u.intensity=0}function v(){for(let e=0;e<220;e++){t[e].active=!1;let r=e*6;n[r+1]=-9999,n[r+4]=-9999}a.needsUpdate=!0;for(let e=0;e<10;e++)l[e].active=!1,l[e].sprite.visible=!1;u.intensity=0,d=f}return{burst:g,update:_,clear:v}}function Pf(){
   let e=null,t=null,comp=null;
   let oscMain=null,oscBank2=null,oscSub=null,oscHarm=null,oscTurbo=null;
   let gMain=null,gBank2=null,gSub=null,gHarm=null,gTurbo=null;
@@ -14182,7 +14754,48 @@ if(o.definition.isFreeride){
     tg.gain.setValueAtTime(0.18,now);tg.gain.exponentialRampToValueAtTime(0.001,now+0.065);
     tk.connect(tg);tg.connect(t);tk.start(now);tk.stop(now+0.07);
   }
-  return{init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,playRifleShot,playBoltCycle,playReload,playCarDoor,playFootstep,playBulletImpact,playBloodHit,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
+  function playWaterSplash(intensity=1,isPlunge=!1){
+    if(!l||!e||c)return;
+    let now=e.currentTime,pwr=Math.max(0.25,Math.min(2.0,intensity));
+    // 1. Deep water plunge boom (stronger when jumping into lake/river!)
+    if(isPlunge||pwr>0.55){
+      let o=e.createOscillator(),g=e.createGain();
+      o.type=`sine`;o.frequency.setValueAtTime(isPlunge?128:95,now);o.frequency.exponentialRampToValueAtTime(34,now+(isPlunge?0.34:0.20));
+      g.gain.setValueAtTime((isPlunge?0.44:0.22)*Math.min(1.4,pwr),now);g.gain.exponentialRampToValueAtTime(0.001,now+(isPlunge?0.36:0.22));
+      o.connect(g);g.connect(t);o.start(now);o.stop(now+(isPlunge?0.38:0.24));
+    }
+    // 2. Bandpass rushing splash wash + sparkling high-frequency spray droplets
+    let dur=isPlunge?0.78:0.42;
+    let len=Math.floor(e.sampleRate*dur),buf=e.createBuffer(1,len,e.sampleRate),ch=buf.getChannelData(0);
+    for(let k=0;k<len;k++){
+      let u2=k/len;
+      let env=Math.min(1,u2/0.06)*Math.pow(1-u2,isPlunge?1.45:1.9);
+      ch[k]=(Math.random()*2-1)*env;
+    }
+    let ns=e.createBufferSource();ns.buffer=buf;
+    let nf=e.createBiquadFilter();nf.type=`bandpass`;
+    nf.frequency.setValueAtTime(isPlunge?1650:1180,now);
+    nf.frequency.exponentialRampToValueAtTime(420,now+dur);
+    nf.Q.value=0.65;
+    let ng=e.createGain();ng.gain.setValueAtTime((isPlunge?0.52:0.28)*Math.min(1.35,pwr),now);ng.gain.exponentialRampToValueAtTime(0.001,now+dur);
+    ns.connect(nf);nf.connect(ng);ng.connect(t);ns.start(now);
+  }
+  function playRockRattle(intensity=0.7){
+    if(!l||!e||c)return;
+    let now=e.currentTime,pwr=Math.max(0.2,Math.min(1.4,intensity));
+    // Crisp stone-under-tire clack + brief hollow suspension thump
+    let o=e.createOscillator(),g=e.createGain();
+    o.type=`triangle`;o.frequency.setValueAtTime(118+Math.random()*38,now);o.frequency.exponentialRampToValueAtTime(44,now+0.085);
+    g.gain.setValueAtTime(0.22*pwr,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.09);
+    o.connect(g);g.connect(t);o.start(now);o.stop(now+0.095);
+    let len=Math.floor(e.sampleRate*0.055),buf=e.createBuffer(1,len,e.sampleRate),ch=buf.getChannelData(0);
+    for(let k=0;k<len;k++)ch[k]=(Math.random()*2-1)*Math.pow(1-k/len,2.6);
+    let ns=e.createBufferSource();ns.buffer=buf;
+    let nf=e.createBiquadFilter();nf.type=`bandpass`;nf.frequency.value=920+Math.random()*540;nf.Q.value=1.5;
+    let ng=e.createGain();ng.gain.setValueAtTime(0.18*pwr,now);ng.gain.exponentialRampToValueAtTime(0.001,now+0.055);
+    ns.connect(nf);nf.connect(ng);ng.connect(t);ns.start(now);
+  }
+  return{init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,playRifleShot,playBoltCycle,playReload,playCarDoor,playFootstep,playBulletImpact,playBloodHit,playWaterSplash,playRockRattle,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
 }function Ff(e){if(!Number.isFinite(e)||e<0)return`--:--.---`;let t=Math.round(e),n=Math.floor(t/6e4),r=Math.floor(t%6e4/1e3),i=t%1e3;return`${String(n).padStart(2,`0`)}:${String(r).padStart(2,`0`)}.${String(i).padStart(3,`0`)}`}function If(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec&&Number.isFinite(rec.timeMs)&&rec.timeMs>0)return rec.timeMs;}try{let t=localStorage.getItem(`rally_horizon_best_${e}`);if(!t)return null;let n=parseFloat(t);return Number.isFinite(n)&&n>0?n:null}catch{return null}}function IfRec(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec)return rec;}let ms=If(e);return ms===null?null:{timeMs:ms,username:``};}function fmtRecBadge(rec,withCup){if(!rec)return withCup?`🏆 --:--.---`:`--:--.---`;let tm=Ff(rec.timeMs),who=rec.username?` · ${rec.username}`:``;return `${withCup?`🏆 `:``}${tm}${who}`;}function Lf(e,t,spd=0,jmp=0){if(window.__auth&&window.__auth.recordRun)window.__auth.recordRun(e,t,spd,jmp);try{let prev=localStorage.getItem(`rally_horizon_best_${e}`),pn=prev?parseFloat(prev):null;if(!Number.isFinite(pn)||t<pn)localStorage.setItem(`rally_horizon_best_${e}`,String(Math.round(t)));}catch{}}function refreshMenuStats(){let list=[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`];if(ACTIVE_EVENT)list.push(ACTIVE_EVENT);for(let tid of list){let el=document.getElementById(tid===ACTIVE_EVENT?`menu-rec-event`:`menu-rec-${tid}`);if(!el)continue;let rec=IfRec(tid);el.textContent=fmtRecBadge(rec,!0);el.classList.toggle(`has-rec`,rec!==null);let optBody=el.closest(`.opt-body`);if(optBody){let pod=optBody.querySelector(`.menu-podium`);if(!pod){pod=document.createElement(`span`);pod.className=`menu-podium mono`;optBody.appendChild(pod);}let rows=(window.__auth&&window.__auth.getTrackLeaderboard)?window.__auth.getTrackLeaderboard(tid):[];let medals=[`🥇`,`🥈`,`🥉`];pod.innerHTML=``;for(let pi=0;pi<3;pi++){let r2=rows[pi]||null,sp=document.createElement(`span`);sp.className=`menu-pod-item p${pi+1}`+(r2?` filled`:``);sp.textContent=r2?`${medals[pi]} ${r2.username} ${Ff(r2.timeMs)}`:`${medals[pi]} —`;pod.appendChild(sp);}}}if(typeof Ep!==`undefined`&&Ep&&typeof fm!==`undefined`){let curR=IfRec(fm);_m=curR?curR.timeMs:null;Ep.textContent=fmtRecBadge(curR,!1);}}function Rf(e,t,n,r,i){if(!e||!t)return;if(e.definition&&e.definition.isFreeride){let degN=(t.heading*180/Math.PI);n&&(n.style.transform=`rotate(${degN.toFixed(1)}deg)`);let drDeg=Math.round(Math.abs(t.driftAngle||0)*180/Math.PI);let zKey=t.freerideZone||`highway`;if(r){if(drDeg>=10&&t.speedKmh>22&&t.grounded)r.textContent=`🔥 DRIFT ${drDeg}°`;else r.textContent=window.__t(`frz_`+zKey)||`FREERIDE`;}if(i)i.style.width=`${Math.min(100,drDeg*1.75).toFixed(1)}%`;return;}let a=Math.min(e.finishS,t.s+38),o=e.getSampleAtDistance(a).pos,s=o.x-t.pos.x,c=o.z-t.pos.z,l=Math.sin(t.heading),u=Math.cos(t.heading),d=s*-l+c*-u,f=s*u+c*-l,p=Math.atan2(f,d)*180/Math.PI;n&&(n.style.transform=`rotate(${p.toFixed(1)}deg)`);let m=Math.max(0,e.finishS-t.s);r&&(r.textContent=m>=1e3?`${(m/1e3).toFixed(2)} km`:`${Math.round(m)} m`);let h=Math.max(0,Math.min(100,(t.s-e.startS)/Math.max(1,e.finishS-e.startS)*100));i&&(i.style.width=`${h.toFixed(1)}%`)}function zf({minimapCanvas:e,arrowEl:t,distToGoalEl:n,progressFillEl:r}){let i=e.getContext(`2d`),a=null;function o(e){if(e.freerideRoads&&e.freerideRoads.bounds){a={...e.freerideRoads.bounds};return;}let t=1/0,n=-1/0,r=1/0,i=-1/0;for(let a2 of e.samples)a2.pos.x<t&&(t=a2.pos.x),a2.pos.x>n&&(n=a2.pos.x),a2.pos.z<r&&(r=a2.pos.z),a2.pos.z>i&&(i=a2.pos.z);a={minX:t-42,maxX:n+42,minZ:r-42,maxZ:i+42}}function s(e,t,n,r){let[a,o]=e(t.pos.x,t.pos.z),s=Math.sin(t.heading),c=Math.cos(t.heading);i.save(),i.translate(a,o),i.rotate(Math.atan2(-s,c)),i.fillStyle=n,i.beginPath(),i.moveTo(0,-7.8),i.lineTo(5.4,6),i.lineTo(0,3.2),i.lineTo(-5.4,6),i.closePath(),i.fill(),i.strokeStyle=r,i.lineWidth=1.4,i.stroke(),i.restore()}function c(o,c,l=null){if(!o||!a)return;Rf(o,c,t,n,r);let u=e.width,d=e.height;i.clearRect(0,0,u,d);let f=a.maxX-a.minX,p=a.maxZ-a.minZ,m=Math.min((u-20)/f,(d-20)/p),h=(u-f*m)*.5,g=(d-p*m)*.5,_=(e,t)=>[h+(e-a.minX)*m,g+(t-a.minZ)*m],v=o.definition.id===`moon`,y=o.definition.id===`jungle`,kC=o.definition.id===`candy`,isSn=o.definition.id===`snow_peak`,isMg=o.definition.id===`magma_rift`,isAq=o.definition.id===`aquarium`,isDn=o.definition.id===`dino_volcano`,evId=o.definition.eventId,b=isDn?`#f59e0b`:isAq?`#22d3ee`:isMg?`#ff6a1a`:isSn?`#38bdf8`:evId===`halloween`?`#f97316`:evId===`christmas`?`#ef4444`:evId===`easter`?`#a3e635`:kC?`#f472b6`:v?`#68b5e8`:y?`#22c55e`:`#e06b35`;if(o.freerideRoads){let fr=o.freerideRoads;i.lineCap=`round`,i.lineJoin=`round`;let[cx0,cz0]=_(0,0);i.strokeStyle=`rgba(16,185,129,0.18)`;i.lineWidth=1.5;i.beginPath();i.arc(cx0,cz0,660*m,0,Math.PI*2);i.stroke();if(fr.lakePoly&&fr.lakePoly.length>2){i.beginPath();for(let k=0;k<fr.lakePoly.length;k++){let[lx,lz]=_(fr.lakePoly[k].x,fr.lakePoly[k].z);k===0?i.moveTo(lx,lz):i.lineTo(lx,lz);}i.closePath();i.fillStyle=`rgba(56,189,248,0.44)`;i.fill();i.strokeStyle=`rgba(125,211,252,0.82)`;i.lineWidth=1.4;i.stroke();}if(fr.riverPts&&fr.riverPts.length>1){i.beginPath();for(let k=0;k<fr.riverPts.length;k+=2){let[rx,rz]=_(fr.riverPts[k].x,fr.riverPts[k].z);k===0?i.moveTo(rx,rz):i.lineTo(rx,rz);}i.strokeStyle=`rgba(56,189,248,0.72)`;i.lineWidth=2.6;i.stroke();}if(fr.dirtTrails){i.setLineDash([3,3]);for(let dtPts of fr.dirtTrails){i.beginPath();for(let k=0;k<dtPts.length;k+=2){let[nx,nz]=_(dtPts[k].x,dtPts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(214,178,124,0.74)`;i.lineWidth=1.9;i.stroke();}i.setLineDash([]);}for(let sr of fr.sideRoads){i.beginPath();for(let k=0;k<sr.pts.length;k+=2){let[nx,nz]=_(sr.pts[k].x,sr.pts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=sr.isGravel?`rgba(226,216,192,0.68)`:(sr.isBridge?`rgba(253,224,71,0.78)`:`rgba(255,255,255,0.52)`);i.lineWidth=sr.isGravel?2.1:2.6;i.stroke();}i.beginPath();for(let k=0;k<fr.highway.length;k+=2){let[nx,nz]=_(fr.highway[k].x,fr.highway[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.closePath();i.strokeStyle=`rgba(16,185,129,0.92)`;i.lineWidth=4.2;i.stroke();for(let br of fr.bridges){let[bx1,bz1]=br.x1!==void 0?_(br.x1,br.z1):_(br.cx-26,br.cz),[bx2,bz2]=br.x2!==void 0?_(br.x2,br.z2):_(br.cx+26,br.cz);i.strokeStyle=`#ffffff`;i.lineWidth=3.8;i.beginPath();i.moveTo(bx1,bz1);i.lineTo(bx2,bz2);i.stroke();}s(_,c,`#10b981`,`#051610`);l&&s(_,l,`#ef4444`,`#ffffff`);return;}i.lineCap=`round`,i.lineJoin=`round`,i.beginPath();for(let e=0;e<o.samples.length;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=`rgba(255,255,255,0.26)`,i.lineWidth=4.6,i.stroke();let x=l?Math.min(o.samples.length-1,Math.max(c.sampleIndex,l.sampleIndex)):Math.min(o.samples.length-1,c.sampleIndex);i.beginPath();for(let e=0;e<=x;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=b,i.lineWidth=3.6,i.stroke(),i.fillStyle=`#fde047`;for(let e of o.definition.jumps){let t=o.samples[Math.round(e.tPeak*(o.samples.length-1))],[n,r]=_(t.pos.x,t.pos.z);i.beginPath(),i.arc(n,r,2.8,0,Math.PI*2),i.fill()}for(let lp of (o.loops&&o.loops.length?o.loops:(o.loop?[o.loop]:[]))){let[e,t]=_(lp.origin.x,lp.origin.z);i.strokeStyle=isAq?`#67e8f9`:v?`#38bdf8`:y?`#4ade80`:`#fb923c`,i.lineWidth=2,i.beginPath(),i.arc(e,t,5.2,0,Math.PI*2),i.stroke()}let S=o.getSampleAtDistance(o.finishS),[C,w]=_(S.pos.x,S.pos.z);i.fillStyle=`#22c55e`,i.beginPath(),i.arc(C,w,5,0,Math.PI*2),i.fill(),i.strokeStyle=`#ffffff`,i.lineWidth=1.4,i.stroke(),l?(s(_,l,`#ef4444`,`#fde047`),s(_,c,`#3b82f6`,`#cef51b`)):s(_,c,`#ffffff`,`#09090b`)}return{setTrack:o,update:c}}
 // ============================================================================
 // REAL 3D RALLY DRIVER (DOWNLOADED MALE FIGURE IN WRC SUIT) + POLY HAVEN
@@ -16410,7 +17023,7 @@ var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreferen
 window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerHeight)});var Ym=new G,Xm=new G,Zm=new G,Qm=new G,$m=new G,eh=new cn(0,0,0,`YXZ`),th=new Dt,nh=new G(0,1,0);function rh(e,t,n,r,i,a){
   let o=r.inLoop||r.inCorkscrew,s=Math.min(1,r.speedKmh/155),c=(t.view===`first`?74:66)+s*10+(o?5:0);
   e.fov+=(c-e.fov)*Math.min(1,i*6),Math.abs(e.aspect-a)>.002&&(e.aspect=a),e.updateProjectionMatrix();
-  let l=r.ramImpactShake*.14,u=l>.002?(Math.random()-.5)*l:0,d=l>.002?(Math.random()-.5)*l:0;
+  let l=r.ramImpactShake*.14+(r.rockRattle||0)*.055,u=l>.002?(Math.random()-.5)*l:0,d=l>.002?(Math.random()-.5)*l:0;
   // Smooth auto-return behind the car when driving after releasing mouse orbit (stays locked when parked!)
   if(!t.orbitDragging){
     if(t.orbitHold>0)t.orbitHold=Math.max(0,t.orbitHold-i);
@@ -16454,7 +17067,7 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
   }else{
     let n=new G(-Math.sin(r.heading),0,-Math.cos(r.heading)),a=new G(Math.cos(r.heading),0,-Math.sin(r.heading)),gNow=dm.sampleGround(r.pos.x,r.pos.z,r.sampleIndex),alt=r.airborne?Math.max(0,r.pos.y-gNow.height):0,o=7.4+s*1.8+(r.airborne?1.6+Math.min(3.2,alt*.22):0),c=2.95+(r.airborne?.85+Math.min(1.6,alt*.1):0)-Math.sin(r.pitch)*1.1,l=Et.clamp(r.steerAngle*-1.4,-.9,.9),f=r.pos.clone().addScaledVector(n,-o).addScaledVector(a,l).add(new G(u,c+d,0)),p=dm.sampleGround(f.x,f.z,r.sampleIndex);f.y<p.height+1.1&&(f.y=p.height+1.1);let m=r.pos.clone().addScaledVector(n,12.2+(r.airborne?Math.min(5,alt*.25):0)).add(new G(0,1.35+Math.sin(r.pitch)*(r.airborne?1.15:2.2)-(r.airborne?Math.min(2.2,alt*.16):0),0));t.chasePos.lerp(f,1-Math.exp(-8.5*i)),t.chaseLook.lerp(m,1-Math.exp(-12*i)),t.chaseUp.lerp(nh,1-Math.exp(-8*i)).normalize(),e.position.copy(t.chasePos),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
   }
-}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}var ch=new ic,lh=0;function freezeParkedCar(st,c){st.vel.set(0,0,0),st.speed=0,st.speedKmh=0,st.wheelSpinDelta=0,st.braking=!1,st.slipAmount=0,st.joltPitch+=st.joltPitchVel*c,st.joltPitchVel+=(-36*st.joltPitch-7.5*st.joltPitchVel)*c,st.joltRoll+=st.joltRollVel*c,st.joltRollVel+=(-34*st.joltRoll-7.2*st.joltRollVel)*c}function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;dm.update(lh,e,ep.state);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,aiOn=isAiDuelActive(),olOn=!r&&!aiOn&&!!(window.__online&&window.__online.isPeerActive()),hasCar2=r||aiOn||olOn,onFoot1=!!(humSys&&humSys.isActive()),onFoot2=!!(hasCar2&&!olOn&&humSys2&&humSys2.isActive()),i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||onFoot1||r&&vm!==null?i:jm(),o=!hasCar2||olOn||hm===`finished`||onFoot2||(r&&ym!==null)?i:(aiOn?freerideAI.stepCarInputs(e,dm):Mm());if(hm===`ready`){let e=!onFoot1&&(a.throttle||a.brake),t=r&&!onFoot2&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if((onFoot1?freezeParkedCar(ep.state,c):ep.step(c,a,dm)),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),hasCar2){if(olOn){window.__online.stepRemotePeer(c,dm,tp,$f,humSys2);}else{(onFoot2?freezeParkedCar(tp.state,c):tp.step(c,o,dm)),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);}let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,r?km:(()=>{})]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):!dm.definition.isFreeride&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (hasCar2?[[y,Qf,Om],[b,$f,(aiOn||olOn)?(()=>{}):km]]:[[y,Qf,Om]])){
+}function ih(e,t,n){Lm(e,t);let r=t.inLoop||t.inCorkscrew?t.loopForward.clone():new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.updateVisuals({dt:n,steerAngle:t.steerAngle,wheelSpinDelta:t.wheelSpinDelta,wheelCompression:t.wheelCompression,chassisHeave:t.heave,chassisPitch:t.joltPitch,chassisRoll:t.joltRoll,braking:t.braking,speedKmh:t.speedKmh,gear:t.gear,airborne:t.airborne,slipAmount:t.slipAmount,carForward:r,grounded:t.grounded})}function oh(e,t){e&&(t?(e.textContent=window.__t(`haz_`+t)||window.__t(`haz_default`),e.dataset.kind=t,e.classList.remove(`hidden`)):e.classList.add(`hidden`))}function sh(e,t){Rf(dm,t,e.arrow,e.dist,e.progress),e.speed.textContent=String(Math.round(t.speedKmh)),e.gear.textContent=String(t.gear);let n=Math.min(100,t.speedKmh%34/34*65+t.speedKmh/165*45);e.rpm.style.width=`${n.toFixed(1)}%`,e.badgeRam.classList.toggle(`hidden`,t.ramFlashTimer<=0),e.badgeAir.classList.toggle(`hidden`,!t.airborne),e.badgeDrift.classList.toggle(`hidden`,!(t.grounded&&t.slipAmount>.55&&t.speedKmh>20)),oh(e.badgeHazard,t.activeHazardBadge)}window.__playWaterSplash=(i,p)=>{rp&&rp.playWaterSplash&&rp.playWaterSplash(i,p);};window.__playRockRattle=i=>{rp&&rp.playRockRattle&&rp.playRockRattle(i);};var ch=new ic,lh=0;function freezeParkedCar(st,c){st.vel.set(0,0,0),st.speed=0,st.speedKmh=0,st.wheelSpinDelta=0,st.braking=!1,st.slipAmount=0,st.joltPitch+=st.joltPitchVel*c,st.joltPitchVel+=(-36*st.joltPitch-7.5*st.joltPitchVel)*c,st.joltRoll+=st.joltRollVel*c,st.joltRollVel+=(-34*st.joltRoll-7.2*st.joltRollVel)*c}function uh(){requestAnimationFrame(uh);let e=Math.min(.05,ch.getDelta());if(window.__cgPaused)return;if(window.__showroomLoader&&window.__showroomLoader.isActive()){window.__showroomLoader.render(e);return;}if(!dm)return;lh+=e;let _has2=pm===`2p`||isAiDuelActive()||!!(window.__online&&window.__online.isPeerActive());dm.update(lh,e,ep.state,_has2?tp.state:null,(humSys&&humSys.isActive())?humSys.state:null);rp.tickAmbient(lh);let t=window.innerWidth,n=window.innerHeight;if(mm){let e=dm.definition.isFreeride?new G(-145,2,-15):dm.getSampleAtDistance(dm.startS+16).pos,r=lh*.22;Uf.aspect=t/n,Uf.fov=58,Uf.updateProjectionMatrix(),Uf.position.set(e.x+Math.sin(r)*(dm.definition.isFreeride?42:20),e.y+(dm.definition.isFreeride?16:8.5)+Math.sin(lh*.5)*1.4,e.z+Math.cos(r)*(dm.definition.isFreeride?42:20)),Uf.up.set(0,1,0),Uf.lookAt(e.x,e.y+2.5,e.z-10);let i=dm.definition.sky.sunPosition;Gf.target.position.copy(e),Gf.position.set(e.x+i[0],e.y+i[1],e.z+i[2]),Gf.target.updateMatrixWorld(),Qf.setFirstPerson(!1),$f.setFirstPerson(!1),Vf.setScissorTest(!1),Vf.setViewport(0,0,t,n),Vf.render(Hf,Uf);return}let r=pm===`2p`,aiOn=isAiDuelActive(),olOn=!r&&!aiOn&&!!(window.__online&&window.__online.isPeerActive()),hasCar2=r||aiOn||olOn,onFoot1=!!(humSys&&humSys.isActive()),onFoot2=!!(hasCar2&&!olOn&&humSys2&&humSys2.isActive()),i={throttle:!1,brake:!0,left:!1,right:!1,handbrake:!0},a=hm===`finished`||onFoot1||r&&vm!==null?i:jm(),o=!hasCar2||olOn||hm===`finished`||onFoot2||(r&&ym!==null)?i:(aiOn?freerideAI.stepCarInputs(e,dm):Mm());if(hm===`ready`){let e=!onFoot1&&(a.throttle||a.brake),t=r&&!onFoot2&&(o.throttle||o.brake);(e||t)&&(hm=`running`)}xm>0&&(xm-=e),Sm>0&&(Sm-=e);let s=e>.02?2:1,c=e/s,l=0,u=0,d=!1,f=``,p=null,m=0,h=0,g=!1,_=``,v=null;for(let e=0;e<s;e++)if((onFoot1?freezeParkedCar(ep.state,c):ep.step(c,a,dm)),ep.state.justLandedIntensity>l&&(l=ep.state.justLandedIntensity),ep.state.justFinishedJumpMeters>u&&(u=ep.state.justFinishedJumpMeters),ep.state.didRespawn&&(d=!0),ep.state.justEjectedReason&&(f=ep.state.justEjectedReason),ep.state.justHitHazard&&(p=ep.state.justHitHazard),hasCar2){if(olOn){window.__online.stepRemotePeer(c,dm,tp,$f,humSys2);}else{(onFoot2?freezeParkedCar(tp.state,c):tp.step(c,o,dm)),tp.state.justLandedIntensity>m&&(m=tp.state.justLandedIntensity),tp.state.justFinishedJumpMeters>h&&(h=tp.state.justFinishedJumpMeters),tp.state.didRespawn&&(g=!0),tp.state.justEjectedReason&&(_=tp.state.justEjectedReason),tp.state.justHitHazard&&(v=tp.state.justHitHazard);}let e=jf(ep,tp,dm);e&&e.hit&&((Sm<=0||e.intensity>.72)&&(np.burst(e.contactPos,e.normal,e.tangent,e.intensity,e.avgVel,e.groundY),Sm=.045),xm<=0&&e.intensity>.4&&(rp.playCollision(e.intensity),xm=.16),e.intensity>.45&&(ep.state.crashEvents.push({lx:.75,ly:.68,lz:-.5,dx:-.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}),tp.state.crashEvents.push({lx:-.75,ly:.68,lz:-.5,dx:.8,dy:.1,dz:.35,intensity:Et.clamp(e.intensity*.72,.3,1.0),worldPos:e.contactPos.clone(),kind:`ram`}))) }for(let[e,t,n]of[[p,ep.state,Om],[v,tp.state,r?km:(()=>{})]])e&&(np.burst(e.pos,e.normal,e.tangent,e.intensity,t.vel,e.groundY),xm<=0&&(rp.playCollision(e.intensity),xm=.16),n(e.type===`rock`?(fm===`candy`?window.__t(`hit_sugar`):window.__t(`hit_rock`)):e.type===`boulder`?(fm===`snow_peak`?window.__t(`hit_snowball`):fm===`candy`?window.__t(`hit_candy`):window.__t(`hit_boulder`)):e.type===`meteor`?window.__t(`hit_meteor`):fm===`candy`?window.__t(`hit_cane`):window.__t(`hit_log`),1.35,!0));np.update(e,dm.definition.gravity);let y=ep.state,b=tp.state;if(hm===`running`){gm+=e*1e3;let t=Ff(gm);Tp.textContent=t,zp.textContent=t,r?(vm===null&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&(vm=gm,Om(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),ym===null&&b.s>=dm.finishS&&!b.isAbyssFall&&!b.inLoop&&!b.inCorkscrew&&(ym=gm,km(window.__t(`finishedBanner`),3,!1),bm<0&&(bm=5)),vm!==null&&ym!==null?qm():bm>=0&&(bm-=e,bm<=0&&qm())):!dm.definition.isFreeride&&y.s>=dm.finishS&&!y.isAbyssFall&&!y.inLoop&&!y.inCorkscrew&&Km()}let x=r?Math.max(y.speedKmh,b.speedKmh):y.speedKmh,S=a.throttle||r&&o.throttle?1:0,C=r?Math.max(y.slipAmount,b.slipAmount):y.slipAmount,w=y.grounded||r&&b.grounded;rp.update(x,S,w,C,fm===`moon`);let T=e=>window.__t(e===`loop`?`rst_loop`:e===`corkscrew`?`rst_cork`:e===`hole`?`rst_hole`:e===`curve`?`rst_curve`:`rst_fall`);l>.42&&(rp.playThump(l),!y.inWater&&Qf.burstLandingDust(y.pos)),f===`loop`?Om(window.__t(`ej_loop`),1.5,!0):f===`corkscrew`?Om(window.__t(`ej_cork`),1.5,!0):f===`hole`?Om(window.__t(`ej_hole`),1.4,!0):f===`curve`?Om(window.__t(`ej_curve`),1.4,!0):u>=10&&Om(`${window.__t(`jumpPrefix`)} · ${u} m!`,1.9,!1),y.isAbyssFall?Om(T(y.ejectReason),.3,!0):d&&Om(window.__t(`backOnTrack`),1.3,!1),r&&(m>.42&&(rp.playThump(m),!b.inWater&&$f.burstLandingDust(b.pos)),_===`loop`?km(window.__t(`ej_loop`),1.5,!0):_===`corkscrew`?km(window.__t(`ej_cork`),1.5,!0):_===`hole`?km(window.__t(`ej_hole`),1.4,!0):_===`curve`?km(window.__t(`ej_curve`),1.4,!0):h>=10&&km(`${window.__t(`jumpPrefix`)} · ${h} m!`,1.9,!1),b.isAbyssFall?km(T(b.ejectReason),.3,!0):g&&km(window.__t(`backOnTrack`),1.3,!1)),Em>0&&(Em-=e,Em<=0&&(Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`))),Dm>0&&(Dm-=e,Dm<=0&&Vp.banner.classList.add(`hidden`));for(let [st2,car2,ban2] of (hasCar2?[[y,Qf,Om],[b,$f,(aiOn||olOn)?(()=>{}):km]]:[[y,Qf,Om]])){
   if(st2.crashEvents&&st2.crashEvents.length){
     for(let cev of st2.crashEvents){
       let cr=car2.applyImpact(cev,st2.vel);
