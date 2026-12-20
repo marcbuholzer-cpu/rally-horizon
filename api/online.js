@@ -65,11 +65,21 @@ function sanitizeTelemetry(raw) {
     slp: Math.round(num(raw.slp) * 100) / 100,
     s: Math.round(num(raw.s) * 10) / 10,
     foot: !!raw.foot,
+    fmode: Math.max(0, Math.min(3, Math.round(num(raw.fmode, raw.foot ? 2 : 0)))),
     fx: Math.round(num(raw.fx) * 100) / 100,
     fy: Math.round(num(raw.fy) * 100) / 100,
     fz: Math.round(num(raw.fz) * 100) / 100,
     fyaw: Math.round(num(raw.fyaw) * 1000) / 1000,
+    fby: Math.round(num(raw.fby, num(raw.fyaw)) * 1000) / 1000,
+    fpit: Math.round(num(raw.fpit) * 1000) / 1000,
+    fvx: Math.round(num(raw.fvx) * 100) / 100,
+    fvz: Math.round(num(raw.fvz) * 100) / 100,
+    fair: !!raw.fair,
     aim: !!raw.aim,
+    rfst: Math.max(0, Math.min(3, Math.round(num(raw.rfst, raw.aim ? 2 : 0)))),
+    rft: Math.max(0, Math.min(1, Math.round(num(raw.rft, raw.aim ? 1 : 0) * 100) / 100)),
+    fdead: !!raw.fdead,
+    fhp: Math.max(0, Math.min(100, Math.round(num(raw.fhp, 100)))),
   };
 }
 
@@ -589,7 +599,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'signal') {
       const kind = String(body.kind || '').trim().toLowerCase();
-      if (!['offer', 'answer', 'ice', 'reset'].includes(kind)) {
+      if (!['offer', 'answer', 'ice', 'reset', 'event'].includes(kind)) {
         return sendJson(res, 400, { ok: false, error: 'Invalid signal kind' });
       }
       const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
