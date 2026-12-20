@@ -73,6 +73,60 @@ async function ensureSchema(sql) {
         ON CONFLICT (stat_key) DO UPDATE
         SET stat_value = GREATEST(rh_stats.stat_value, EXCLUDED.stat_value)
       `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_online_presence (
+          user_key TEXT PRIMARY KEY REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          username TEXT NOT NULL,
+          track_id TEXT NOT NULL DEFAULT 'freeride',
+          in_game BOOLEAN NOT NULL DEFAULT FALSE,
+          last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_online_rooms (
+          room_id TEXT PRIMARY KEY,
+          host_key TEXT NOT NULL UNIQUE REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          host_name TEXT NOT NULL,
+          guest_key TEXT REFERENCES rh_users(user_key) ON DELETE SET NULL,
+          guest_name TEXT,
+          track_id TEXT NOT NULL DEFAULT 'freeride',
+          phase TEXT NOT NULL DEFAULT 'lobby',
+          launch_seq INTEGER NOT NULL DEFAULT 0,
+          kicked_guest_key TEXT,
+          kicked_at TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_rh_online_rooms_guest
+        ON rh_online_rooms (guest_key)
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_online_invites (
+          invite_id TEXT PRIMARY KEY,
+          from_key TEXT NOT NULL REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          from_name TEXT NOT NULL,
+          to_key TEXT NOT NULL REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          to_name TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (from_key, to_key)
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_rh_online_invites_to
+        ON rh_online_invites (to_key, status)
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_online_state (
+          room_id TEXT NOT NULL REFERENCES rh_online_rooms(room_id) ON DELETE CASCADE,
+          user_key TEXT NOT NULL REFERENCES rh_users(user_key) ON DELETE CASCADE,
+          payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (room_id, user_key)
+        )
+      `;
     })().catch((err) => {
       schemaPromise = null;
       throw err;
