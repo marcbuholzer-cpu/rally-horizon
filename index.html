@@ -17586,6 +17586,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
   let elHudPill=document.getElementById(`online-hud-pill`);
   let elHudText=document.getElementById(`online-hud-text`);
   let elHudDist=document.getElementById(`online-hud-dist`);
+  let elHudLink=document.getElementById(`online-hud-link`);
   let btnKickHud=document.getElementById(`btn-online-kick-hud`);
   let btnLeaveHud=document.getElementById(`btn-online-leave-hud`);
 
@@ -17892,6 +17893,311 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     }
   }
 
+  // ==================== WEBRTC DIRECT P2P (45 Hz LOW-LATENCY DATACHANNEL) ====================
+  const RTC_CFG={
+    iceServers:[
+      {urls:`stun:stun.l.google.com:19302`},
+      {urls:`stun:stun1.l.google.com:19302`},
+      {urls:`stun:stun.cloudflare.com:3478`}
+    ]
+  };
+  let rtcPc=null,rtcDc=null,rtcRoomId=null,rtcRole=``,rtcState=`idle`;
+  let rtcPendingIce=[],rtcSendTimer=null,rtcPingTimer=null,rtcFallbackTimer=null,rtcDiscTimer=null;
+  let rtcTxSeq=0,rtcRxSeq=0,rtcRttMs=null,rtcReconnectTried=!1;
+
+  function isP2POpen(){
+    return !!(rtcDc&&rtcDc.readyState===`open`&&rtcState===`open`);
+  }
+
+  function syncP2PBadge(){
+    if(!elHudLink)return;
+    if(rtcState===`open`){
+      elHudLink.textContent=rtcRttMs!==null?`⚡ P2P · ${rtcRttMs} ms`:`⚡ P2P`;
+      elHudLink.dataset.state=`p2p`;
+    }else if(rtcState===`connecting`){
+      elHudLink.textContent=`🔄 P2P…`;
+      elHudLink.dataset.state=`conn`;
+    }else{
+      elHudLink.textContent=`🌐 HTTP`;
+      elHudLink.dataset.state=`http`;
+    }
+  }
+
+  async function sendSignal(kind,payload){
+    if(!room||!room.guestKey)return;
+    await onlineFetch(`POST`,{action:`signal`,kind,payload,trackId:fm||`freeride`,inGame:!mm});
+  }
+
+  function sendP2PMessage(obj){
+    if(!rtcDc||rtcDc.readyState!==`open`)return!1;
+    try{
+      if(rtcDc.bufferedAmount>24576)return!1;
+      rtcDc.send(JSON.stringify(obj));
+      return!0;
+    }catch{
+      return!1;
+    }
+  }
+
+  function sendP2PTelemetry(){
+    if(!isP2POpen()||!isPeerActive()||mm)return;
+    let tele=captureLocalTelemetry();
+    if(!tele)return;
+    // Compact numeric rounding for minimal UDP packet size (~220 bytes)
+    let d={
+      x:Math.round(tele.x*100)/100,y:Math.round(tele.y*100)/100,z:Math.round(tele.z*100)/100,
+      vx:Math.round(tele.vx*100)/100,vy:Math.round(tele.vy*100)/100,vz:Math.round(tele.vz*100)/100,
+      h:Math.round(tele.h*1000)/1000,p:Math.round(tele.p*1000)/1000,r:Math.round(tele.r*1000)/1000,
+      st:Math.round(tele.st*1000)/1000,spd:Math.round(tele.spd*10)/10,gear:tele.gear||1,
+      brk:tele.brk?1:0,air:tele.air?1:0,gnd:tele.gnd?1:0,slp:Math.round(tele.slp*100)/100,
+      s:Math.round(tele.s*10)/10,
+      foot:tele.foot?1:0,
+      fx:tele.foot?Math.round(tele.fx*100)/100:0,
+      fy:tele.foot?Math.round(tele.fy*100)/100:0,
+      fz:tele.foot?Math.round(tele.fz*100)/100:0,
+      fyaw:tele.foot?Math.round(tele.fyaw*1000)/1000:0,
+      aim:tele.aim?1:0
+    };
+    sendP2PMessage({k:`t`,q:++rtcTxSeq,d});
+  }
+
+  function closeP2P(nextState=`idle`){
+    if(rtcSendTimer){clearInterval(rtcSendTimer);rtcSendTimer=null;}
+    if(rtcPingTimer){clearInterval(rtcPingTimer);rtcPingTimer=null;}
+    if(rtcFallbackTimer){clearTimeout(rtcFallbackTimer);rtcFallbackTimer=null;}
+    if(rtcDiscTimer){clearTimeout(rtcDiscTimer);rtcDiscTimer=null;}
+    if(rtcDc){
+      try{rtcDc.onopen=rtcDc.onclose=rtcDc.onmessage=rtcDc.onerror=null;rtcDc.close();}catch{}
+      rtcDc=null;
+    }
+    if(rtcPc){
+      try{rtcPc.onicecandidate=rtcPc.ondatachannel=rtcPc.oniceconnectionstatechange=null;rtcPc.close();}catch{}
+      rtcPc=null;
+    }
+    rtcRoomId=null;
+    rtcRole=``;
+    rtcPendingIce=[];
+    rtcRttMs=null;
+    rtcTxSeq=0;
+    rtcRxSeq=0;
+    rtcState=nextState;
+    syncP2PBadge();
+  }
+
+  function bindDataChannel(dc,pc){
+    if(rtcPc!==pc)return;
+    rtcDc=dc;
+    dc.onopen=()=>{
+      if(rtcPc!==pc)return;
+      if(rtcFallbackTimer){clearTimeout(rtcFallbackTimer);rtcFallbackTimer=null;}
+      if(rtcDiscTimer){clearTimeout(rtcDiscTimer);rtcDiscTimer=null;}
+      rtcState=`open`;
+      rtcTxSeq=0;
+      rtcRxSeq=0;
+      syncP2PBadge();
+      if(rtcSendTimer)clearInterval(rtcSendTimer);
+      rtcSendTimer=setInterval(sendP2PTelemetry,22); // ~45 Hz direct P2P sync!
+      if(rtcPingTimer)clearInterval(rtcPingTimer);
+      sendP2PMessage({k:`p`,t:performance.now()});
+      rtcPingTimer=setInterval(()=>{
+        if(isP2POpen())sendP2PMessage({k:`p`,t:performance.now()});
+      },1500);
+      scheduleNextPoll();
+    };
+    dc.onclose=()=>{
+      if(rtcPc!==pc)return;
+      if(rtcSendTimer){clearInterval(rtcSendTimer);rtcSendTimer=null;}
+      if(rtcPingTimer){clearInterval(rtcPingTimer);rtcPingTimer=null;}
+      if(hasRoom()){
+        rtcState=`fallback`;
+        syncP2PBadge();
+        scheduleNextPoll();
+      }
+    };
+    dc.onerror=()=>{
+      if(rtcPc!==pc)return;
+      if(hasRoom()&&rtcState!==`open`){
+        rtcState=`fallback`;
+        syncP2PBadge();
+        scheduleNextPoll();
+      }
+    };
+    dc.onmessage=ev=>{
+      if(rtcPc!==pc||typeof ev.data!==`string`)return;
+      let msg;
+      try{msg=JSON.parse(ev.data);}catch{return;}
+      if(!msg||!msg.k)return;
+      if(msg.k===`t`&&msg.d){
+        let q=Number(msg.q)||0;
+        // Ignore out-of-order older UDP packets (allow wrap/reset)
+        if(q>rtcRxSeq||(rtcRxSeq-q>500)){
+          rtcRxSeq=q;
+          peerSnap=msg.d;
+          peerSnapAt=performance.now();
+        }
+      }else if(msg.k===`p`){
+        sendP2PMessage({k:`o`,t:msg.t});
+      }else if(msg.k===`o`&&typeof msg.t===`number`){
+        let rtt=Math.max(1,Math.min(999,Math.round(performance.now()-msg.t)));
+        rtcRttMs=rtcRttMs===null?rtt:Math.round(rtcRttMs*0.6+rtt*0.4);
+        syncP2PBadge();
+      }else if(msg.k===`launch`&&room&&room.role===`guest`){
+        let seq=Number(msg.seq)||0;
+        if(seq>0&&seq!==lastLaunchSeq&&!spawningRemote){
+          room.trackId=msg.trk||room.trackId;
+          room.phase=`playing`;
+          room.launchSeq=seq;
+          spawnGuestIntoWorld(room.trackId,seq,room.hostName);
+        }
+      }else if(msg.k===`kick`&&room&&room.role===`guest`){
+        runPoll();
+      }
+    };
+  }
+
+  async function ensureP2PForRoom(forceRestart=!1){
+    if(!room||!room.guestKey){
+      if(rtcPc||rtcState!==`idle`)closeP2P(`idle`);
+      return;
+    }
+    if(typeof RTCPeerConnection===`undefined`){
+      rtcState=`fallback`;
+      syncP2PBadge();
+      return;
+    }
+    if(!forceRestart&&rtcPc&&rtcRoomId===room.roomId&&rtcRole===room.role)return;
+
+    closeP2P(`connecting`);
+    rtcRoomId=room.roomId;
+    rtcRole=room.role;
+    if(!forceRestart)rtcReconnectTried=!1;
+
+    let pc;
+    try{
+      pc=new RTCPeerConnection(RTC_CFG);
+    }catch{
+      rtcState=`fallback`;
+      syncP2PBadge();
+      return;
+    }
+    rtcPc=pc;
+
+    pc.onicecandidate=ev=>{
+      if(rtcPc!==pc||!ev.candidate)return;
+      let c=ev.candidate.toJSON?ev.candidate.toJSON():{
+        candidate:ev.candidate.candidate,
+        sdpMid:ev.candidate.sdpMid,
+        sdpMLineIndex:ev.candidate.sdpMLineIndex
+      };
+      sendSignal(`ice`,c);
+    };
+
+    pc.oniceconnectionstatechange=()=>{
+      if(rtcPc!==pc)return;
+      let st=pc.iceConnectionState;
+      if(st===`connected`||st===`completed`){
+        if(rtcDiscTimer){clearTimeout(rtcDiscTimer);rtcDiscTimer=null;}
+      }else if(st===`disconnected`){
+        if(rtcDiscTimer)clearTimeout(rtcDiscTimer);
+        rtcDiscTimer=setTimeout(()=>{
+          if(rtcPc===pc&&pc.iceConnectionState!==`connected`&&pc.iceConnectionState!==`completed`){
+            rtcState=`fallback`;
+            syncP2PBadge();
+            scheduleNextPoll();
+          }
+        },3500);
+      }else if(st===`failed`){
+        if(!rtcReconnectTried&&room&&room.guestKey){
+          rtcReconnectTried=!0;
+          if(room.role===`host`){
+            ensureP2PForRoom(!0);
+          }else{
+            sendSignal(`reset`,{});
+          }
+        }else{
+          rtcState=`fallback`;
+          syncP2PBadge();
+          scheduleNextPoll();
+        }
+      }
+    };
+
+    // Safety fallback timer if strict firewall blocks direct P2P after 10s
+    rtcFallbackTimer=setTimeout(()=>{
+      if(rtcPc===pc&&rtcState===`connecting`){
+        rtcState=`fallback`;
+        syncP2PBadge();
+        scheduleNextPoll();
+      }
+    },10000);
+
+    if(room.role===`host`){
+      try{
+        let dc=pc.createDataChannel(`rally-p2p`,{ordered:!1,maxRetransmits:0});
+        bindDataChannel(dc,pc);
+        let offer=await pc.createOffer();
+        if(rtcPc!==pc)return;
+        await pc.setLocalDescription(offer);
+        await sendSignal(`offer`,{type:offer.type,sdp:offer.sdp});
+      }catch{
+        if(rtcPc===pc){rtcState=`fallback`;syncP2PBadge();}
+      }
+    }else{
+      pc.ondatachannel=ev=>{
+        if(rtcPc===pc&&ev&&ev.channel)bindDataChannel(ev.channel,pc);
+      };
+    }
+    syncP2PBadge();
+  }
+
+  async function handleSignals(signals){
+    if(!Array.isArray(signals)||!signals.length||!room||!room.guestKey)return;
+    await ensureP2PForRoom(!1);
+    let pc=rtcPc;
+    if(!pc)return;
+
+    for(let sig of signals){
+      if(rtcPc!==pc)return;
+      try{
+        if(sig.kind===`reset`&&room.role===`host`){
+          await ensureP2PForRoom(!0);
+          return;
+        }
+        if(sig.kind===`offer`&&room.role===`guest`&&sig.payload&&sig.payload.sdp){
+          if(pc.signalingState!==`stable`){
+            await ensureP2PForRoom(!0);
+            pc=rtcPc;
+            if(!pc)return;
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+          for(let c of rtcPendingIce){
+            try{await pc.addIceCandidate(new RTCIceCandidate(c));}catch{}
+          }
+          rtcPendingIce=[];
+          let ans=await pc.createAnswer();
+          if(rtcPc!==pc)return;
+          await pc.setLocalDescription(ans);
+          await sendSignal(`answer`,{type:ans.type,sdp:ans.sdp});
+        }else if(sig.kind===`answer`&&room.role===`host`&&sig.payload&&sig.payload.sdp){
+          if(pc.signalingState===`have-local-offer`){
+            await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+            for(let c of rtcPendingIce){
+              try{await pc.addIceCandidate(new RTCIceCandidate(c));}catch{}
+            }
+            rtcPendingIce=[];
+          }
+        }else if(sig.kind===`ice`&&sig.payload&&sig.payload.candidate){
+          if(pc.remoteDescription&&pc.remoteDescription.type){
+            await pc.addIceCandidate(new RTCIceCandidate(sig.payload));
+          }else{
+            rtcPendingIce.push(sig.payload);
+          }
+        }
+      }catch{}
+    }
+  }
+  // ==================== END WEBRTC DIRECT P2P ====================
+
   function applySnapshot(data){
     if(!data||!data.ok)return;
     let prevRoom=room;
@@ -17902,6 +18208,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
 
     // Handle kick notice first
     if(data.kickedNotice&&data.kickedNotice.hostName){
+      closeP2P(`idle`);
       peerSnap=null;peerHasFirstSnap=!1;lastLaunchSeq=0;
       if(!mm)zm();
       Rm();
@@ -17910,7 +18217,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       return;
     }
 
-    // Detect room joined
+    // Detect room joined / left
     let hadPeer=!!(prevRoom&&prevRoom.guestKey);
     let hasPeerNow=!!(room&&room.guestKey);
 
@@ -17928,7 +18235,10 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
         Rm();
         showNotice(tFmt(`olJoinedGuestBanner`,{name:room.hostName}),3.2,!1);
       }
+      // Start WebRTC direct P2P handshake immediately in the lobby!
+      ensureP2PForRoom(!1);
     }else if(hadPeer&&!hasPeerNow){
+      closeP2P(`idle`);
       peerSnap=null;peerHasFirstSnap=!1;lastLaunchSeq=0;
       Rm();
       if(Date.now()-lastSelfLeaveAt>1500){
@@ -17939,10 +18249,17 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
           showNotice(window.__t(`olLeftBanner`),3.0,!1);
         }
       }
+    }else if(hasPeerNow){
+      ensureP2PForRoom(!1);
     }
 
-    // Update peer telemetry snapshot
-    if(hasPeerNow&&data.peerState&&data.peerState.payload){
+    // Process incoming WebRTC SDP / ICE signals
+    if(hasPeerNow&&Array.isArray(data.signals)&&data.signals.length){
+      handleSignals(data.signals);
+    }
+
+    // Use HTTP peer telemetry ONLY as fallback when direct P2P DataChannel isn't open
+    if(hasPeerNow&&!isP2POpen()&&data.peerState&&data.peerState.payload){
       peerSnap=data.peerState.payload;
       peerSnapAt=performance.now();
     }
@@ -17954,14 +18271,20 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       }
     }
 
+    syncP2PBadge();
     syncUI();
   }
 
   function scheduleNextPoll(){
     if(pollTimer)clearTimeout(pollTimer);
     let interval=2400;
-    if(isPeerActive()&&!mm)interval=180;
-    else if(hasRoom()||outgoingInvite||incomingInvites.length)interval=550;
+    if(hasRoom()&&rtcState===`connecting`){
+      interval=260; // Fast signaling handshake!
+    }else if(isPeerActive()&&!mm){
+      interval=isP2POpen()?2200:180; // P2P handles 45 Hz live sync; HTTP only heartbeats!
+    }else if(hasRoom()||outgoingInvite||incomingInvites.length){
+      interval=550;
+    }
     pollTimer=setTimeout(runPoll,interval);
   }
 
@@ -17975,7 +18298,8 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       let res;
       if(token){
         let body={action:`sync`,trackId:fm||`freeride`,inGame:!mm};
-        if(isPeerActive()&&!mm){
+        // Only write telemetry to DB when direct P2P isn't open
+        if(isPeerActive()&&!mm&&!isP2POpen()){
           let tele=captureLocalTelemetry();
           if(tele)body.state=tele;
         }
@@ -17983,8 +18307,12 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       }else{
         res=await onlineFetch(`GET`);
       }
-      if(myEpoch===pollSnapEpoch&&res.ok&&res.data&&res.data.ok){
-        applySnapshot(res.data);
+      if(res.ok&&res.data&&res.data.ok){
+        if(myEpoch===pollSnapEpoch){
+          applySnapshot(res.data);
+        }else if(Array.isArray(res.data.signals)&&res.data.signals.length&&hasRoom()){
+          handleSignals(res.data.signals);
+        }
       }
     }finally{
       pollInFlight=!1;
@@ -18052,6 +18380,9 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     lastSelfLeaveAt=Date.now();
     try{
       let res=await onlineFetch(`POST`,{action:`kick`,trackId:fm||`freeride`,inGame:!mm});
+      // Instant P2P nudge right after DB commit so guest reacts in <50ms
+      sendP2PMessage({k:`kick`});
+      closeP2P(`idle`);
       if(res.ok&&res.data&&res.data.ok){
         applySnapshot(res.data);
         showNotice(tFmt(`olKickedHostBanner`,{name:kickedName}),2.8,!1);
@@ -18066,6 +18397,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     if(actionBusy)return;
     actionBusy=!0;pollSnapEpoch++;
     lastSelfLeaveAt=Date.now();
+    closeP2P(`idle`);
     try{
       let res=await onlineFetch(`POST`,{action:`leave`,trackId:fm||`freeride`,inGame:!mm});
       peerSnap=null;peerHasFirstSnap=!1;lastLaunchSeq=0;
@@ -18092,7 +18424,12 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       phase:isCurrentlyInGame?`playing`:`lobby`,
       inGame:!!isCurrentlyInGame
     });
-    if(res.ok&&res.data&&res.data.ok)applySnapshot(res.data);
+    if(res.ok&&res.data&&res.data.ok){
+      applySnapshot(res.data);
+      if(isCurrentlyInGame&&res.data.room){
+        sendP2PMessage({k:`launch`,trk:trackId,seq:res.data.room.launchSeq});
+      }
+    }
   }
 
   async function onHostStartWorld(trackId){
@@ -18107,7 +18444,13 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       phase:`playing`,
       inGame:!0
     });
-    if(res.ok&&res.data&&res.data.ok)applySnapshot(res.data);
+    if(res.ok&&res.data&&res.data.ok){
+      applySnapshot(res.data);
+      if(res.data.room){
+        // Blast instant launch directly over P2P DataChannel so guest spawns immediately!
+        sendP2PMessage({k:`launch`,trk:trackId,seq:res.data.room.launchSeq});
+      }
+    }
     scheduleNextPoll();
   }
 
@@ -18123,7 +18466,9 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       return;
     }
     let p=peerSnap;
-    let ageSec=Math.max(0,Math.min(0.32,(performance.now()-peerSnapAt)/1000));
+    let p2p=isP2POpen();
+    let maxLead=p2p?0.10:0.30;
+    let ageSec=Math.max(0,Math.min(maxLead,(performance.now()-peerSnapAt)/1000));
     let tx=p.x+p.vx*ageSec;
     let ty=p.y+p.vy*ageSec;
     let tz=p.z+p.vz*ageSec;
@@ -18136,8 +18481,8 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
       st.roll=p.r;
       peerHasFirstSnap=!0;
     }else{
-      let aPos=1-Math.exp(-13*dt);
-      let aAng=1-Math.exp(-15*dt);
+      let aPos=1-Math.exp(-(p2p?24:13)*dt);
+      let aAng=1-Math.exp(-(p2p?26:15)*dt);
       st.pos.x+=(tx-st.pos.x)*aPos;
       st.pos.y+=(ty-st.pos.y)*aPos;
       st.pos.z+=(tz-st.pos.z)*aPos;
@@ -18153,7 +18498,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     st.steerAngle=p.st||0;
     st.braking=!!p.brk;
     st.airborne=!!p.air;
-    st.grounded=p.gnd!==false;
+    st.grounded=p.gnd!==false&&p.gnd!==0;
     st.slipAmount=p.slp||0;
     st.s=p.s||0;
     st.inLoop=!1;
@@ -18170,8 +18515,9 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     if(peerSnap&&peerSnap.foot){
       let hSt=peerHum.state;
       hSt.mode=`foot`;
-      hSt.pos.lerp(new G(peerSnap.fx,peerSnap.fy,peerSnap.fz),1-Math.exp(-14*dt));
-      hSt.yaw=lerpAngle(hSt.yaw,peerSnap.fyaw||0,1-Math.exp(-14*dt));
+      let rate=isP2POpen()?24:14;
+      hSt.pos.lerp(new G(peerSnap.fx,peerSnap.fy,peerSnap.fz),1-Math.exp(-rate*dt));
+      hSt.yaw=lerpAngle(hSt.yaw,peerSnap.fyaw||0,1-Math.exp(-rate*dt));
       hSt.bodyYaw=hSt.yaw;
       peerHum.root.position.copy(hSt.pos);
       peerHum.root.rotation.y=hSt.yaw;
@@ -18197,6 +18543,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
   }
 
   function sendOfflineBeacon(){
+    closeP2P(`idle`);
     let token=getAuthToken();
     if(!token)return;
     try{
@@ -18228,15 +18575,18 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     isHostWithGuest,
     isPeerActive,
     getPeerName,
-    getState:()=>({players,room,incomingInvites,outgoingInvite,peerSnap}),
+    getP2PState:()=>({state:rtcState,open:isP2POpen(),rttMs:rtcRttMs,txSeq:rtcTxSeq,rxSeq:rtcRxSeq}),
+    getState:()=>({players,room,incomingInvites,outgoingInvite,peerSnap,p2p:{state:rtcState,open:isP2POpen(),rttMs:rtcRttMs,txSeq:rtcTxSeq,rxSeq:rtcRxSeq}}),
     syncUI,
     onLangChange:syncUI,
     onAuthChange(){
+      closeP2P(`idle`);
       room=null;outgoingInvite=null;incomingInvites=[];peerSnap=null;peerHasFirstSnap=!1;lastLaunchSeq=0;
       Rm();
       runPoll();
     },
     onBeforeLogout(){
+      closeP2P(`idle`);
       if(hasRoom()){
         let token=getAuthToken();
         if(token){
@@ -18557,6 +18907,10 @@ body[data-aiduel="1"] #human-action-prompt{bottom:106px;}
 .online-hud-pill{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:34;display:inline-flex;align-items:center;gap:8px;padding:5px 10px 5px 12px;border-radius:999px;background:rgba(10,14,22,0.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(34,197,94,0.55);box-shadow:0 8px 24px rgba(0,0,0,0.48);font-size:11.5px;font-weight:800;color:#f8fafc;pointer-events:auto;max-width:calc(100vw - 24px);}
 .online-hud-pill.is-guest{border-color:rgba(248,113,113,0.68);}
 .online-hud-dist{font-family:var(--font-mono);font-size:11px;font-weight:800;color:#4ade80;background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.36);border-radius:999px;padding:2px 7px;white-space:nowrap;}
+.online-hud-link{font-family:var(--font-mono);font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 7px;white-space:nowrap;border:1px solid rgba(148,163,184,0.38);background:rgba(148,163,184,0.14);color:#cbd5e1;}
+.online-hud-link[data-state="p2p"]{color:#38bdf8;background:rgba(14,165,233,0.18);border-color:rgba(56,189,248,0.52);box-shadow:0 0 10px rgba(56,189,248,0.22);}
+.online-hud-link[data-state="conn"]{color:#fde047;background:rgba(234,179,8,0.16);border-color:rgba(250,204,21,0.45);}
+.online-hud-link[data-state="http"]{color:#cbd5e1;background:rgba(100,116,139,0.2);border-color:rgba(148,163,184,0.35);}
 .online-hud-pill .ol-danger-btn{padding:4px 10px;font-size:11px;border-radius:999px;}
 .online-invite-toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:85;width:min(440px,calc(100vw - 24px));background:linear-gradient(135deg,rgba(15,23,42,0.96),rgba(17,24,39,0.96));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1.5px solid #38bdf8;border-radius:16px;padding:14px 16px;box-shadow:0 18px 48px rgba(0,0,0,0.68),0 0 24px rgba(56,189,248,0.28);display:flex;flex-direction:column;gap:10px;animation:olSlideIn .22s ease-out;}
 @keyframes olSlideIn{from{opacity:0;transform:translate(-50%,-14px);}to{opacity:1;transform:translate(-50%,0);}}
@@ -18831,6 +19185,7 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
     <div id="online-hud-pill" class="online-hud-pill hidden" role="status" aria-live="polite">
       <span id="online-hud-text">👑 Server</span>
       <span id="online-hud-dist" class="online-hud-dist">0 m</span>
+      <span id="online-hud-link" class="online-hud-link" data-state="conn">🔄 P2P…</span>
       <button id="btn-online-kick-hud" class="ol-danger-btn hidden" type="button">👢 Kicken</button>
       <button id="btn-online-leave-hud" class="ol-danger-btn hidden" type="button" data-i18n="olLeaveServer">🚪 Server verlassen</button>
     </div>

@@ -179,6 +179,7 @@ async function buildSnapshot(sql, user) {
       outgoingInvite: null,
       kickedNotice: null,
       peerState: null,
+      signals: [],
     };
   }
 
@@ -216,6 +217,7 @@ async function buildSnapshot(sql, user) {
 
   let room = null;
   let peerState = null;
+  let signals = [];
 
   if (roomRows.length) {
     const r = roomRows[0];
@@ -237,17 +239,43 @@ async function buildSnapshot(sql, user) {
 
       const peerKey = role === 'host' ? r.guest_key : r.host_key;
       if (peerKey) {
-        const stRows = await sql`
-          SELECT payload, EXTRACT(EPOCH FROM (NOW() - updated_at)) * 1000 AS age_ms
-          FROM rh_online_state
-          WHERE room_id = ${r.room_id} AND user_key = ${peerKey}
-          LIMIT 1
-        `;
+        const [stRows, sigRows] = await Promise.all([
+          sql`
+            SELECT payload, EXTRACT(EPOCH FROM (NOW() - updated_at)) * 1000 AS age_ms
+            FROM rh_online_state
+            WHERE room_id = ${r.room_id} AND user_key = ${peerKey}
+            LIMIT 1
+          `,
+          sql`
+            SELECT id, from_key, kind, payload
+            FROM rh_online_signal
+            WHERE room_id = ${r.room_id}
+              AND to_key = ${user.key}
+              AND created_at > NOW() - INTERVAL '60 seconds'
+            ORDER BY id ASC
+            LIMIT 40
+          `,
+        ]);
         if (stRows.length) {
           peerState = {
             payload: stRows[0].payload,
             ageMs: Math.max(0, Math.round(Number(stRows[0].age_ms) || 0)),
           };
+        }
+        if (sigRows.length) {
+          signals = sigRows.map((row) => ({
+            id: Number(row.id),
+            fromKey: row.from_key,
+            kind: row.kind,
+            payload: row.payload,
+          }));
+          const maxId = Number(sigRows[sigRows.length - 1].id);
+          await sql`
+            DELETE FROM rh_online_signal
+            WHERE room_id = ${r.room_id}
+              AND to_key = ${user.key}
+              AND id <= ${maxId}
+          `;
         }
       }
     }
@@ -301,6 +329,7 @@ async function buildSnapshot(sql, user) {
     outgoingInvite,
     kickedNotice,
     peerState,
+    signals,
   };
 }
 
@@ -531,9 +560,13 @@ module.exports = async function handler(req, res) {
             updated_at = NOW()
       `;
 
-      // Clear any stale telemetry for this room
+      // Clear any stale telemetry & WebRTC signals for this room
       await sql`
         DELETE FROM rh_online_state
+        WHERE room_id = (SELECT room_id FROM rh_online_rooms WHERE host_key = ${inv.from_key} LIMIT 1)
+      `;
+      await sql`
+        DELETE FROM rh_online_signal
         WHERE room_id = (SELECT room_id FROM rh_online_rooms WHERE host_key = ${inv.from_key} LIMIT 1)
       `;
 
@@ -552,6 +585,40 @@ module.exports = async function handler(req, res) {
 
       const snap = await buildSnapshot(sql, user);
       return sendJson(res, 200, snap);
+    }
+
+    if (action === 'signal') {
+      const kind = String(body.kind || '').trim().toLowerCase();
+      if (!['offer', 'answer', 'ice', 'reset'].includes(kind)) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid signal kind' });
+      }
+      const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
+      const activeRooms = await sql`
+        SELECT room_id, host_key, guest_key
+        FROM rh_online_rooms
+        WHERE (host_key = ${user.key} AND guest_key IS NOT NULL)
+           OR guest_key = ${user.key}
+        LIMIT 1
+      `;
+      if (!activeRooms.length) {
+        return sendJson(res, 409, { ok: false, error: 'No active room for signaling' });
+      }
+      const r = activeRooms[0];
+      const toKey = r.host_key === user.key ? r.guest_key : r.host_key;
+      const payloadJson = JSON.stringify(payload);
+      if (payloadJson.length > 24576) {
+        return sendJson(res, 413, { ok: false, error: 'Signal payload too large' });
+      }
+      await sql`
+        INSERT INTO rh_online_signal (room_id, from_key, to_key, kind, payload, created_at)
+        VALUES (${r.room_id}, ${user.key}, ${toKey}, ${kind}, ${payloadJson}::jsonb, NOW())
+      `;
+      // Prune old signals >60s to keep table tiny
+      await sql`
+        DELETE FROM rh_online_signal
+        WHERE room_id = ${r.room_id} AND created_at < NOW() - INTERVAL '60 seconds'
+      `;
+      return sendJson(res, 200, { ok: true });
     }
 
     if (action === 'host_world') {
@@ -620,6 +687,10 @@ module.exports = async function handler(req, res) {
         DELETE FROM rh_online_state
         WHERE room_id = ${rid} AND user_key = ${gKey}
       `;
+      await sql`
+        DELETE FROM rh_online_signal
+        WHERE room_id = ${rid}
+      `;
 
       const snap = await buildSnapshot(sql, user);
       return sendJson(res, 200, snap);
@@ -634,6 +705,10 @@ module.exports = async function handler(req, res) {
         await sql`
           DELETE FROM rh_online_state
           WHERE user_key = ${user.key}
+        `;
+        await sql`
+          DELETE FROM rh_online_signal
+          WHERE room_id = ${guestRooms[0].room_id}
         `;
         await sql`
           UPDATE rh_online_rooms

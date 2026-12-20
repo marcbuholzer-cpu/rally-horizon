@@ -127,6 +127,21 @@ async function ensureSchema(sql) {
           PRIMARY KEY (room_id, user_key)
         )
       `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS rh_online_signal (
+          id BIGSERIAL PRIMARY KEY,
+          room_id TEXT NOT NULL REFERENCES rh_online_rooms(room_id) ON DELETE CASCADE,
+          from_key TEXT NOT NULL,
+          to_key TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_rh_online_signal_room_to
+        ON rh_online_signal (room_id, to_key, id ASC)
+      `;
     })().catch((err) => {
       schemaPromise = null;
       throw err;
