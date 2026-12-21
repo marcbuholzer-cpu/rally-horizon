@@ -23,7 +23,7 @@ const VALID_TRACKS = new Set([
   'aquarium',
   'dino_volcano',
   'freeride',
-  'freeride_fw',
+  'freeride_fw', 'freeride_glb',
   'halloween',
   'christmas',
   'easter',
