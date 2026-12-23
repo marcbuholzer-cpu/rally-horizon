@@ -16890,6 +16890,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       updateSubtreeMatrices(lowerIdx);
     }
 
+    const bodyAxisX=new G(1,0,0);
     function updateSkin(idleT,walkPhase,moveBlend,runBlend,airBlend,aimBlend,drawBlend,aimPitch,recoilAmt,boltCycleAmt,sitBlend,isFirstPerson,ikCfg){
       // 1. Sample REAL Mixamo clips: Idle (yaw-corrected straight forward!) <-> Walk <-> Run!
       let it=((idleT%clipIdle.duration)+clipIdle.duration)%clipIdle.duration;
@@ -16951,12 +16952,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
       // 5. Realistic Bladed Marksman Torso & Cheek-Weld Head Alignment when Aiming!
       if(aimBlend>0.01){
-        let pCl=Et.clamp(aimPitch,-0.62,0.62);
         // Slightly blade torso (+24° right so left shoulder pushes forward to support forend & right shoulder pocket receives buttstock!)
         tmpQ.setFromEuler(tmpE.set(0.08*aimBlend,-0.22*aimBlend,0,`YXZ`));nodes[4].curR.multiply(tmpQ);
-        tmpQ.setFromEuler(tmpE.set((-pCl*0.44+recoilAmt*0.12)*aimBlend,-0.22*aimBlend,0,`YXZ`));nodes[6].curR.multiply(tmpQ);
-        // Counter-rotate Neck/Head back onto the scope + slight right cheek-weld tilt!
-        tmpQ.setFromEuler(tmpE.set(-pCl*0.32*aimBlend,0.40*aimBlend,0.14*aimBlend,`YXZ`));nodes[7].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(recoilAmt*0.12*aimBlend,-0.22*aimBlend,0,`YXZ`));nodes[6].curR.multiply(tmpQ);
+        // Neck/Head onto the scope + slight right cheek-weld tilt; the head follows the rifle's own small tilt at the shoulder
+        let hRest=(ikCfg&&ikCfg.aimRestPitch)||0;
+        tmpQ.setFromEuler(tmpE.set(-hRest*0.6*aimBlend,0.40*aimBlend,0.14*aimBlend,`YXZ`));nodes[7].curR.multiply(tmpQ);
         // Curl fingers cleanly around pistol grip (right) & wooden forend (left)!
         let fQ=tmpQ4.setFromEuler(tmpE.set(0,0,0.88*aimBlend));
         for(let fid of rFingerIds)nodes[fid].curR.multiply(fQ);
@@ -16970,6 +16971,17 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         nd.localM.compose(nd.curT,nd.curR,nd.curS);
         if(nd.parent>=3)nd.worldM.multiplyMatrices(nodes[nd.parent].worldM,nd.localM);
         else nd.worldM.copy(nd.localM);
+      }
+
+      // 6a. Aiming up or down: the whole upper body (spine, shoulders, arms, head) tilts about the lower spine joint,
+      // the legs keep standing. Rotation about the character's right axis (the same x axis in N0 space).
+      let bodyP=(ikCfg&&ikCfg.aimBodyPitch)||0;
+      if(Math.abs(bodyP)>1e-3&&nodes[4]){
+        nodes[3].worldM.decompose(ikPos,ikPQ,ikScl);ikPQInv.copy(ikPQ).invert();
+        tmpQ2.setFromAxisAngle(bodyAxisX,bodyP);
+        tmpQ.copy(ikPQInv).multiply(tmpQ2).multiply(ikPQ);
+        nodes[4].curR.premultiply(tmpQ);
+        updateSubtreeMatrices(4);
       }
 
       // 6b. Exact 2-Bone Analytical Arm IK: Lock BOTH hands directly onto Rifle Grip/Bolt & Forend (or Car Door Handle!)
@@ -17041,7 +17053,13 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       spTmp.setFromMatrixPosition(nodes[6].worldM);
       return{dx:spTmp.x*0.01,dy:spTmp.z*0.01-1.29,dz:-spTmp.y*0.01};
     }
-    return{parts:skinnedParts,alignGrp,updateSkin,getSpineDelta};
+    // Joint position in the character's local meters (last skinned frame)
+    function getJointLocal(i){
+      if(!nodes[i])return null;
+      spTmp.setFromMatrixPosition(nodes[i].worldM);
+      return new G(spTmp.x*0.01,spTmp.z*0.01,-spTmp.y*0.01);
+    }
+    return{parts:skinnedParts,alignGrp,updateSkin,getSpineDelta,getJointLocal};
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
@@ -17087,6 +17105,20 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   function getMyCam(){return isP2?Wf:Uf;}
 
   // Helper: realistic driver-side door waypoints (standPos sits cleanly BEHIND the 69° open door swing so driver NEVER clips the door!)
+  // Aiming up or down like a person: shoulder, cheek and rifle stay together and the upper body tilts at the lower
+  // spine (78 % of the aim, at most 46° down and 32° up); the rifle adds the rest itself, about the butt at the shoulder.
+  function aimRiflePose(recoil,aimPitch){
+    let p=Et.clamp(aimPitch,-1.05,1.05),body=Et.clamp(p*0.78,-0.8,0.55),rest=Et.clamp(p-body,-0.35,0.35);
+    let pos=new G(0.155,1.455,-0.675+recoil*0.07),quat=new Dt().setFromEuler(new cn(recoil*0.065,0.03,0,`YXZ`));
+    let butt=new G(0,0,0.62).applyQuaternion(quat).add(pos),qR=new Dt().setFromAxisAngle(new G(1,0,0),rest);
+    pos.sub(butt).applyQuaternion(qR).add(butt);quat.premultiply(qR);
+    let piv=(driverRig&&driverRig.getJointLocal&&driverRig.getJointLocal(4))||new G(0,1.05,0);
+    let qB=new Dt().setFromAxisAngle(new G(1,0,0),body);
+    // a point carried by the upper body (elbow hints)
+    let tilt=v=>v.sub(piv).applyQuaternion(qB).add(piv);
+    tilt(pos);quat.premultiply(qB);
+    return{aimPos:pos,aimQuat:quat,bodyPitch:body,restPitch:rest,tilt};
+  }
   function getCarDoorSpot(){
     let cPos=carPhys.state.pos,ch=carPhys.state.heading;
     let fwd=new G(-Math.sin(ch),0,-Math.cos(ch));
@@ -17968,8 +18000,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       if(rif.trigger)rif.trigger.rotation.z=st.recoil*0.28;
     }
 
-    let aimPos=new G(0.155,1.455,-0.675+st.recoil*0.07);
-    let aimQuat=new Dt().setFromEuler(new cn(Et.clamp(st.aimPitch,-0.65,0.65)+st.recoil*0.065,0.03,0,`YXZ`));
+    let aimPose=aimRiflePose(st.recoil,st.aimPitch),aimPos=aimPose.aimPos,aimQuat=aimPose.aimQuat;
     let spDel=driverRig&&driverRig.getSpineDelta?driverRig.getSpineDelta():{dx:0,dy:0,dz:0};
     lastShowSling=st.rifleT<0.22&&!st.dead;
     chestSlingGrp.visible=lastShowSling&&!(is1P&&st.mode===`foot`);
@@ -18009,8 +18040,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let lForeLoc=new G(-0.016,-0.026,0.16);
       ikCfg.rHand=rLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.lHand=lForeLoc.applyQuaternion(aimQuat).add(aimPos);
-      ikCfg.rPole=new G(0.44,1.12,-0.06);
-      ikCfg.lPole=new G(-0.10,1.06,-0.36);
+      ikCfg.rPole=aimPose.tilt(new G(0.44,1.12,-0.06));
+      ikCfg.lPole=aimPose.tilt(new G(-0.10,1.06,-0.36));
+      ikCfg.aimBodyPitch=aimPose.bodyPitch*aimBlend;ikCfg.aimRestPitch=aimPose.restPitch;
     }
 
     st.idleT=(st.idleT||0)+dt;
@@ -18192,8 +18224,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       if(rifleModel3P.trigger)rifleModel3P.trigger.rotation.z=st.recoil*0.28;
     }
 
-    let aimPos=new G(0.155,1.455,-0.675+st.recoil*0.07);
-    let aimQuat=new Dt().setFromEuler(new cn(Et.clamp(st.aimPitch,-0.65,0.65)+st.recoil*0.065,0.03,0,`YXZ`));
+    let aimPose=aimRiflePose(st.recoil,st.aimPitch),aimPos=aimPose.aimPos,aimQuat=aimPose.aimQuat;
     let spDel=driverRig&&driverRig.getSpineDelta?driverRig.getSpineDelta():{dx:0,dy:0,dz:0};
     lastShowSling=st.rifleT<0.22&&!st.dead;
     chestSlingGrp.visible=lastShowSling;
@@ -18231,8 +18262,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let lForeLoc=new G(-0.016,-0.026,0.16);
       ikCfg.rHand=rLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.lHand=lForeLoc.applyQuaternion(aimQuat).add(aimPos);
-      ikCfg.rPole=new G(0.44,1.12,-0.06);
-      ikCfg.lPole=new G(-0.10,1.06,-0.36);
+      ikCfg.rPole=aimPose.tilt(new G(0.44,1.12,-0.06));
+      ikCfg.lPole=aimPose.tilt(new G(-0.10,1.06,-0.36));
+      ikCfg.aimBodyPitch=aimPose.bodyPitch*aimBlend;ikCfg.aimRestPitch=aimPose.restPitch;
     }
 
     st.idleT=(st.idleT||0)+dt;
