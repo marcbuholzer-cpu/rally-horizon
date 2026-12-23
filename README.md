@@ -118,3 +118,7 @@ Im Editor (Reiter Import/Export, Abschnitt „Rally Horizon: Freeride-Welt“) v
 ## Minimap in der Freifahrt
 
 In den Freifahrt-Welten zeigt unten links eine kleine Karte die Insel mit Straßen, Fluss, deinem Auto und dem anderen Spieler (Online-Mitspieler oder KI-Gegner). Die große Karte oben rechts ist dort ausgeblendet. Auf Touch-Geräten sitzt die Karte über dem Lenkfeld.
+
+## Chat
+
+Der runde Knopf links in der Mitte öffnet in jedem Spielmodus und im Menü einen Chat für alle Spieler (etwa 8 cm breit). Lesen kann jeder, schreiben nur angemeldete Spieler (höchstens 200 Zeichen, eine Nachricht pro 1,5 Sekunden). Die Nachrichten liegen in der bestehenden Datenbank (Tabelle `rh_chat`, die letzten 500 bleiben erhalten), Endpunkt `api/chat.js`. Ein Punkt am Knopf zeigt ungelesene Nachrichten.
