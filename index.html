@@ -13570,7 +13570,7 @@ function createCryptGameplay(scene,humSys,audioFx){
     let g=new K,inner=new K;g.add(inner);
     let rig=humSys.createZombieRig&&humSys.createZombieRig(inner);if(!rig)return null;
     scene.add(g);
-    let eyes=new K;for(let sg of [-1,1]){let e=new J(new No(0.011,6,5),eyeM);e.position.set(sg*0.034,0,0);eyes.add(e);let gl=new J(new ko(0.07,0.07),eyeGlowM);gl.position.set(sg*0.034,0,0.006);eyes.add(gl);}
+    let eyes=new K;for(let sg of [-1,1]){let e=new J(new No(0.0095,6,5),eyeM);eyes.add(e);let gl=new J(new ko(0.06,0.06),eyeGlowM);eyes.add(gl);}
     g.add(eyes);
     let rags=[];for(let [j,w,l] of [[12,0.09,0.34],[36,0.09,0.36],[3,0.14,0.42],[3,0.12,0.38],[6,0.16,0.3],[59,0.1,0.3]]){let m=new J(new ko(w,l),ragM);m.geometry.translate(0,-l/2,0);m.castShadow=!0;g.add(m);rags.push({m,j,ph:Math.random()*6,ry:Math.random()*6.28,off:new G((Math.random()-0.5)*0.12,0,(Math.random()-0.5)*0.1)});}
     let p=cr.maze.cellCenter(cell[0],cell[1]);p.x+=(Math.random()-0.5)*0.8;p.z+=(Math.random()-0.5)*0.8;
@@ -13591,6 +13591,7 @@ function createCryptGameplay(scene,humSys,audioFx){
       for(let [dd,nx,nz] of [[0,ix-1,iz],[1,ix+1,iz],[2,ix,iz-1],[3,ix,iz+1]])if(m.open(ix,iz,dd)&&d[nz*m.NX+nx]<0){d[nz*m.NX+nx]=dv+1;q.push([nx,nz]);}}
     return d;
   }
+  let eyeQ=new Dt;
   let lerpAng=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
   // Shots: crypt walls stop bullets, zombies take two
@@ -13671,14 +13672,17 @@ function createCryptGameplay(scene,humSys,audioFx){
     if(z.groanT<=0){z.groanT=2.2+Math.random()*3.5;let sp=spatial(z.pos.clone().setY(cr.M+1.6),cam);if(sp.vol>0.03)groan(sp.pan,sp.vol*0.7,0.9+Math.random()*0.25);}
     // pose: hunched, head lolling, arms stretched forward with a twitch
     let t=z.t,tw=z.tw,lg=z.lunge>0?Math.sin(z.lunge/0.32*Math.PI):0;
-    let pose={spine:[0.3+0.05*Math.sin(t*1.1+tw)+lg*0.2,0.12*Math.sin(t*0.6+tw),0.06*Math.sin(t*1.4)],
-      head:[0.22+0.1*Math.sin(t*0.8+tw),0.3*Math.sin(t*0.37+tw)+(Math.sin(t*7.3+tw)>0.97?0.4:0),0.5+0.18*Math.sin(t*0.9+tw)],
+    let pose={spine:[0.22+0.05*Math.sin(t*1.1+tw)+lg*0.2,0.12*Math.sin(t*0.6+tw),0.06*Math.sin(t*1.4)],
+      head:[0.08+0.08*Math.sin(t*0.8+tw),0.25*Math.sin(t*0.37+tw)+(Math.sin(t*7.3+tw)>0.97?0.35:0),0.3+0.12*Math.sin(t*0.9+tw)],
       limbs:[[35,36,37,new G(0.2+0.04*Math.sin(t*2.1+tw),1.4+0.06*Math.sin(t*1.7+1),-0.82-lg*0.25),new G(0.55,1.2,0.3),1],
              [11,12,13,new G(-0.19+0.04*Math.sin(t*1.8),1.33+0.06*Math.sin(t*1.9+tw),-0.8-lg*0.25),new G(-0.55,1.2,0.3),1]]};
     z.g.position.set(z.pos.x,cr.M,z.pos.z);z.g.rotation.order=`YXZ`;z.g.rotation.set(0,z.yaw,0);
     z.rig.updateSkin(z.idle,z.walk,z.moveB,0,0,0,0,0,0,0,0,!1,{hitFlinch:z.flinch>0?Math.sin(z.flinch/0.38*Math.PI):0,pose});
     let hd=z.rig.getJointLocal(8);
-    if(hd){z.eyes.position.set(hd.x,hd.y+0.075,hd.z-0.1);z.eyes.rotation.set(0.2,0.3*Math.sin(t*0.37+tw),0.5);}
+    // eyes ride on the head exactly like its skinned vertices (sockets at ±3.4 cm, glow just in front)
+    if(hd&&z.rig.skinPoint){let ch=z.eyes.children;
+      for(let i=0;i<2;i++){let sg=i?1:-1,ep=z.rig.skinPoint(8,sg*3.4,3.3,170.3),gp=z.rig.skinPoint(8,sg*3.4,5.2,170.3);if(ep){ch[i*2].position.copy(ep);ch[i*2+1].position.copy(gp);}}
+      if(cam){z.g.getWorldQuaternion(eyeQ);eyeQ.invert().multiply(cam.quaternion);ch[1].quaternion.copy(eyeQ);ch[3].quaternion.copy(eyeQ);}}
     for(let r of z.rags){let jp=z.rig.getJointLocal(r.j);if(!jp)continue;r.m.position.copy(jp).add(r.off);r.m.rotation.set(0.15*Math.sin(t*3+r.ph)+hs*0.25,r.ry,0.1*Math.sin(t*2.3+r.ph));}
     return!1;
   }
@@ -17281,22 +17285,131 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     };
   }
 
-  let zombieMapCache=new Map();
-  // Same suit texture, rotted: grey-green, torn cloth with dead skin beneath, blood and dirt
-  function zombieSuitMap(tex){
-    if(!tex||!tex.image)return tex;
-    if(zombieMapCache.has(tex))return zombieMapCache.get(tex);
-    let img=tex.image,w=img.width||1024,h=img.height||1024,c=document.createElement(`canvas`);c.width=w;c.height=h;
-    let g=c.getContext(`2d`),R=Math.random;
-    g.drawImage(img,0,0,w,h);
-    g.globalCompositeOperation=`saturation`;g.fillStyle=`rgba(90,90,90,0.8)`;g.fillRect(0,0,w,h);
-    g.globalCompositeOperation=`multiply`;g.fillStyle=`#7a8266`;g.fillRect(0,0,w,h);
-    g.globalCompositeOperation=`source-over`;
-    let blob=(x,y,r,sy,col)=>{g.fillStyle=col;g.beginPath();for(let a=0;a<16;a++){let an=a/16*6.283,rr=r*(0.5+R()*0.75);g.lineTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr*sy);}g.closePath();g.fill();};
-    for(let k=0;k<75;k++){let x=R()*w,y=R()*h,r=(0.012+R()*0.045)*w;blob(x,y,r*1.15,0.8,`rgba(18,14,9,0.88)`);blob(x,y,r*0.8,0.75,R()<0.5?`rgb(${88+R()*22|0},${98+R()*18|0},74)`:`rgb(${112+R()*18|0},${92+R()*12|0},78)`);}
-    for(let k=0;k<95;k++){let x=R()*w,y=R()*h,r=(0.004+R()*0.028)*w;g.fillStyle=R()<0.55?`rgba(${70+R()*40|0},8,6,${0.5+R()*0.4})`:`rgba(30,24,16,${0.4+R()*0.4})`;g.beginPath();g.ellipse(x,y,r,r*(0.5+R()),R()*3,0,6.283);g.fill();if(R()<0.4)g.fillRect(x-1.5,y,3,r*3);}
-    let t=new ra(c);t.colorSpace=tex.colorSpace;t.flipY=tex.flipY;t.wrapS=tex.wrapS;t.wrapT=tex.wrapT;t.needsUpdate=!0;
-    zombieMapCache.set(tex,t);return t;
+  // ---- Zombie body: an ordinary human shape (shirt, trousers, shoes, bare skin) skinned to the player's skeleton ----
+  // Built in the GLB mesh space (cm, +Z up, +Y forward) from the bind pose, so the same clips, IK and poses drive it.
+  function buildZombieBody(skin,invBind,seed){
+    let rs=seed>>>0||1,rnd=()=>{rs=(rs*1664525+1013904223)>>>0;return rs/4294967296;};
+    let jIdx=new Map();skin.joints.forEach((n,j)=>jIdx.set(n,j));
+    let bp=n=>{let j=jIdx.get(n);return new G().setFromMatrixPosition(new Zt().copy(invBind[j]).invert());};
+    // value noise (stable per zombie)
+    let ph=[rnd()*100,rnd()*100,rnd()*100];
+    let hsh=(x,y,z)=>{let h=Math.sin(x*127.1+y*311.7+z*74.7+ph[0])*43758.5453;return h-Math.floor(h);};
+    let vn=(x,y,z)=>{let xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),xf=x-xi,yf=y-yi,zf=z-zi,s=t=>t*t*(3-2*t);let u=s(xf),v=s(yf),w=s(zf);
+      let l=(a,b,t)=>a+(b-a)*t;
+      return l(l(l(hsh(xi,yi,zi),hsh(xi+1,yi,zi),u),l(hsh(xi,yi+1,zi),hsh(xi+1,yi+1,zi),u),v),l(l(hsh(xi,yi,zi+1),hsh(xi+1,yi,zi+1),u),l(hsh(xi,yi+1,zi+1),hsh(xi+1,yi+1,zi+1),u),v),w);};
+    let fbm=(p,f)=>vn(p.x*f,p.y*f,p.z*f)*0.6+vn(p.x*f*2.3+5,p.y*f*2.3,p.z*f*2.3)*0.4;
+    let pick=a=>a[Math.floor(rnd()*a.length)];
+    let SKIN=new Mn(pick([0x8f9a7c,0x9a9a82,0x87917a,0xa09684])),ROT=new Mn(0x4e5236),BLOOD=new Mn(0x4a0a06),DRIED=new Mn(0x2a120c);
+    let SHIRT=new Mn(pick([0x9c9484,0x6e2e2a,0x4f5a66,0x5d5a3e,0x857660])),PANTS=new Mn(pick([0x2f3a4c,0x3e3428,0x2e2e2c,0x46403a])),SHOE=new Mn(0x1e1813),HAIR=new Mn(pick([0x1d1712,0x3a2a1c,0x4a4640,0x15120f]));
+    let plaid=rnd()<0.35,tornLeg=rnd()<0.5?-1:1,sleeve=0.35+rnd()*0.45;
+
+    let pos=[],col=[],uv=[],jt=[],wt=[],idx=[];
+    let pushV=(p,c,u,v,w)=>{pos.push(p.x,p.y,p.z);col.push(c.r,c.g,c.b);uv.push(u,v);let e=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4),s=e.reduce((a,b)=>a+b[1],0)||1;for(let k=0;k<4;k++){jt.push(e[k]?jIdx.get(+e[k][0]):0);wt.push(e[k]?e[k][1]/s:0);}};
+    // A tube through control points; each point: {p,rx,ry,bone}; bone of point i drives the segment i..i+1
+    function tube(pts,ref,around,colorFn,opt={}){
+      let segL=[],tot=0;for(let i=0;i<pts.length-1;i++){let l=pts[i].p.distanceTo(pts[i+1].p);segL.push(l);tot+=l;}
+      let at=s=>{s=Math.max(0,Math.min(tot,s));let i=0;while(i<segL.length-1&&s>segL[i]){s-=segL[i];i++;}let t=Math.min(1,s/segL[i]);return{i,t,c:pts[i].p.clone().lerp(pts[i+1].p,t),rx:pts[i].rx+(pts[i+1].rx-pts[i].rx)*t,ry:pts[i].ry+(pts[i+1].ry-pts[i].ry)*t};};
+      let step=opt.step||2,n=Math.max(4,Math.ceil(tot/step)),cap=opt.cap!==void 0?opt.cap:Math.min(3,n/4),base=pos.length/3;
+      let rings=n+1;
+      for(let r=0;r<rings;r++){
+        let s=r/n*tot,a=at(s),T=at(s+2).c.sub(at(s-2).c).normalize();
+        let N=ref.clone().addScaledVector(T,-ref.dot(T)).normalize(),B=new G().crossVectors(T,N);
+        // rounded ends
+        let ce=1;if(opt.capA!==!1&&r<cap)ce=Math.sqrt(Math.max(0,1-Math.pow(1-r/cap,2)));if(opt.capB!==!1&&r>n-cap)ce=Math.min(ce,Math.sqrt(Math.max(0,1-Math.pow(1-(n-r)/cap,2))));
+        ce=Math.max(ce,0.02);
+        let w={},b0=pts[a.i].bone;w[b0]=1;
+        let bl=opt.blend||0.3;
+        if(a.t<bl){let pb=a.i>0?pts[a.i-1].bone:opt.parentBone;if(pb!==void 0&&pb!==b0){let f=0.5*(1-a.t/bl);w[b0]=1-f;w[pb]=(w[pb]||0)+f;}}
+        if(a.t>1-bl&&a.i<pts.length-2){let nb=pts[a.i+1].bone;if(nb!==b0){let f=0.5*(a.t-(1-bl))/bl;w[b0]-=f;w[nb]=(w[nb]||0)+f;}}
+        if(a.i===pts.length-2&&a.t>1-bl&&opt.endBone!==void 0){let f=0.5*(a.t-(1-bl))/bl;w[b0]-=f;w[opt.endBone]=(w[opt.endBone]||0)+f;}
+        for(let k=0;k<=around;k++){
+          let an=k/around*Math.PI*2,ca=Math.cos(an),sa=Math.sin(an);
+          let p=a.c.clone().addScaledVector(B,ca*a.rx*ce).addScaledVector(N,sa*a.ry*ce);
+          if(opt.shape)opt.shape(p,a,ca,sa,s/tot,B,N);
+          pushV(p,colorFn(p,s/tot,an,a),k/around,s/40,w);
+        }
+      }
+      for(let r=0;r<n;r++)for(let k=0;k<around;k++){let a0=base+r*(around+1)+k,a1=a0+1,b0=a0+around+1,b1=b0+1;idx.push(a0,b0,a1,a1,b0,b1);}
+    }
+    let mix=(c1,c2,t)=>c1.clone().lerp(c2,Math.max(0,Math.min(1,t)));
+    let skinC=p=>{let n=fbm(p,0.09),c=mix(SKIN,ROT,(n-0.45)*2.2);if(fbm(p,0.31)>0.72)c=mix(c,BLOOD,0.75);return c.multiplyScalar(0.85+vn(p.x*0.7,p.y*0.7,p.z*0.7)*0.25);};
+    // cloth with tears (holes show skin) and stains
+    let cloth=(p,base,tear,hole=0.7)=>{
+      let n=fbm(p,0.12);if(n>hole)return skinC(p);
+      let c=base.clone();
+      if(plaid&&base===SHIRT){let g=(Math.floor((p.x+40)/4)+Math.floor(p.z/4))%2;c.multiplyScalar(g?1:0.72);}
+      c.multiplyScalar(0.7+vn(p.x*0.5,p.y*0.5,p.z*0.5)*0.45);
+      if(n>hole-0.05)c=mix(c,DRIED,0.8);
+      let st=fbm({x:p.x+9,y:p.y,z:p.z},0.07);if(st>0.6)c=mix(c,st>0.7?BLOOD:DRIED,(st-0.6)*5);
+      return c;};
+    let P=n=>bp(n);
+    let hips=P(3),sp=P(4),sp1=P(5),sp2=P(6),neck=P(7),head=P(8);
+    // torso: pelvis to neck, wider than deep; the shirt hem is ragged above the belt
+    let hemZ=p=>hips.z+3+fbm(p,0.2)*6;
+    let trousersC=p=>cloth(p,PANTS,0,0.76);
+    tube([{p:new G(hips.x,hips.y+0.5,hips.z-13),rx:12.5,ry:8.5,bone:3},{p:hips.clone().setZ(hips.z-4),rx:15,ry:10,bone:3},{p:sp,rx:14,ry:9.6,bone:4},{p:sp1,rx:14.6,ry:10,bone:5},{p:sp2.clone().setZ(sp2.z+1),rx:16.5,ry:10.8,bone:6},{p:new G(0,neck.y+0.5,neck.z-2.5),rx:11,ry:8,bone:6},{p:new G(0,neck.y+0.5,neck.z+1),rx:5.6,ry:5.6,bone:7}],
+      new G(0,1,0),26,p=>p.z<hemZ(p)?trousersC(p):(p.z>neck.z-3.5&&Math.abs(p.x)<7?skinC(p):cloth(p,SHIRT,1,0.66)),{step:2,capA:!0,capB:!1,shape:(p,a,ca,sa)=>{if(sa<0)p.y-=sa*sa*0.0;}});
+    // neck & head
+    tube([{p:new G(0,neck.y-0.2,neck.z-1),rx:5.3,ry:5.6,bone:7},{p:new G(0,head.y+0.3,head.z+3),rx:5,ry:5.4,bone:8}],new G(0,1,0),14,skinC,{capA:!1,capB:!1,parentBone:6});
+    {
+      let hc=new G(0,head.y+1.2,head.z+11.5),ax=8.1,ay=9.6,az=12.2,base=pos.length/3,R=22,A=24;
+      let mouthOpen=0.6+rnd()*0.4;
+      for(let r=0;r<=R;r++){let th=r/R*Math.PI,cz=Math.cos(th),sz=Math.sin(th);
+        for(let k=0;k<=A;k++){let an=k/A*Math.PI*2,x=Math.sin(an)*sz,y=Math.cos(an)*sz;
+          let z=cz;
+          // jaw narrower below, back of skull rounder
+          let jw=z<-0.2?1-(-0.2-z)*0.35:1;
+          let p=new G(hc.x+x*ax*jw,hc.y+y*ay*(y<0?1.02:jw),hc.z+z*az);
+          let fy=y>0.55?1:0,fx=Math.abs(x)*ax,fz=p.z-hc.z;
+          // nose, brow, sunken cheeks, sockets, open mouth
+          if(fy&&fx<1.9&&fz>-2.5&&fz<2.5)p.y+=1.9*(1-fx/1.9)*(1-Math.abs(fz)/2.5)*1.1;
+          if(fy&&fz>2.4&&fz<4.4)p.y+=0.7;
+          if(fy&&fx>2&&fx<4.6&&fz>0.2&&fz<3.6)p.y-=1.3;
+          if(fy&&fx>3.5&&fx<6.5&&fz>-5&&fz<-0.5)p.y-=0.9;
+          if(fy&&fx<3.2&&fz<-3.6&&fz>-4.6-mouthOpen*2.2)p.y-=1.6;
+          if(z<-0.55)p.z-=(-0.55-z)*mouthOpen*3.0*(y>0.3?1:0.3);
+          let c=skinC(p);
+          if(z>0.25-(y<0?0.45:0)-fbm(p,0.5)*0.12&&!(fy&&fz<6.5))c=HAIR.clone().multiplyScalar(0.7+vn(p.x,p.y,p.z)*0.6);
+          if(fy&&fx>2&&fx<4.8&&fz>0.2&&fz<3.6)c=new Mn(0x120806);
+          if(fy&&fx<3.2&&fz<-3.4&&fz>-4.8-mouthOpen*2.2)c=new Mn(0x1a0505);
+          if(fy&&fz<-3&&fz>-9&&fbm(p,0.4)>0.5)c=mix(c,BLOOD,0.85);
+          pushV(p,c,k/A,r/R,{8:1});}}
+      for(let r=0;r<R;r++)for(let k=0;k<A;k++){let a0=base+r*(A+1)+k,a1=a0+1,b0=a0+A+1,b1=b0+1;idx.push(a0,a1,b0,a1,b1,b0);}
+    }
+    // arms: shoulder to fingertips; ragged short sleeves, bare forearms, mitten hands with the finger bones
+    for(let sd of [-1,1]){
+      let L=sd<0,sh=P(L?10:34),ar=P(L?11:35),fa=P(L?12:36),hd=P(L?13:37),mid=P(L?22:46),m2=P(L?23:47),m3=P(L?24:48);
+      let tip=m3.clone().add(m3.clone().sub(m2).multiplyScalar(0.9));
+      let slv=p=>{let d=Math.abs(p.x-ar.x)/Math.abs(fa.x-ar.x);return d<sleeve+(fbm(p,0.35)-0.5)*0.35;};
+      tube([{p:new G(sh.x+sd*1,sh.y,sh.z-2),rx:6.4,ry:6.8,bone:L?10:34},{p:ar,rx:5.6,ry:6,bone:L?11:35},{p:ar.clone().lerp(fa,0.45),rx:4.6,ry:5,bone:L?11:35},{p:fa,rx:3.7,ry:4,bone:L?12:36},{p:fa.clone().lerp(hd,0.35),rx:4,ry:4.3,bone:L?12:36},{p:hd,rx:2.4,ry:3.1,bone:L?13:37},{p:mid,rx:1.5,ry:4.4,bone:L?22:46},{p:m2,rx:1.2,ry:3.9,bone:L?23:47},{p:tip,rx:1,ry:3.4,bone:L?24:48}],
+        new G(0,1,0),14,p=>slv(p)?cloth(p,SHIRT,1,0.68):skinC(p),{step:1.8,parentBone:6});
+      // thumb
+      let t1=P(L?14:38),t2=P(L?15:39);tube([{p:hd.clone().lerp(t1,0.6),rx:1.4,ry:1.5,bone:L?13:37},{p:t2.clone().add(t2.clone().sub(t1).multiplyScalar(0.7)),rx:1.1,ry:1.2,bone:L?13:37}],new G(0,0,1),8,skinC,{step:1.5});
+    }
+    // legs: trousers (one leg torn open below the knee), shoes
+    for(let sd of [-1,1]){
+      let L=sd<0,ul=P(L?58:63),lg=P(L?59:64),ft=P(L?60:65),toe=P(L?61:66);
+      let torn=sd===tornLeg,hemZ=lg.z-8-fbm(ul,0.3)*6;
+      tube([{p:ul.clone().setZ(ul.z+4).setX(ul.x*0.8),rx:8.4,ry:8.8,bone:L?58:63},{p:ul.clone().lerp(lg,0.35),rx:7.2,ry:7.6,bone:L?58:63},{p:lg,rx:5.2,ry:5.6,bone:L?59:64},{p:lg.clone().lerp(ft,0.3),rx:5.3,ry:5.9,bone:L?59:64},{p:ft.clone().setZ(ft.z+2),rx:3.6,ry:3.8,bone:L?59:64},{p:ft.clone().setZ(ft.z-3),rx:3.4,ry:3.8,bone:L?60:65}],
+        new G(0,1,0),16,p=>p.z<ft.z+5.5?SHOE.clone().multiplyScalar(0.8+vn(p.x,p.y,p.z)*0.4):(torn&&p.z<hemZ+(fbm(p,0.4)-0.5)*5?skinC(p):cloth(p,PANTS,0,0.78)),{step:2,parentBone:3,capA:!1});
+      // shoe: heel to toe, flat sole
+      let heel=new G(ft.x,ft.y-6.5,4.2),tt=new G(toe.x,toe.y+6.5,3.2);
+      tube([{p:heel,rx:4.2,ry:4.2,bone:L?60:65},{p:new G((ft.x+toe.x)/2,toe.y-3,4.4),rx:4.6,ry:4.4,bone:L?60:65},{p:new G(toe.x,toe.y,3.6),rx:4.4,ry:3.6,bone:L?61:66},{p:tt,rx:3.4,ry:2.6,bone:L?61:66}],new G(0,0,1),12,p=>SHOE.clone().multiplyScalar(0.75+vn(p.x*0.6,p.y*0.6,p.z*0.6)*0.4),{step:1.6,shape:p=>{if(p.z<0.1)p.z=0.1;}});
+    }
+    let restPos=new Float32Array(pos),g=new Or();
+    g.setAttribute(`position`,new mr(restPos,3));g.setIndex(idx);g.computeVertexNormals();
+    return{restPos,restNorm:new Float32Array(g.getAttribute(`normal`).array),uvs:new Float32Array(uv),colors:new Float32Array(col),joints:new Uint16Array(jt),weights:new Float32Array(wt),indices:idx};
+  }
+  let zombieGrimeTex=null;
+  function zombieGrime(){
+    if(zombieGrimeTex)return zombieGrimeTex;
+    let c=document.createElement(`canvas`);c.width=c.height=256;let g=c.getContext(`2d`);
+    g.fillStyle=`#d8d8d8`;g.fillRect(0,0,256,256);
+    for(let k=0;k<1800;k++){let v=150+Math.random()*105|0;g.fillStyle=`rgba(${v},${v},${v},0.35)`;g.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*3,1+Math.random()*6);}
+    for(let k=0;k<40;k++){g.fillStyle=`rgba(40,30,20,${0.1+Math.random()*0.2})`;g.beginPath();g.ellipse(Math.random()*256,Math.random()*256,4+Math.random()*16,3+Math.random()*10,Math.random()*3,0,6.283);g.fill();}
+    for(let k=0;k<26;k++){g.strokeStyle=`rgba(20,15,10,0.35)`;g.lineWidth=1;g.beginPath();let x=Math.random()*256,y=Math.random()*256;g.moveTo(x,y);for(let s=0;s<5;s++){x+=(Math.random()-0.5)*18;y+=Math.random()*14;g.lineTo(x,y);}g.stroke();}
+    zombieGrimeTex=new ra(c);zombieGrimeTex.wrapS=zombieGrimeTex.wrapT=1e3;zombieGrimeTex.colorSpace=Fe;zombieGrimeTex.needsUpdate=!0;
+    return zombieGrimeTex;
   }
   function initDriverFromGlb(parsed,parentGrp=null,opts=null){
     let {gltf,readAcc,materials}=parsed;
@@ -17310,7 +17423,18 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     // Build ALL skinned meshes in GLB (Mesh 0 = WRC Rally Suit & FIA Helmet, Mesh 1 = Glossy Reflective Visor!)
     let skinnedParts=[];
-    for(let nd of gltf.nodes){
+    if(opts&&opts.zombie){
+      let sk=gltf.skins[0],ibmRaw=readAcc(sk.inverseBindMatrices),invBind=[];
+      for(let j=0;j<sk.joints.length;j++)invBind.push(new Zt().fromArray(ibmRaw,j*16));
+      let bd=buildZombieBody(sk,invBind,opts.seed);
+      let dynPos=new Float32Array(bd.restPos),dynNorm=new Float32Array(bd.restNorm),geo=new Or();
+      let posAttr=new mr(dynPos,3);posAttr.setUsage(Be);let normAttr=new mr(dynNorm,3);normAttr.setUsage(Be);
+      geo.setAttribute(`position`,posAttr);geo.setAttribute(`normal`,normAttr);geo.setAttribute(`uv`,new mr(bd.uvs,2));geo.setAttribute(`color`,new mr(bd.colors,3));geo.setIndex(bd.indices);
+      let mesh=new J(geo,new Z({map:zombieGrime(),vertexColors:!0,roughness:0.92,metalness:0,side:2}));mesh.castShadow=!0;mesh.receiveShadow=!0;mesh.frustumCulled=!1;
+      alignGrp.add(mesh);
+      skinnedParts.push({name:`zombieBody`,isVisor:!1,mesh,geo,posAttr,normAttr,restPos:bd.restPos,restNorm:bd.restNorm,joints:bd.joints,weights:bd.weights,vCount:bd.restPos.length/3,skinJoints:sk.joints,invBind,jointMats:sk.joints.map(()=>new Zt)});
+    }
+    else for(let nd of gltf.nodes){
       if(nd.mesh===void 0||nd.skin===void 0)continue;
       let mDef=gltf.meshes[nd.mesh],prim=mDef.primitives[0];
       let restPos=new Float32Array(readAcc(prim.attributes.POSITION));
@@ -17333,8 +17457,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
       let mat=materials[prim.material]||new Z({color:0x1c3e82});
       let isVisor=(nd.name||``).toLowerCase().includes(`visor`);
-      if(opts&&opts.zombie){mat=mat.clone();if(isVisor){mat.color.setHex(0x161a14);mat.roughness=0.55;mat.metalness=0.2;}else{mat.map=zombieSuitMap(mat.map);mat.color.setHex(0xbcbcae);mat.roughness=0.96;mat.metalness=0;}}
-      else if(isVisor){mat=mat.clone();mat.roughness=0.08;mat.metalness=0.92;}
+      if(isVisor){mat=mat.clone();mat.roughness=0.08;mat.metalness=0.92;}
       else{
         mat=mat.clone();
         suitMeshes.push({mat,blueMap:mat.map||null,redMap:null});
@@ -17672,7 +17795,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       spTmp.setFromMatrixPosition(nodes[i].worldM);
       return new G(spTmp.x*0.01,spTmp.z*0.01,-spTmp.y*0.01);
     }
-    return{parts:skinnedParts,alignGrp,updateSkin,getSpineDelta,getJointLocal};
+    // A point given in bind-pose mesh space (cm), carried by one joint exactly like a skinned vertex, in character-local meters
+    function skinPoint(n,x,y,z){let pt=skinnedParts[0];if(!pt)return null;let j=pt.skinJoints.indexOf(n);if(j<0)return null;spTmp.set(x,y,z).applyMatrix4(pt.jointMats[j]);return new G(spTmp.x*0.01,spTmp.z*0.01,-spTmp.y*0.01);}
+    return{parts:skinnedParts,alignGrp,updateSkin,getSpineDelta,getJointLocal,skinPoint};
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
@@ -19032,7 +19157,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     isAssetsReady:()=>assetsReady,
     triggerXAction,triggerReload,fireRifle,takeBulletHit,showRemoteHitFx,applyRemoteState,playRemoteShot,update,updateFx,setPassVisibility,resetToCar,distToCar,syncHud,
     getRifleModels:()=>({r3:rifleModel3P,r1:rifleModel1P,rig:driverRig}),
-    createZombieRig:par=>drvParsedRef?initDriverFromGlb(drvParsedRef,par,{zombie:!0}):null,
+    createZombieRig:par=>drvParsedRef?initDriverFromGlb(drvParsedRef,par,{zombie:!0,seed:Math.random()*4294967295}):null,
     bloodFx:(p,d,f,trk)=>{spawnBloodBurst(p,d,!!f,trk);audioFx.playBloodHit&&audioFx.playBloodHit(!!f);},
     banner:(t,d,w)=>getMyBanner()(t,d,w)
   };
