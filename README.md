@@ -98,10 +98,22 @@ Unter `/editor/` läuft der Free World Editor aus dem Projekt `marcbuholzer-cpu/
 **Editor aktualisieren** (nach Änderungen im Free_World-Projekt), im Ordner `Free_World/web`:
 
 ```bash
-npm install && npx vite build --base=/editor/ --outDir ../../rally-horizon/editor --emptyOutDir
+npm install && npm run build:rally
 ```
 
+(`build:rally` baut mit `--base=/editor/` nach `../../rally-horizon/editor` und schaltet das Veröffentlichen von Freeride-Welten ein.)
+
 (Der Pfad `../../rally-horizon` setzt voraus, dass beide Projekte nebeneinander liegen.)
+
+## Eigene Freeride-Welten aus dem Editor
+
+Im Editor (Reiter Import/Export, Abschnitt „Rally Horizon: Freeride-Welt“) veröffentlicht **Veröffentlichen** die aktuelle Welt als Freifahrt-Welt. Im Spiel erscheint sie im Startmenü unter der Kachel „Free World 3D“ in der Auswahl „Free-World-3D-Welt“.
+
+- Gespeichert wird in Vercel Blob unter `freeride/<id>/`: `world.glb.gz` (das 3D-Modell), `phys.json` (Straßen mit Fahrbahnhöhe und Brücken, Kreuzungen, Flüsse, Gebäude-Grundrisse, Baumstämme und Felsen, Leitplanken und Mittelwände) und `height.bin` (Höhenraster). `meta.json` wird zuletzt hochgeladen; erst dann steht die Welt in der Liste.
+- `GET /api/worlds?kind=freeride` liefert die Liste (öffentlich). Veröffentlichen und Entfernen gehen nur mit Editor-Anmeldung.
+- Das Auto startet auf der längsten Autobahn, sonst auf der längsten Straße. Eine Welt ohne Straße lässt sich nicht veröffentlichen.
+- Online fährt ein Gast automatisch in derselben Welt wie der Host (Strecken-ID `fwpub-<id>`).
+- Voraussetzung: Blob-Speicher verbunden (`BLOB_READ_WRITE_TOKEN`).
 
 ## Minimap in der Freifahrt
 
