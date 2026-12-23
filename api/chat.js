@@ -1,6 +1,9 @@
-// Global in-game chat.
-// GET  /api/chat?after=<id>  public: messages newer than id (the latest 50 without after)
+// Global in-game chat, for players who know the chat password (header X-Chat-Key, URI-encoded).
+// GET  /api/chat?after=<id>  messages newer than id (the latest 50 without after)
 // POST /api/chat {text}      signed-in players (Bearer token of api/auth)
+// The password is CHAT_PASSWORD (Vercel environment) when set, otherwise the team password, kept here only as
+// its SHA-256 because this repository is public.
+const crypto = require('crypto');
 const {
   getSql,
   ensureSchema,
@@ -10,6 +13,23 @@ const {
   verifyToken,
   extractBearerToken,
 } = require('./_db');
+
+const CHAT_PASSWORD_SHA256 = '1b445625312210b6b92f6482849142f401834145dd70780ce16a4aa0b0c5f337';
+
+const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest();
+
+function chatKeyOk(req) {
+  let given;
+  try {
+    given = decodeURIComponent(String(req.headers['x-chat-key'] || '')).trim();
+  } catch {
+    return false;
+  }
+  if (!given) return false;
+  const env = String(process.env.CHAT_PASSWORD || '').trim();
+  const want = env ? sha256(env) : Buffer.from(CHAT_PASSWORD_SHA256, 'hex');
+  return crypto.timingSafeEqual(sha256(given), want);
+}
 
 const MAX_LEN = 200;
 const PAGE = 50;
@@ -61,6 +81,7 @@ module.exports = async function handler(req, res) {
     return res.end();
   }
   res.setHeader('Cache-Control', 'no-store');
+  if (!chatKeyOk(req)) return sendJson(res, 403, { ok: false, error: 'Wrong chat password' });
 
   let sql;
   try {
