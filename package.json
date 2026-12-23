@@ -4,6 +4,8 @@
   "private": true,
   "description": "Rally Horizon 3D racing game with global Neon Postgres leaderboard & accounts",
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.0"
+    "@neondatabase/serverless": "^1.0.0",
+    "@vercel/blob": "^3.0.0",
+    "@vercel/functions": "^4.0.7"
   }
 }

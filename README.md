@@ -77,3 +77,32 @@ Das Projekt besteht aus einer einzelnen, in sich geschlossenen Datei (`index.htm
 - **Texturen:** 12 eingebettete PBR-Texturen (Albedo-, Normal- und Roughness-Maps für Grand Canyon, Mond, Dschungel-Boden und Dschungel-Holz) als Base64-Data-URIs in `window.__EMBEDDED_TEXTURES__`.
 - **Audio:** Prozedurale Klangerzeugung über die Web Audio API.
 - **Persistenz:** Lokale Speicherung der Bestzeiten je Strecke unter dem `localStorage`-Schlüssel `rally_horizon_best_<trackId>`.
+
+---
+
+## Free World Editor (`/editor/`)
+
+Unter `/editor/` läuft der Free World Editor aus dem Projekt `marcbuholzer-cpu/Free_World`, unverändert mit allen Werkzeugen, Texturen, Gebäuden, Pflanzen, Straßen und Flüssen. Im Startmenü führt der Link **🛠️ Editor** dorthin.
+
+**Passwortschutz:** Der Editor ist nur nach Anmeldung erreichbar. Die Prüfung läuft auf dem Server:
+
+- `middleware.js` lässt `/editor/` (auch Code und Texturen) nur mit dem Anmelde-Cookie durch, sonst leitet es auf `editor-login.html` um.
+- `api/editor-login.js` vergleicht das Passwort mit der Umgebungsvariable `EDITOR_PASSWORD` und setzt ein HttpOnly-Cookie (30 Tage). Ein neues Passwort meldet alle ab.
+- Ohne `EDITOR_PASSWORD` bleibt der Editor gesperrt.
+
+**Einrichten auf Vercel** (Projekt, Settings, Environment Variables):
+
+1. `EDITOR_PASSWORD` setzen (Production und Preview).
+2. Für „Online speichern“ im Editor einen Blob-Speicher mit öffentlichem Zugriff verbinden (Storage, Blob). Das setzt `BLOB_READ_WRITE_TOKEN`. `api/worlds.js` liest die Liste öffentlich; Speichern und Löschen gehen nur mit Editor-Anmeldung.
+
+**Editor aktualisieren** (nach Änderungen im Free_World-Projekt), im Ordner `Free_World/web`:
+
+```bash
+npm install && npx vite build --base=/editor/ --outDir ../../rally-horizon/editor --emptyOutDir
+```
+
+(Der Pfad `../../rally-horizon` setzt voraus, dass beide Projekte nebeneinander liegen.)
+
+## Minimap in der Freifahrt
+
+In den Freifahrt-Welten zeigt unten links eine kleine Karte die Insel mit Straßen, Fluss, deinem Auto und dem anderen Spieler (Online-Mitspieler oder KI-Gegner). Die große Karte oben rechts ist dort ausgeblendet. Auf Touch-Geräten sitzt die Karte über dem Lenkfeld.

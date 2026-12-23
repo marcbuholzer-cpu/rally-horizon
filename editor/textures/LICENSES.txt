@@ -1,0 +1,37 @@
+PBR Texture Credits (All CC0 1.0 Universal - Public Domain)
+
+1. Grass (grass_alb_ht.webp, grass_nrm_rgh.webp)
+   Source: ambientCG - Ground037 (also featured in Terrain3D Demo)
+   URL: https://ambientcg.com/view?id=Ground037
+   License: CC0 1.0 Universal
+
+2. Rock / Cliff (rock_alb_ht.webp, rock_nrm_rgh.webp)
+   Source: ambientCG - Rock023 (also featured in Terrain3D Demo)
+   URL: https://ambientcg.com/view?id=Rock023
+   License: CC0 1.0 Universal
+
+3. Sand / Shore (sand_alb_ht.webp, sand_nrm_rgh.webp)
+   Source: Poly Haven - aerial_beach_01 (albedo tinted to a warm beach sand, roughness raised for dry sand)
+   URL: https://polyhaven.com/a/aerial_beach_01
+   License: CC0 1.0 Universal
+
+4. Snow / Peak (snow_alb_ht.webp, snow_nrm_rgh.webp)
+   Source: Poly Haven - snow_02
+   URL: https://polyhaven.com/a/snow_02
+   License: CC0 1.0 Universal
+
+ocean_normal_1.webp, ocean_normal_2.webp, ocean_foam_caustics.webp: procedurally generated for Free World (own work), CC0.
+
+castle/castle_alb_ht.webp, castle/castle_nrm_rgh.webp: castle generator texture sets, packed by
+web/scripts/pack_castle_textures.py from these Poly Haven assets (all CC0 1.0 Universal):
+   1 ashlar   sandstone_blocks_05     https://polyhaven.com/a/sandstone_blocks_05
+   2 rubble   castle_wall_varriation  https://polyhaven.com/a/castle_wall_varriation
+   3 timber   rough_wood              https://polyhaven.com/a/rough_wood
+   4 planks   weathered_planks        https://polyhaven.com/a/weathered_planks
+   5 tile     clay_roof_tiles_03      https://polyhaven.com/a/clay_roof_tiles_03
+   6 slate    roof_slates_02          https://polyhaven.com/a/roof_slates_02
+   7 thatch   thatch_roof_angled      https://polyhaven.com/a/thatch_roof_angled
+   8 plaster  medieval_wall_01        https://polyhaven.com/a/medieval_wall_01
+   9 asphalt  asphalt_02              https://polyhaven.com/a/asphalt_02
+  10 sidewalk concrete_pavers         https://polyhaven.com/a/concrete_pavers
+  11 facade   concrete_wall_008       https://polyhaven.com/a/concrete_wall_008

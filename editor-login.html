@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Free World Editor · Anmeldung</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(circle at 30% 20%, #2b3b2f, #0e0d0c 70%); color: #f5f2ed;
+  }
+  form {
+    width: min(360px, 90vw); padding: 28px; border-radius: 16px;
+    background: #0e0d0ce6; border: 1px solid #ffffff21; box-shadow: 0 20px 60px #0008;
+    display: grid; gap: 14px;
+  }
+  h1 { margin: 0; font-size: 20px; }
+  p { margin: 0; color: #f5f2edad; font-size: 14px; line-height: 1.4; }
+  input {
+    width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #ffffff30;
+    background: #1b1a18; color: inherit; font-size: 16px;
+  }
+  button {
+    padding: 12px; border: 0; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer;
+    background: #e86b32; color: #0d0c0b;
+  }
+  button:disabled { opacity: .6; cursor: default; }
+  .error { color: #fca5a5; min-height: 1.2em; }
+  a { color: #ffba92; font-size: 14px; }
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>Free World Editor</h1>
+  <p>Der Editor ist geschützt. Bitte gib das Passwort ein.</p>
+  <input id="password" type="password" autocomplete="current-password" placeholder="Passwort" required autofocus />
+  <button id="submit" type="submit">Anmelden</button>
+  <p id="error" class="error" role="alert"></p>
+  <a href="/">Zurück zum Spiel</a>
+</form>
+<script>
+  const params = new URLSearchParams(location.search);
+  const wanted = params.get('next') || '/editor/';
+  // Only back into the editor, never to another site
+  const target = /^\/editor(\/|$)/.test(wanted) && !wanted.startsWith('//') ? wanted : '/editor/';
+  const form = document.getElementById('login');
+  const error = document.getElementById('error');
+  const submit = document.getElementById('submit');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    error.textContent = '';
+    try {
+      const res = await fetch('/api/editor-login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: document.getElementById('password').value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        location.href = target === '/editor' ? '/editor/' : target;
+        return;
+      }
+      error.textContent = data.error || 'Anmeldung fehlgeschlagen';
+    } catch {
+      error.textContent = 'Keine Verbindung zum Server';
+    }
+    submit.disabled = false;
+  });
+</script>
+</body>
+</html>
