@@ -13174,6 +13174,585 @@ async function preloadFreeWorldGlbData(){
   return _fwGlbDataCache;
 }
 
+// =================================================================================================
+// GRAVE HUT WITH LADDER SHAFT & BONE MAZE (Free World 3D original world, slope above the waterfall meadow)
+// =================================================================================================
+function buildGraveCrypt(grp,sampleTerrainHeight,glbRoot,data){
+  const cx=12,cz=-178,HO=2.5,WT=0.35,HI=HO-WT,WH=2.75,RT=3.1,ROOF=1.45;
+  const F=sampleTerrainHeight(cx,cz)+0.05;
+  const DEPTH=12,M=F-DEPTH,CEIL=3.2;
+  const sx=cx+0.95,sz=cz-0.6,SH=0.65;
+  const CS=3,NX=8,NZ=7,IX0=3,IZ0=6;
+  const x0=sx-(IX0+0.5)*CS,z0=sz-(IZ0+0.5)*CS,X1=x0+NX*CS,Z1=z0+NZ*CS;
+  const LAD_X=sx-SH+0.12,climbX=LAD_X+0.40,hTop=DEPTH-1.05;
+  const RUNG=0.3,RUNG0=M+RUNG,RAIL_TOP=F+1.0;
+  let sd=7331,rnd=()=>{sd=(sd+0x6d2b79f5)|0;let t=Math.imul(sd^(sd>>>15),1|sd);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
+  let cg=new K;cg.name=`graveCrypt`;grp.add(cg);let ug=new K;ug.name=`graveCryptBelow`;cg.add(ug);let tgt=cg;
+
+  // ---- 1. Ground: terrain opened inside the terrace square (clip box), plants there removed ----
+  if(!data.cryptPrepared){
+    data.cryptPrepared=!0;
+    let planes=[new Ir(new G(1,0,0),-(cx+RT)),new Ir(new G(-1,0,0),cx-RT),new Ir(new G(0,0,1),-(cz+RT)),new Ir(new G(0,0,-1),cz-RT)];
+    let done=new Map();
+    glbRoot.traverse(o=>{
+      if(!o.isMesh||!o.parent||!/^terrain_/.test(o.parent.name))return;
+      let mats=Array.isArray(o.material)?o.material:[o.material];
+      let nm=mats.map(m=>{if(!done.has(m)){let c=m.clone();c.clippingPlanes=planes;c.clipIntersection=!0;c.clipShadows=!0;done.set(m,c);}return done.get(m);});
+      o.material=Array.isArray(o.material)?nm:nm[0];
+    });
+    glbRoot.updateMatrixWorld(!0);
+    let im=new Zt,pw=new Zt,pinv=new Zt,tp=new G,zero=new Zt().makeScale(0,0,0);
+    glbRoot.traverse(o=>{
+      if(!o.isInstancedMesh)return;
+      let ch=!1;pw.copy(o.matrixWorld);
+      for(let k=0;k<o.count;k++){
+        o.getMatrixAt(k,im);im.premultiply(pw);tp.setFromMatrixPosition(im);
+        if(Math.abs(tp.x-cx)<RT+1.2&&Math.abs(tp.z-cz)<RT+1.2||(tp.x>cx-9&&tp.x<cx-RT&&Math.abs(tp.z-cz)<3.2)){o.setMatrixAt(k,zero);ch=!0;}
+      }
+      if(ch){o.instanceMatrix.needsUpdate=!0;o.computeBoundingSphere&&o.computeBoundingSphere();}
+    });
+  }
+
+  // ---- 2. Procedural textures ----
+  function cvs(w,h,fn){let c=document.createElement(`canvas`);c.width=w;c.height=h;fn(c.getContext(`2d`),w,h);let t=new ra(c);t.colorSpace=Fe;t.wrapS=t.wrapT=1000;t.anisotropy=4;t.needsUpdate=!0;return t;}
+  let speck=(g,w,h,n,cols,a)=>{for(let k=0;k<n;k++){g.fillStyle=cols[(rnd()*cols.length)|0];g.globalAlpha=a*rnd();let r=0.5+rnd()*2.2;g.fillRect(rnd()*w,rnd()*h,r,r);}g.globalAlpha=1;};
+  let stoneTex=cvs(256,256,(g,w,h)=>{
+    g.fillStyle=`#3a3631`;g.fillRect(0,0,w,h);
+    let rows=7,rh=h/rows;
+    for(let r=0;r<rows;r++){let x=-rnd()*40;while(x<w){let bw=34+rnd()*40,l=82+rnd()*40;g.fillStyle=`rgb(${l+8|0},${l+4|0},${l|0})`;g.fillRect(x+2,r*rh+2,bw-4,rh-4);
+      g.fillStyle=`rgba(0,0,0,0.25)`;g.fillRect(x+2,r*rh+rh-7,bw-4,5);x+=bw;}}
+    speck(g,w,h,2600,[`#2a2724`,`#8a837a`,`#4b5a3a`],0.7);
+    for(let k=0;k<7;k++){let gr=g.createRadialGradient(0,0,0,0,0,30+rnd()*40);let mx=rnd()*w,my=rnd()*h;g.save();g.translate(mx,my);gr.addColorStop(0,rnd()<0.35?`rgba(70,12,8,0.45)`:`rgba(25,35,18,0.5)`);gr.addColorStop(1,`rgba(0,0,0,0)`);g.fillStyle=gr;g.fillRect(-80,-80,160,160);g.restore();}
+    g.strokeStyle=`rgba(60,10,8,0.55)`;g.lineWidth=2;for(let k=0;k<4;k++){let x=rnd()*w,y=rnd()*h*0.5;g.beginPath();g.moveTo(x,y);for(let s=0;s<10;s++){x+=(rnd()-0.5)*4;y+=6+rnd()*6;g.lineTo(x,y);}g.stroke();}
+  });
+  let dirtTex=cvs(256,256,(g,w,h)=>{g.fillStyle=`#3d3328`;g.fillRect(0,0,w,h);speck(g,w,h,5000,[`#120e0b`,`#3a3128`,`#4a4034`,`#1b1712`],0.9);
+    for(let k=0;k<60;k++){g.fillStyle=`rgba(${60+rnd()*30|0},${55+rnd()*25|0},${45+rnd()*20|0},0.8)`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,1+rnd()*4,1+rnd()*3,rnd()*3,0,7);g.fill();}});
+  let woodTex=cvs(128,256,(g,w,h)=>{g.fillStyle=`#4a3524`;g.fillRect(0,0,w,h);for(let x=0;x<w;x+=32){g.fillStyle=`rgba(0,0,0,0.6)`;g.fillRect(x,0,2,h);}
+    for(let k=0;k<180;k++){g.strokeStyle=`rgba(${70+rnd()*30|0},${45+rnd()*20|0},${28|0},${0.25+rnd()*0.3})`;g.beginPath();let x=rnd()*w;g.moveTo(x,0);g.bezierCurveTo(x+rnd()*6-3,h*0.3,x+rnd()*6-3,h*0.7,x+rnd()*4-2,h);g.stroke();}});
+  let roofTex=cvs(256,256,(g,w,h)=>{g.fillStyle=`#1d1a17`;g.fillRect(0,0,w,h);for(let r=0;r<10;r++)for(let c=0;c<8;c++){let l=48+rnd()*30;g.fillStyle=`rgb(${l+6|0},${l+2|0},${l|0})`;g.fillRect(c*32+(r%2)*16+1,r*25.6+1,30,23);}speck(g,w,h,1500,[`#24331c`,`#0a0a08`],0.6);});
+  let webTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=256;let g=c.getContext(`2d`);g.strokeStyle=`rgba(235,235,225,0.55)`;g.lineWidth=1.1;
+    let ox=4,oy=4,sp=[];for(let k=0;k<=9;k++){let a=k/9*Math.PI/2,r=250;sp.push(a);g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+Math.cos(a)*r,oy+Math.sin(a)*r);g.stroke();}
+    for(let r=18;r<250;r+=14+rnd()*10){g.beginPath();for(let k=0;k<sp.length;k++){let rr=r*(0.92+rnd()*0.12),x=ox+Math.cos(sp[k])*rr,y=oy+Math.sin(sp[k])*rr;k?g.quadraticCurveTo(ox+Math.cos(sp[k]-0.08)*rr*0.9,oy+Math.sin(sp[k]-0.08)*rr*0.9,x,y):g.moveTo(x,y);}g.stroke();}
+    g.strokeStyle=`rgba(235,235,225,0.3)`;for(let k=0;k<6;k++){g.beginPath();g.moveTo(rnd()*250,rnd()*250);g.lineTo(rnd()*250,rnd()*250);g.stroke();}
+    let t=new ra(c);t.colorSpace=Fe;t.needsUpdate=!0;return t;})();
+  let stoneM=new Z({map:stoneTex,color:0xd6d0c6,roughness:0.97,metalness:0});
+  let wallM=stoneM.clone();wallM.map=stoneTex.clone();wallM.map.needsUpdate=!0;wallM.map.repeat.set(1.4,1.2);
+  let dirtM=new Z({map:dirtTex,roughness:1,metalness:0});
+  let woodM=new Z({map:woodTex,roughness:0.92,metalness:0});
+  let roofM=new Z({map:roofTex,roughness:0.95,metalness:0,side:2});
+  let webM=new oi({map:webTex,transparent:!0,opacity:0.8,side:2,depthWrite:!1});
+  let boneM=new Z({vertexColors:!0,roughness:0.75,metalness:0});
+  let add=(geo,mat,x,y,z,ry=0,rx=0,rz=0,cast=!0)=>{let m=new J(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=cast;m.receiveShadow=!0;tgt.add(m);return m;};
+  let tiled=(geo,sxr,syr)=>{let uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*sxr,uv.getY(i)*syr);return geo;};
+
+  // ---- 3. Collision / visibility boxes (AABB): walls, shaft, hut, props ----
+  let boxes=[];
+  let box=(x0b,x1b,y0b,y1b,z0b,z1b,kind)=>{boxes.push({x0:Math.min(x0b,x1b),x1:Math.max(x0b,x1b),y0:y0b,y1:y1b,z0:Math.min(z0b,z1b),z1:Math.max(z0b,z1b),kind});};
+
+  // ---- 4. Terrace slab, retaining walls & hut ----
+  // slab around the shaft opening
+  let slab=(ax,bx,az,bz)=>{let w=bx-ax,d=bz-az;if(w<0.01||d<0.01)return;add(tiled(new Y(w,0.3,d),w/2.5,d/2.5),stoneM,(ax+bx)/2,F-0.15,(az+bz)/2,0,0,0,!1);};
+  slab(cx-RT,cx+RT,cz-RT,sz-SH);slab(cx-RT,cx+RT,sz+SH,cz+RT);slab(cx-RT,sx-SH,sz-SH,sz+SH);slab(sx+SH,cx+RT,sz-SH,sz+SH);
+  // retaining walls follow the cut ground on every side of the terrace
+  {
+    let pos=[],uvs=[],N=14,bottom=F-7;
+    let side=(ax,az,bx,bz)=>{for(let k=0;k<N;k++){let u0=k/N,u1=(k+1)/N,xa=ax+(bx-ax)*u0,za=az+(bz-az)*u0,xb=ax+(bx-ax)*u1,zb=az+(bz-az)*u1;
+      let ta=Math.max(F+0.05,sampleTerrainHeight(xa,za)+0.25),tb=Math.max(F+0.05,sampleTerrainHeight(xb,zb)+0.25);
+      pos.push(xa,bottom,za,xb,bottom,zb,xb,tb,zb, xa,bottom,za,xb,tb,zb,xa,ta,za);
+      let L=Math.hypot(bx-ax,bz-az)/2.5;uvs.push(u0*L,0,u1*L,0,u1*L,(tb-bottom)/2.5, u0*L,0,u1*L,(tb-bottom)/2.5,u0*L,(ta-bottom)/2.5);}};
+    side(cx-RT,cz-RT,cx+RT,cz-RT);side(cx+RT,cz-RT,cx+RT,cz+RT);side(cx+RT,cz+RT,cx-RT,cz+RT);side(cx-RT,cz+RT,cx-RT,cz-RT);
+    let gg=new Or();gg.setAttribute(`position`,new mr(new Float32Array(pos),3));gg.setAttribute(`uv`,new mr(new Float32Array(uvs),2));gg.computeVertexNormals();
+    let rw=new J(gg,new Z({map:stoneTex,color:0xc4beb4,roughness:0.97,side:2}));rw.receiveShadow=!0;cg.add(rw);
+  }
+  // the terrace edges stop bodies below its top; one low step up is fine
+  box(cx-RT,cx+RT,F-7,F-0.05,cz+RT,cz+RT+0.3,`edge`);box(cx-RT,cx+RT,F-7,F-0.05,cz-RT-0.3,cz-RT,`edge`);
+  box(cx+RT,cx+RT+0.3,F-7,F-0.05,cz-RT-0.3,cz+RT+0.3,`edge`);box(cx-RT-0.3,cx-RT,F-7,F-0.05,cz-RT-0.3,cz+RT+0.3,`edge`);
+  // hut walls (door gap in the west wall, facing the meadow)
+  let wallBox=(ax,bx,az,bz,y0w,y1w)=>{let w=bx-ax,d=bz-az,hh=y1w-y0w;add(tiled(new Y(w,hh,d),Math.max(w,d)/2.6,hh/2.6),stoneM,(ax+bx)/2,(y0w+y1w)/2,(az+bz)/2);box(ax,bx,y0w,y1w,az,bz,`hut`);};
+  const DW=0.58,DH=2.05;
+  wallBox(cx-HO,cx+HO,cz-HO,cz-HI,F,F+WH);
+  wallBox(cx-HO,cx+HO,cz+HI,cz+HO,F,F+WH);
+  wallBox(cx+HI,cx+HO,cz-HI,cz+HI,F,F+WH);
+  wallBox(cx-HO,cx-HI,cz-HI,cz-DW,F,F+WH);
+  wallBox(cx-HO,cx-HI,cz+DW,cz+HI,F,F+WH);
+  wallBox(cx-HO,cx-HI,cz-DW,cz+DW,F+DH,F+WH);
+  // gables (west & east) and pitched roof, ridge along x
+  {
+    let gpos=[];
+    for(let gx of [cx-HO,cx-HI,cx+HI,cx+HO])gpos.push(gx,F+WH,cz-HO,gx,F+WH,cz+HO,gx,F+WH+ROOF,cz);
+    let gg=new Or();gg.setAttribute(`position`,new mr(new Float32Array(gpos),3));
+    gg.setAttribute(`uv`,new mr(new Float32Array([0,0,2,0,1,0.6, 0,0,2,0,1,0.6, 0,0,2,0,1,0.6, 0,0,2,0,1,0.6]),2));gg.computeVertexNormals();
+    let gm=new J(gg,new Z({map:stoneTex,color:0xd6d0c6,roughness:0.97,side:2}));gm.castShadow=!0;cg.add(gm);
+    let slope=Math.atan2(ROOF,HO),len=Math.hypot(ROOF,HO)+0.45;
+    for(let sg of [-1,1]){let r=add(tiled(new Y(2*HO+0.7,0.12,len),2.2,1.3),roofM,cx,F+WH+ROOF/2+0.12,cz+sg*(HO/2+0.1),0,sg*slope,0);}
+    add(new Y(2*HO+0.8,0.16,0.22),woodM,cx,F+WH+ROOF+0.1,cz);
+    box(cx-HO,cx+HO,F+WH-0.05,F+WH+ROOF,cz-HO,cz+HO,`roof`);
+    // wooden cross over the door
+    add(new Y(0.1,1.0,0.1),woodM,cx-HO-0.05,F+WH+ROOF+0.55,cz);add(new Y(0.1,0.1,0.6),woodM,cx-HO-0.05,F+WH+ROOF+0.72,cz);
+  }
+  // half-open rotten door on its hinge
+  {let dg=new K;dg.position.set(cx-HO+0.04,F,cz-DW);dg.rotation.y=-1.95;cg.add(dg);
+    for(let k=0;k<4;k++){let p=new J(new Y(0.05,DH-0.05-(k===3?0.35:0),0.28),woodM);p.position.set(0,(DH-0.05-(k===3?0.35:0))/2,0.15+k*0.29);p.castShadow=!0;dg.add(p);}
+    let br=new J(new Y(0.06,0.1,1.1),woodM);br.position.set(0.03,1.4,0.58);dg.add(br);}
+  // interior: stone sarcophagus, skulls, cobwebs
+  add(tiled(new Y(2.0,0.75,0.8),1,0.4),stoneM,cx-0.2,F+0.375,cz+1.65);box(cx-1.2,cx+0.8,F,F+0.75,cz+1.25,cz+2.05,`prop`);
+  add(new Y(2.15,0.12,0.92),stoneM,cx-0.35,F+0.8,cz+1.62,0.12,0,0.06);
+  // gravestones outside on the meadow by the door
+  for(let [gx,gz,rot,tl] of [[cx-5.2,cz+2.4,0.2,0.18],[cx-6.4,cz-1.9,-0.25,-0.12],[cx-4.6,cz-3.6,0.5,0.28]]){
+    let gy=sampleTerrainHeight(gx,gz);add(tiled(new Y(0.7,1.0,0.16),0.6,0.4),stoneM,gx,gy+0.35,gz,rot+Math.PI/2,0,tl);
+  }
+
+  // ---- 5. Shaft & ladder ----
+  tgt=ug;
+  let shaftH=F-(M+CEIL);
+  let shaftWall=(ax,bx,az,bz)=>{let w=bx-ax,d=bz-az;add(tiled(new Y(w,shaftH,d),Math.max(w,d)/2,shaftH/2.5),wallM,(ax+bx)/2,M+CEIL+shaftH/2,(az+bz)/2,0,0,0,!1);box(ax,bx,M+CEIL-0.1,F,az,bz,`shaft`);};
+  shaftWall(sx-SH-0.3,sx+SH+0.3,sz-SH-0.3,sz-SH);shaftWall(sx-SH-0.3,sx+SH+0.3,sz+SH,sz+SH+0.3);
+  shaftWall(sx-SH-0.3,sx-SH,sz-SH,sz+SH);shaftWall(sx+SH,sx+SH+0.3,sz-SH,sz+SH);
+  let rungCount=Math.floor((RAIL_TOP-0.25-RUNG0)/RUNG)+1;
+  for(let sg of [-1,1])add(new Y(0.07,RAIL_TOP-M,0.06),woodM,LAD_X,(M+RAIL_TOP)/2,sz+sg*0.27);
+  let rungs=new ki(new X(0.022,0.022,0.56,6),woodM,rungCount);rungs.castShadow=!0;
+  {let m4=new Zt,q=new Dt().setFromEuler(new cn(Math.PI/2,0,0)),one=new G(1,1,1);for(let k=0;k<rungCount;k++){m4.compose(new G(LAD_X,RUNG0+k*RUNG,sz),q,one);rungs.setMatrixAt(k,m4);}}
+  ug.add(rungs);
+
+  // ---- 6. Maze: recursive backtracker on an 8x7 grid of 3 m cells, a few extra openings for loops ----
+  let V=new Uint8Array((NX+1)*NZ).fill(1),H=new Uint8Array(NX*(NZ+1)).fill(1),vis=new Uint8Array(NX*NZ);
+  let st=[[IX0,IZ0]];vis[IZ0*NX+IX0]=1;
+  while(st.length){
+    let [ix,iz]=st[st.length-1],nb=[];
+    if(ix>0&&!vis[iz*NX+ix-1])nb.push([ix-1,iz,0]);if(ix<NX-1&&!vis[iz*NX+ix+1])nb.push([ix+1,iz,1]);
+    if(iz>0&&!vis[(iz-1)*NX+ix])nb.push([ix,iz-1,2]);if(iz<NZ-1&&!vis[(iz+1)*NX+ix])nb.push([ix,iz+1,3]);
+    if(!nb.length){st.pop();continue;}
+    let [nx,nz,d]=nb[(rnd()*nb.length)|0];
+    if(d===0)V[iz*(NX+1)+ix]=0;else if(d===1)V[iz*(NX+1)+ix+1]=0;else if(d===2)H[iz*NX+ix]=0;else H[(iz+1)*NX+ix]=0;
+    vis[nz*NX+nx]=1;st.push([nx,nz]);
+  }
+  for(let k=0;k<10;k++){if(rnd()<0.5){let ix=1+((rnd()*(NX-1))|0),iz=(rnd()*NZ)|0;V[iz*(NX+1)+ix]=0;}else{let ix=(rnd()*NX)|0,iz=1+((rnd()*(NZ-1))|0);H[iz*NX+ix]=0;}}
+  function open(ix,iz,d){if(d===0)return ix>0&&!V[iz*(NX+1)+ix];if(d===1)return ix<NX-1&&!V[iz*(NX+1)+ix+1];if(d===2)return iz>0&&!H[iz*NX+ix];return iz<NZ-1&&!H[(iz+1)*NX+ix];}
+  let wallList=[];
+  for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<=NX;ix++)if(V[iz*(NX+1)+ix]){let x=x0+ix*CS;wallList.push([x,z0+(iz+0.5)*CS,0]);box(x-0.2,x+0.2,M,M+CEIL,z0+iz*CS-0.2,z0+(iz+1)*CS+0.2,`maze`);}
+  for(let iz=0;iz<=NZ;iz++)for(let ix=0;ix<NX;ix++)if(H[iz*NX+ix]){let z=z0+iz*CS;wallList.push([x0+(ix+0.5)*CS,z,1]);box(x0+ix*CS-0.2,x0+(ix+1)*CS+0.2,M,M+CEIL,z-0.2,z+0.2,`maze`);}
+  {
+    let wg=tiled(new Y(0.4,CEIL,CS+0.4),1.2,1.1),wm=new ki(wg,wallM,wallList.length),m4=new Zt,one=new G(1,1,1),q=new Dt();
+    wallList.forEach((w,k)=>{q.setFromAxisAngle(new G(0,1,0),w[2]?Math.PI/2:0);m4.compose(new G(w[0],M+CEIL/2,w[1]),q,one);wm.setMatrixAt(k,m4);});
+    wm.receiveShadow=!0;wm.castShadow=!0;ug.add(wm);
+  }
+  // floor & ceiling (with the shaft opening)
+  add(tiled(new ko(NX*CS+0.4,NZ*CS+0.4),NX*1.3,NZ*1.3),dirtM,(x0+X1)/2,M,(z0+Z1)/2,0,-Math.PI/2,0,!1);
+  let ceilM=new Z({map:stoneTex,color:0x9a948c,roughness:1,side:2});
+  let ceilPiece=(ax,bx,az,bz)=>{let w=bx-ax,d=bz-az;if(w<0.01||d<0.01)return;add(tiled(new Y(w,0.3,d),w/2.5,d/2.5),ceilM,(ax+bx)/2,M+CEIL+0.15,(az+bz)/2,0,0,0,!1);box(ax,bx,M+CEIL,M+CEIL+0.3,az,bz,`ceil`);};
+  ceilPiece(x0-0.2,X1+0.2,z0-0.2,sz-SH);ceilPiece(x0-0.2,X1+0.2,sz+SH,Z1+0.2);ceilPiece(x0-0.2,sx-SH,sz-SH,sz+SH);ceilPiece(sx+SH,X1+0.2,sz-SH,sz+SH);
+
+  // ---- 7. Bones, skulls, rib cages & cobwebs ----
+  function merge(parts){
+    let P=[],N=[],C=[];
+    for(let [g,m,c] of parts){let gg=g.index?g.toNonIndexed():g.clone();gg.applyMatrix4(m);let p=gg.attributes.position.array,n=gg.attributes.normal.array,col=new Mn(c);
+      for(let i=0;i<p.length;i++){P.push(p[i]);N.push(n[i]);}for(let i=0;i<p.length/3;i++)C.push(col.r,col.g,col.b);}
+    let o=new Or();o.setAttribute(`position`,new mr(new Float32Array(P),3));o.setAttribute(`normal`,new mr(new Float32Array(N),3));o.setAttribute(`color`,new mr(new Float32Array(C),3));return o;
+  }
+  let mtx=(x,y,z,rx=0,ry=0,rz=0,s1=1,s2=1,s3=1)=>new Zt().compose(new G(x,y,z),new Dt().setFromEuler(new cn(rx,ry,rz)),new G(s1,s2,s3));
+  const BONE=0xcfc5a3,DARK=0x140e09;
+  let boneGeo=merge([[new X(0.022,0.026,0.34,6),mtx(0,0.03,0,0,0,Math.PI/2),BONE],[new No(0.036,6,5),mtx(0.17,0.03,0.018),BONE],[new No(0.036,6,5),mtx(0.17,0.03,-0.018),BONE],[new No(0.034,6,5),mtx(-0.17,0.03,0.016),BONE],[new No(0.034,6,5),mtx(-0.17,0.03,-0.016),BONE]]);
+  let skullGeo=merge([[new No(0.105,12,10),mtx(0,0.11,0.01,0,0,0,1,0.92,1.16),0xd9d0b4],[new Y(0.11,0.07,0.09),mtx(0,0.035,-0.085),0xd2c8aa],
+    [new No(0.03,8,6),mtx(0.043,0.105,-0.105),DARK],[new No(0.03,8,6),mtx(-0.043,0.105,-0.105),DARK],[new No(0.016,6,5),mtx(0,0.066,-0.122),DARK],[new Y(0.085,0.012,0.02),mtx(0,0.045,-0.13),0xb8ad8e]]);
+  let ribParts=[[new X(0.02,0.02,0.62,6),mtx(0,0.05,0,Math.PI/2,0,0),BONE]];
+  for(let k=0;k<6;k++)ribParts.push([new Po(0.13-k*0.008,0.012,5,10,Math.PI*1.15),mtx(0,0.08,-0.24+k*0.085,0,Math.PI/2,-0.3,1,1,1),BONE]);
+  let ribGeo=merge(ribParts);
+  let bonesI=[],skullsI=[],ribsI=[],webs=[];
+  let cellFree=(ix,iz)=>!(ix===IX0&&iz===IZ0);
+  for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){
+    let ccx=x0+(ix+0.5)*CS,ccz=z0+(iz+0.5)*CS,free=cellFree(ix,iz);
+    let nb=free?2+((rnd()*5)|0):1;
+    for(let k=0;k<nb;k++){let a=rnd()*6.28,r=0.5+rnd()*1.05;bonesI.push([ccx+Math.cos(a)*r,ccz+Math.sin(a)*r,rnd()*6.28,0.8+rnd()*0.5]);}
+    if(free&&rnd()<0.55){let a=rnd()*6.28,r=0.7+rnd()*0.65;skullsI.push([ccx+Math.cos(a)*r,ccz+Math.sin(a)*r,rnd()*6.28]);}
+    if(free&&rnd()<0.22){let a=rnd()*6.28;ribsI.push([ccx+Math.cos(a)*0.8,ccz+Math.sin(a)*0.8,rnd()*6.28]);}
+    for(let c=0;c<4;c++)if(rnd()<0.42)webs.push([ccx+(c&1?1:-1)*(CS/2-0.21),ccz+(c&2?1:-1)*(CS/2-0.21),c]);
+  }
+  for(let c=0;c<4;c++)webs.push([cx+(c&1?1:-1)*(HI-0.01),cz+(c&2?1:-1)*(HI-0.01),c,F+WH]);
+  let inst=(geo,list,scaleFn,yOff)=>{let im=new ki(geo,boneM,list.length),m4=new Zt;list.forEach((b,k)=>{m4.copy(mtx(b[0],M+yOff,b[1],0,b[2],0,b[3]||1,b[3]||1,b[3]||1));im.setMatrixAt(k,m4);});im.castShadow=!0;im.receiveShadow=!0;ug.add(im);return im;};
+  inst(boneGeo,bonesI,null,0.0);inst(skullGeo,skullsI,null,0.0);inst(ribGeo,ribsI,null,0.0);
+  {let sk=new J(skullGeo,boneM);sk.position.set(cx-1.4,F,cz-1.5);sk.rotation.y=0.6;cg.add(sk);let bn=new J(boneGeo,boneM);bn.position.set(cx-1.1,F,cz-1.2);bn.rotation.y=1.2;cg.add(bn);}
+  // cobwebs: a quarter web across each chosen upper corner, facing into the room
+  let webGeo=new ko(1.35,1.35);webGeo.translate(0.675,-0.675,0);
+  let webMeshes=[];
+  for(let w of webs){
+    let top=w[3]!==void 0?w[3]:M+CEIL,c=w[2],dx=c&1?1:-1,dz=c&2?1:-1;
+    let m=new J(webGeo,webM);m.position.set(w[0],top-0.02,w[1]);
+    // the quarter web fans out from the corner along both walls, sagging down a little
+    let ax=new G(-dx,-0.38,0).normalize(),ay=new G(0,0.38,dz).normalize(),az=new G().crossVectors(ax,ay).normalize();
+    m.quaternion.setFromRotationMatrix(new Zt().makeBasis(ax,new G().crossVectors(az,ax),az));
+    m.renderOrder=3;(w[3]!==void 0?cg:ug).add(m);webMeshes.push(m);
+  }
+  // a few burned-down candles with a faint flicker (no lights: the dark stays dark)
+  let flames=[];
+  let glowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,`rgba(255,200,120,0.9)`);gr.addColorStop(0.3,`rgba(255,140,50,0.35)`);gr.addColorStop(1,`rgba(0,0,0,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);let t=new ra(c);t.colorSpace=Fe;t.needsUpdate=!0;return t;})();
+  for(let k=0;k<4;k++){
+    let ix=(rnd()*NX)|0,iz=(rnd()*NZ)|0;if(!cellFree(ix,iz))continue;
+    let px=x0+(ix+0.5)*CS+(rnd()-0.5)*1.6,pz=z0+(iz+0.5)*CS+(rnd()-0.5)*1.6;
+    add(new X(0.03,0.035,0.12,8),new Z({color:0xd8cfb8,roughness:0.6}),px,M+0.06,pz,0,0,0,!1);
+    let fl=new J(new ca(0.012,0.04,6),new oi({color:0xffb050,transparent:!0,blending:2,depthWrite:!1}));fl.position.set(px,M+0.145,pz);ug.add(fl);
+    let gl=new J(new ko(0.5,0.5),new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2}));gl.position.set(px,M+0.16,pz);ug.add(gl);
+    flames.push({fl,gl,ph:rnd()*10});
+  }
+
+  // ---- 8. Queries ----
+  let inHutXZ=(x,z,m=0)=>Math.abs(x-cx)<HI-m&&Math.abs(z-cz)<HI-m;
+  function groundAt(x,z,y){
+    let yy=y==null?1e9:y;
+    if(Math.abs(x-cx)<=RT&&Math.abs(z-cz)<=RT&&yy>=F-1.2){
+      if(Math.abs(x-sx)<SH&&Math.abs(z-sz)<SH)return M;
+      return F;
+    }
+    if(yy<F-1.2){
+      if(Math.abs(x-sx)<SH+0.05&&Math.abs(z-sz)<SH+0.05&&yy>M-1)return M;
+      if(x>x0-0.6&&x<X1+0.6&&z>z0-0.6&&z<Z1+0.6&&yy<M+CEIL+1.3&&yy>M-3)return M;
+    }
+    return null;
+  }
+  let underground=p=>p.y<F-0.6&&p.x>x0-0.6&&p.x<X1+0.6&&p.z>z0-0.6&&p.z<Z1+0.6;
+  let inShaftXZ=(x,z,m=0)=>Math.abs(x-sx)<SH-m&&Math.abs(z-sz)<SH-m;
+  function pushBoxes(p,vel,r,yLo,yHi){
+    for(let it=0;it<2;it++)for(let b of boxes){
+      if(yHi<b.y0||yLo>b.y1)continue;
+      if(b.kind===`edge`&&b.y1-yLo<0.45)continue;
+      if(p.x<b.x0-r||p.x>b.x1+r||p.z<b.z0-r||p.z>b.z1+r)continue;
+      let qx=Math.max(b.x0,Math.min(b.x1,p.x)),qz=Math.max(b.z0,Math.min(b.z1,p.z)),dx=p.x-qx,dz=p.z-qz,d=Math.hypot(dx,dz),nx,nz,pen;
+      if(d>1e-4){if(d>=r)continue;nx=dx/d;nz=dz/d;pen=r-d;}
+      else{let l=p.x-b.x0,rr=b.x1-p.x,n=p.z-b.z0,s=b.z1-p.z,mn=Math.min(l,rr,n,s);if(mn===l){nx=-1;nz=0;}else if(mn===rr){nx=1;nz=0;}else if(mn===n){nx=0;nz=-1;}else{nx=0;nz=1;}pen=mn+r;}
+      p.x+=nx*pen;p.z+=nz*pen;
+      if(vel){let vn=vel.x*nx+vel.z*nz;if(vn<0){vel.x-=nx*vn;vel.z-=nz*vn;}}
+    }
+  }
+  // returns true when the body is in the crypt and nothing else in the world needs to be checked
+  function collide(stt){
+    let p=stt.pos;
+    if(stt.isHuman){
+      let r=stt.radius||0.3;
+      if(p.y<F-1.2&&(underground(p)||inShaftXZ(p.x,p.z,-0.3))){pushBoxes(p,stt.vel,r,p.y+0.05,p.y+1.75);return!0;}
+      if(Math.abs(p.x-cx)<RT+1.5&&Math.abs(p.z-cz)<RT+1.5)pushBoxes(p,stt.vel,r,p.y+0.05,p.y+1.75);
+      return!1;
+    }
+    if(p.y>F-7&&p.y<F+WH+1&&Math.abs(p.x-cx)<RT+2&&Math.abs(p.z-cz)<RT+2)pushBoxes(p,stt.vel,1.35,p.y,p.y+1.4);
+    return!1;
+  }
+  function freeAt(p){
+    if(p.y<F-0.4){
+      if(inShaftXZ(p.x,p.z,0.18)&&p.y>M+0.2)return!0;
+      if(!underground(p)||p.y<M+0.2||p.y>M+CEIL-0.22)return!1;
+    }else if(Math.abs(p.x-cx)<RT&&Math.abs(p.z-cz)<RT&&p.y<F+0.15&&!inShaftXZ(p.x,p.z,0.1))return!1;
+    for(let b of boxes){if(p.x>b.x0-0.17&&p.x<b.x1+0.17&&p.z>b.z0-0.17&&p.z<b.z1+0.17&&p.y>b.y0-0.17&&p.y<b.y1+0.17)return!1;}
+    return!0;
+  }
+  let inside=p=>(p.y<F-0.4&&(underground(p)||inShaftXZ(p.x,p.z)))||(inHutXZ(p.x,p.z)&&p.y>F-0.3&&p.y<F+WH);
+  function clampCamera(from,to){
+    if(!inside(from)||!freeAt(from))return to;
+    let d=new G().subVectors(to,from),L=d.length(),n=Math.max(1,Math.ceil(L/0.08)),q=new G(),last=from.clone();
+    for(let k=1;k<=n;k++){q.copy(from).addScaledVector(d,k/n);if(!freeAt(q))break;last.copy(q);}
+    return last;
+  }
+  function rayBoxes(o,d,maxT){
+    let best=maxT;
+    for(let b of boxes){
+      let t0=0,t1=best,ok=!0;
+      for(let [oo,dd,lo,hi] of [[o.x,d.x,b.x0,b.x1],[o.y,d.y,b.y0,b.y1],[o.z,d.z,b.z0,b.z1]]){
+        if(Math.abs(dd)<1e-8){if(oo<lo||oo>hi){ok=!1;break;}continue;}
+        let ta=(lo-oo)/dd,tb=(hi-oo)/dd;if(ta>tb){let tt=ta;ta=tb;tb=tt;}
+        if(ta>t0)t0=ta;if(tb<t1)t1=tb;if(t0>t1){ok=!1;break;}
+      }
+      if(ok&&t0>0.05&&t0<best)best=t0;
+    }
+    return best;
+  }
+  function darkAt(p){
+    if(p.y<F-0.25&&(underground(p)||inShaftXZ(p.x,p.z,-0.2)))return 0.6+0.4*Et.clamp((F-0.25-p.y)/2.6,0,1);
+    if(inHutXZ(p.x,p.z,-0.1)&&p.y>F-0.3&&p.y<F+WH)return 0.8;
+    return 0;
+  }
+  let cellOf=(x,z)=>[Math.floor((x-x0)/CS),Math.floor((z-z0)/CS)];
+  let cellCenter=(ix,iz)=>new G(x0+(ix+0.5)*CS,M,z0+(iz+0.5)*CS);
+  function update(tNow,camPos){
+    ug.visible=!camPos||inside(camPos)||(inHutXZ(camPos.x,camPos.z,-0.6)&&camPos.y>F-0.5&&camPos.y<F+WH+ROOF);
+    if(!ug.visible)return;
+    for(let f of flames){let k=0.8+0.25*Math.sin(tNow*13+f.ph)+0.15*Math.sin(tNow*29+f.ph*2);f.fl.scale.set(1,k,1);f.gl.scale.setScalar(0.7+0.3*k);f.gl.material.opacity=0.55*k;}
+  }
+  return{
+    group:cg,F,M,CEIL,DEPTH,cx,cz,HO,HI,RT,sx,sz,SH,WH,
+    maze:{x0,z0,CS,NX,NZ,IX0,IZ0,open,cellOf,cellCenter},
+    ladder:{x:LAD_X,z:sz,climbX,yaw:Math.PI/2,M,F,hTop,rung:RUNG,rung0:RUNG0,railTop:RAIL_TOP,topExit:new G(sx-SH-0.62,F,sz),botExit:new G(climbX+0.5,M,sz),foot:new G(climbX,M,sz)},
+    groundAt,collide,clampCamera,rayBoxes,darkAt,underground,inside,
+    inHole:p=>inShaftXZ(p.x,p.z,-0.02)&&p.y>F-1.0,
+    nearLadderBottom:p=>p.y<M+0.6&&Math.hypot(p.x-climbX,p.z-sz)<0.95,
+    inHutRoom:p=>inHutXZ(p.x,p.z,-0.1)&&p.y>F-0.3&&p.y<F+WH,
+    losClear:(a,b)=>{let d=new G().subVectors(b,a),L=d.length();if(L<1e-3)return!0;d.divideScalar(L);return rayBoxes(a,d,L)>=L-0.05;},
+    update
+  };
+}
+// =================================================================================================
+// GRAVE CRYPT GAMEPLAY: darkness down there, flashlight (Y), creepy sounds & zombies (2 shots each)
+// =================================================================================================
+function createCryptGameplay(scene,humSys,audioFx){
+  // One spot light stays in the scene (dark when off), so switching the lamp never rebuilds shaders
+  let spot=new Is(0xfff2dc,0,30,0.46,0.55,1.25);spot.position.set(0,-900,0);scene.add(spot);scene.add(spot.target);
+  let lamp=new K;
+  {
+    let metal=new Z({color:0x1b1d20,roughness:0.45,metalness:0.7});
+    let body=new J(new X(0.019,0.022,0.16,10),metal);body.rotation.x=Math.PI/2;body.position.z=0.02;lamp.add(body);
+    let head=new J(new X(0.032,0.022,0.05,12),metal);head.rotation.x=Math.PI/2;head.position.z=0.115;lamp.add(head);
+    let lens=new J(new X(0.028,0.028,0.006,12),new oi({color:0xfff6e0}));lens.rotation.x=Math.PI/2;lens.position.z=0.142;lamp.add(lens);
+    let gc=document.createElement(`canvas`);gc.width=gc.height=64;let g=gc.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,`rgba(255,248,225,0.95)`);gr.addColorStop(0.25,`rgba(255,235,190,0.35)`);gr.addColorStop(1,`rgba(0,0,0,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);
+    let gt=new ra(gc);gt.colorSpace=Fe;gt.needsUpdate=!0;
+    let glow=new J(new ko(0.34,0.34),new oi({map:gt,transparent:!0,blending:2,depthWrite:!1}));glow.position.z=0.15;lamp.add(glow);lamp.userData.glow=glow;
+  }
+  lamp.visible=!1;scene.add(lamp);
+  let lampOn=!1,dark=0,lastTrack=null,base=null,applied=!1,hutHint=!1,mazeHint=!1;
+  let zombies=[],spawnT=6,bfsT=0,dist=null,awayT=0,ambT=3,snd=null;
+  let UP=new G(0,1,0),BLACK=new Mn(0x000000);
+
+  // ---- Sound: own bus with a cave reverb on the game's audio context ----
+  function bus(){
+    let a=audioFx.getAudio&&audioFx.getAudio();if(!a)return null;
+    if(snd&&snd.ctx===a.ctx)return snd;
+    let ctx=a.ctx,inp=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),conv=ctx.createConvolver();
+    let len=Math.floor(ctx.sampleRate*2.8),ir=ctx.createBuffer(2,len,ctx.sampleRate);
+    for(let c=0;c<2;c++){let d=ir.getChannelData(c);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*Math.pow(1-k/len,2.6);}
+    conv.buffer=ir;dry.gain.value=0.75;wet.gain.value=0.55;inp.connect(dry);dry.connect(a.out);inp.connect(conv);conv.connect(wet);wet.connect(a.out);
+    let nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),nd=nb.getChannelData(0);for(let k=0;k<nd.length;k++)nd[k]=Math.random()*2-1;
+    // underground drone: two low detuned saws + slow breathing wind
+    let ambG=ctx.createGain();ambG.gain.value=0;ambG.connect(inp);
+    let lp=ctx.createBiquadFilter();lp.type=`lowpass`;lp.frequency.value=150;lp.connect(ambG);
+    for(let f of [41,61.7,82.6]){let o=ctx.createOscillator();o.type=`sawtooth`;o.frequency.value=f;let og=ctx.createGain();og.gain.value=0.18;o.connect(og);og.connect(lp);o.start();}
+    let wn=ctx.createBufferSource();wn.buffer=nb;wn.loop=!0;let wf=ctx.createBiquadFilter();wf.type=`bandpass`;wf.frequency.value=320;wf.Q.value=0.8;
+    let wg=ctx.createGain();wg.gain.value=0.35;let lfo=ctx.createOscillator();lfo.frequency.value=0.09;let lg=ctx.createGain();lg.gain.value=0.3;lfo.connect(lg);lg.connect(wg.gain);
+    wn.connect(wf);wf.connect(wg);wg.connect(ambG);wn.start();lfo.start();
+    snd={ctx,inp,ambG,nb};return snd;
+  }
+  function voice(pan,vol){let b=bus();if(!b)return null;let p=b.ctx.createStereoPanner();p.pan.value=Et.clamp(pan,-1,1);let g=b.ctx.createGain();g.gain.value=0;g.connect(p);p.connect(b.inp);return{b,g,ctx:b.ctx,t:b.ctx.currentTime,vol};}
+  function groan(pan,vol,pitch=1,dur=null,snarl=!1){
+    let v=voice(pan,vol);if(!v)return;let {ctx,g,t}=v,d=dur||(1.3+Math.random()*1.3);
+    let f=(snarl?135:72+Math.random()*45)*pitch;
+    let o=ctx.createOscillator();o.type=`sawtooth`;o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*(snarl?0.6:0.74),t+d);
+    let vib=ctx.createOscillator();vib.frequency.value=4+Math.random()*4;let vg=ctx.createGain();vg.gain.value=f*0.07;vib.connect(vg);vg.connect(o.frequency);
+    let mix=ctx.createGain();mix.gain.value=1;
+    for(let [ff,q,a] of [[480+Math.random()*120,5,1],[1050+Math.random()*250,7,0.6],[2400,4,snarl?0.5:0.15]]){let bp=ctx.createBiquadFilter();bp.type=`bandpass`;bp.frequency.value=ff;bp.Q.value=q;let bg=ctx.createGain();bg.gain.value=a*2.2;o.connect(bp);bp.connect(bg);bg.connect(mix);}
+    let ns=ctx.createBufferSource();ns.buffer=v.b.nb;let nf=ctx.createBiquadFilter();nf.type=`bandpass`;nf.frequency.value=snarl?1500:750;nf.Q.value=0.9;let ng=ctx.createGain();ng.gain.value=snarl?0.9:0.35;ns.connect(nf);nf.connect(ng);ng.connect(mix);
+    mix.connect(g);
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+(snarl?0.05:0.28));g.gain.setValueAtTime(vol*0.85,t+d*0.7);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.start(t);vib.start(t);ns.start(t,Math.random());o.stop(t+d+0.05);vib.stop(t+d+0.05);ns.stop(t+d+0.05);
+  }
+  function drip(pan,vol){let v=voice(pan,vol);if(!v)return;let {ctx,g,t}=v,o=ctx.createOscillator();o.type=`sine`;let f=1300+Math.random()*900;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*0.45,t+0.09);o.connect(g);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);o.start(t);o.stop(t+0.14);}
+  function scrape(pan,vol){let v=voice(pan,vol);if(!v)return;let {ctx,g,t}=v,ns=ctx.createBufferSource();ns.buffer=v.b.nb;let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.setValueAtTime(260,t);f.frequency.linearRampToValueAtTime(900,t+0.6);ns.connect(f);f.connect(g);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+0.2);g.gain.exponentialRampToValueAtTime(0.0001,t+0.9);ns.start(t,Math.random());ns.stop(t+0.95);}
+  function click(){let v=voice(0,0.25);if(!v)return;let {ctx,g,t}=v,o=ctx.createOscillator();o.type=`square`;o.frequency.value=2400;o.connect(g);g.gain.setValueAtTime(0.18,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.03);o.start(t);o.stop(t+0.04);}
+  function spatial(pos,cam){
+    let d=pos.distanceTo(cam.position),r=new G(1,0,0).applyQuaternion(cam.quaternion),to=new G().subVectors(pos,cam.position).normalize();
+    return{pan:to.dot(r)*0.85,vol:Et.clamp(1.6/(1+d*0.35),0,1)};
+  }
+
+  // ---- Flashlight on Y ----
+  window.addEventListener(`keydown`,e=>{
+    if(e.repeat||(e.key||``).toLowerCase()!==`y`)return;
+    let t=e.target;if(t&&(t.tagName===`INPUT`||t.tagName===`TEXTAREA`||t.isContentEditable))return;
+    let s=humSys.state;if(!humSys.isActive()||s.mode!==`foot`||s.dead)return;
+    lampOn=!lampOn;s.lampOn=lampOn;click();
+    humSys.banner&&humSys.banner(window.__t(lampOn?`cryptLampOn`:`cryptLampOff`),1.2,!1);
+  });
+
+  // ---- Zombies ----
+  function aliveCount(){return zombies.filter(z=>z.hp>0).length;}
+  let ragTex=(()=>{let c=document.createElement(`canvas`);c.width=32;c.height=128;let g=c.getContext(`2d`);g.fillStyle=`#2b2a22`;g.beginPath();g.moveTo(2,0);g.lineTo(30,0);
+    for(let y=8;y<=120;y+=8)g.lineTo(20+Math.random()*12,y);g.lineTo(18,128);g.lineTo(12,112);for(let y=112;y>=8;y-=8)g.lineTo(Math.random()*12,y);g.closePath();g.fill();
+    g.fillStyle=`rgba(80,15,10,0.7)`;for(let k=0;k<6;k++)g.fillRect(Math.random()*28,Math.random()*120,4,8);
+    let t=new ra(c);t.colorSpace=Fe;t.needsUpdate=!0;return t;})();
+  let ragM=new Z({map:ragTex,alphaTest:0.5,side:2,roughness:1});
+  let eyeM=new oi({color:0xff2a10});
+  let eyeGlowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=32;let g=c.getContext(`2d`),gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,`rgba(255,60,20,0.9)`);gr.addColorStop(1,`rgba(0,0,0,0)`);g.fillStyle=gr;g.fillRect(0,0,32,32);let t=new ra(c);t.colorSpace=Fe;t.needsUpdate=!0;return t;})();
+  let eyeGlowM=new oi({map:eyeGlowTex,transparent:!0,blending:2,depthWrite:!1});
+  function spawnZombie(cr,cell){
+    let g=new K,inner=new K;g.add(inner);
+    let rig=humSys.createZombieRig&&humSys.createZombieRig(inner);if(!rig)return null;
+    scene.add(g);
+    let eyes=new K;for(let sg of [-1,1]){let e=new J(new No(0.011,6,5),eyeM);e.position.set(sg*0.034,0,0);eyes.add(e);let gl=new J(new ko(0.07,0.07),eyeGlowM);gl.position.set(sg*0.034,0,0.006);eyes.add(gl);}
+    g.add(eyes);
+    let rags=[];for(let [j,w,l] of [[12,0.09,0.34],[36,0.09,0.36],[3,0.14,0.42],[3,0.12,0.38],[6,0.16,0.3],[59,0.1,0.3]]){let m=new J(new ko(w,l),ragM);m.geometry.translate(0,-l/2,0);m.castShadow=!0;g.add(m);rags.push({m,j,ph:Math.random()*6,ry:Math.random()*6.28,off:new G((Math.random()-0.5)*0.12,0,(Math.random()-0.5)*0.1)});}
+    let p=cr.maze.cellCenter(cell[0],cell[1]);p.x+=(Math.random()-0.5)*0.8;p.z+=(Math.random()-0.5)*0.8;
+    let z={g,rig,eyes,rags,pos:p,vel:new G,yaw:Math.random()*6.28,hp:2,dead:0,t:Math.random()*10,walk:Math.random(),idle:Math.random()*5,atkCd:0.6,lunge:0,groanT:0.3,flinch:0,spd:0.85+Math.random()*0.35,tw:Math.random()*10,moveB:0};
+    zombies.push(z);return z;
+  }
+  function removeZombie(z){
+    scene.remove(z.g);
+    z.g.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
+    for(let pt of z.rig.parts)pt.mesh.material.dispose();
+    zombies.splice(zombies.indexOf(z),1);
+  }
+  function bfs(cr,from){
+    let m=cr.maze,d=new Int16Array(m.NX*m.NZ).fill(-1),q=[from];
+    if(from[0]<0||from[1]<0||from[0]>=m.NX||from[1]>=m.NZ)return null;
+    d[from[1]*m.NX+from[0]]=0;
+    while(q.length){let [ix,iz]=q.shift(),dv=d[iz*m.NX+ix];
+      for(let [dd,nx,nz] of [[0,ix-1,iz],[1,ix+1,iz],[2,ix,iz-1],[3,ix,iz+1]])if(m.open(ix,iz,dd)&&d[nz*m.NX+nx]<0){d[nz*m.NX+nx]=dv+1;q.push([nx,nz]);}}
+    return d;
+  }
+  let lerpAng=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+
+  // Shots: crypt walls stop bullets, zombies take two
+  window.__cryptShot=(o,d,maxT,track)=>{
+    let cr=track&&track.crypt;if(!cr)return null;
+    let wt=cr.rayBoxes(o,d,maxT),best=wt<maxT-1e-3?{dist:wt,kind:`wall`}:null;
+    for(let z of zombies){
+      if(z.hp<=0)continue;
+      let ox=o.x-z.pos.x,oz=o.z-z.pos.z,a=d.x*d.x+d.z*d.z,b=2*(ox*d.x+oz*d.z),c=ox*ox+oz*oz-0.4*0.4,disc=b*b-4*a*c;
+      if(disc<0||a<1e-6)continue;
+      let t=(-b-Math.sqrt(disc))/(2*a);if(t<0.3)t=(-b+Math.sqrt(disc))/(2*a);
+      if(t<0.3||t>=(best?best.dist:maxT))continue;
+      let hy=o.y+d.y*t-z.pos.y;if(hy<0||hy>1.9)continue;
+      best={dist:t,kind:`zombie`,z};
+    }
+    if(best&&best.kind===`zombie`){
+      let z=best.z,hp=o.clone().addScaledVector(d,best.dist);z.hp--;
+      humSys.bloodFx&&humSys.bloodFx(hp,d,z.hp<=0,track);
+      if(z.hp<=0){z.dead=0.0001;groan(0,0.5,0.8,1.4,!1);}
+      else{z.flinch=0.38;z.pos.x+=d.x*0.25;z.pos.z+=d.z*0.25;groan(0,0.55,1.25,0.6,!0);}
+    }
+    return best?{dist:best.dist,kind:best.kind}:null;
+  };
+
+  function updateZombie(z,dt,cr,track,cam,s,pUnder){
+    z.t+=dt;z.idle+=dt;
+    let ss=x=>x*x*(3-2*x);
+    if(z.hp<=0){
+      z.dead+=dt;let e=ss(Math.min(1,z.dead/0.75));
+      z.g.position.set(z.pos.x,cr.M+e*0.12-Math.max(0,z.dead-8)*0.25,z.pos.z);z.g.rotation.order=`YXZ`;z.g.rotation.set(-e*1.5,z.yaw,e*0.25);
+      if(z.dead<1.2)z.rig.updateSkin(z.idle,z.walk,0,0,0,0,0,0,0,0,0,!1,{hitFlinch:0,pose:{spine:[0.1*(1-e),0,0],head:[-0.3*e,0,0.4],limbs:[]}});
+      z.eyes.visible=!1;
+      return z.dead>11;
+    }
+    let pp=s.pos,dx=pp.x-z.pos.x,dz=pp.z-z.pos.z,dP=Math.hypot(dx,dz);
+    let tx=z.pos.x,tz=z.pos.z,chase=pUnder&&!s.dead;
+    if(chase){
+      let eye=new G(z.pos.x,cr.M+1.5,z.pos.z),pe=new G(pp.x,Math.max(cr.M+1.0,Math.min(pp.y+1.4,cr.M+2.6)),pp.z);
+      let zc=cr.maze.cellOf(z.pos.x,z.pos.z);
+      if(dP<7.5&&cr.losClear(eye,pe)){tx=pp.x;tz=pp.z;}
+      else if(dist){
+        let here=dist[zc[1]*cr.maze.NX+zc[0]],bestN=null;
+        for(let [dd,nx,nz] of [[0,zc[0]-1,zc[1]],[1,zc[0]+1,zc[1]],[2,zc[0],zc[1]-1],[3,zc[0],zc[1]+1]]){
+          if(!cr.maze.open(zc[0],zc[1],dd))continue;let v=dist[nz*cr.maze.NX+nx];if(v>=0&&(here<0||v<here)&&(!bestN||v<bestN.v))bestN={v,nx,nz};
+        }
+        if(bestN){let c=cr.maze.cellCenter(bestN.nx,bestN.nz);
+          // steer through the doorway: aim at the shared edge first, then the cell centre
+          let cc=cr.maze.cellCenter(zc[0],zc[1]),ex=(cc.x+c.x)/2,ez=(cc.z+c.z)/2;
+          if(Math.hypot(z.pos.x-ex,z.pos.z-ez)>0.6&&(Math.abs(c.x-cc.x)>0.1?Math.abs(z.pos.z-cc.z)>0.45:Math.abs(z.pos.x-cc.x)>0.45)){tx=cc.x+(ex-cc.x)*0.2;tz=cc.z+(ez-cc.z)*0.2;}else{tx=c.x;tz=c.z;}
+        }
+      }
+    }
+    let vx=tx-z.pos.x,vz=tz-z.pos.z,vl=Math.hypot(vx,vz),near=chase&&dP<4.5;
+    let spd=(near?2.25:1.1)*z.spd*(z.flinch>0?0.15:1);
+    let stopAt=chase&&tx===pp.x?0.85:0.15;
+    if(vl>stopAt){z.vel.x+=(vx/vl*spd-z.vel.x)*Math.min(1,dt*4);z.vel.z+=(vz/vl*spd-z.vel.z)*Math.min(1,dt*4);}
+    else{z.vel.x*=Math.max(0,1-dt*8);z.vel.z*=Math.max(0,1-dt*8);}
+    for(let o of zombies){if(o===z||o.hp<=0)continue;let ax=z.pos.x-o.pos.x,az=z.pos.z-o.pos.z,ad=Math.hypot(ax,az);if(ad<0.75&&ad>1e-3){z.pos.x+=ax/ad*(0.75-ad)*0.5;z.pos.z+=az/ad*(0.75-ad)*0.5;}}
+    z.pos.x+=z.vel.x*dt;z.pos.z+=z.vel.z*dt;z.pos.y=cr.M;
+    cr.collide({pos:z.pos,vel:z.vel,isHuman:!0,radius:0.32});
+    z.pos.y=cr.M;
+    let hs=Math.hypot(z.vel.x,z.vel.z);
+    let faceYaw=hs>0.25?Math.atan2(-z.vel.x,-z.vel.z):(chase&&dP<3?Math.atan2(-dx,-dz):z.yaw);
+    z.yaw=lerpAng(z.yaw,faceYaw,Math.min(1,dt*5));
+    z.moveB+=((hs>0.2?Math.min(1,hs/1.4):0)-z.moveB)*Math.min(1,dt*6);
+    z.walk+=dt*hs*0.24;
+    z.flinch=Math.max(0,z.flinch-dt);z.lunge=Math.max(0,z.lunge-dt);
+    // bite
+    if(chase&&dP<1.2&&pp.y<cr.M+1.2){
+      z.atkCd-=dt;
+      if(z.atkCd<=0&&z.flinch<=0){
+        z.atkCd=1.2+Math.random()*0.4;z.lunge=0.32;
+        let sp=spatial(z.pos.clone().setY(cr.M+1.6),cam);groan(sp.pan,0.75,1.1,0.55,!0);
+        humSys.takeBulletHit(15,pp.clone().add(new G(0,1.35,0)),new G(dx,0,dz).normalize(),track,`Zombie`);
+      }
+    }else z.atkCd=Math.min(z.atkCd+dt,0.5);
+    z.groanT-=dt;
+    if(z.groanT<=0){z.groanT=2.2+Math.random()*3.5;let sp=spatial(z.pos.clone().setY(cr.M+1.6),cam);if(sp.vol>0.03)groan(sp.pan,sp.vol*0.7,0.9+Math.random()*0.25);}
+    // pose: hunched, head lolling, arms stretched forward with a twitch
+    let t=z.t,tw=z.tw,lg=z.lunge>0?Math.sin(z.lunge/0.32*Math.PI):0;
+    let pose={spine:[0.3+0.05*Math.sin(t*1.1+tw)+lg*0.2,0.12*Math.sin(t*0.6+tw),0.06*Math.sin(t*1.4)],
+      head:[0.22+0.1*Math.sin(t*0.8+tw),0.3*Math.sin(t*0.37+tw)+(Math.sin(t*7.3+tw)>0.97?0.4:0),0.5+0.18*Math.sin(t*0.9+tw)],
+      limbs:[[35,36,37,new G(0.2+0.04*Math.sin(t*2.1+tw),1.4+0.06*Math.sin(t*1.7+1),-0.82-lg*0.25),new G(0.55,1.2,0.3),1],
+             [11,12,13,new G(-0.19+0.04*Math.sin(t*1.8),1.33+0.06*Math.sin(t*1.9+tw),-0.8-lg*0.25),new G(-0.55,1.2,0.3),1]]};
+    z.g.position.set(z.pos.x,cr.M,z.pos.z);z.g.rotation.order=`YXZ`;z.g.rotation.set(0,z.yaw,0);
+    z.rig.updateSkin(z.idle,z.walk,z.moveB,0,0,0,0,0,0,0,0,!1,{hitFlinch:z.flinch>0?Math.sin(z.flinch/0.38*Math.PI):0,pose});
+    let hd=z.rig.getJointLocal(8);
+    if(hd){z.eyes.position.set(hd.x,hd.y+0.075,hd.z-0.1);z.eyes.rotation.set(0.2,0.3*Math.sin(t*0.37+tw),0.5);}
+    for(let r of z.rags){let jp=z.rig.getJointLocal(r.j);if(!jp)continue;r.m.position.copy(jp).add(r.off);r.m.rotation.set(0.15*Math.sin(t*3+r.ph)+hs*0.25,r.ry,0.1*Math.sin(t*2.3+r.ph));}
+    return!1;
+  }
+
+  // ---- Per frame ----
+  function tick(dt,track,cam,humOn){
+    let cr=track&&track.crypt,s=humSys.state;
+    if(track!==lastTrack){
+      if(base&&applied){Gf.intensity=base.sun;qf.intensity=base.hemi;}
+      lastTrack=track;base=null;applied=!1;dark=0;hutHint=!1;mazeHint=!1;
+      while(zombies.length)removeZombie(zombies[0]);
+    }
+    let footOn=!!(humOn&&s.mode===`foot`);
+    if(!footOn&&lampOn&&s.mode===`car`){lampOn=!1;s.lampOn=!1;}
+    // darkness follows the player into the hut and down the shaft (eyes adapt over about a second)
+    let want=(cr&&humOn&&!s.dead)?cr.darkAt(s.pos):0;
+    dark+=(want-dark)*Math.min(1,dt*(want>dark?1.3:2.2));if(want===0&&dark<0.003)dark=0;
+    if(!base&&dark===0)base={sun:Gf.intensity,hemi:qf.intensity,fog:Hf.fog?Hf.fog.color.clone():null,den:Hf.fog&&Hf.fog.density!==void 0?Hf.fog.density:null};
+    if(base&&(dark>0||applied)){
+      Gf.intensity=base.sun*(1-dark);qf.intensity=base.hemi*(1-dark*0.985);
+      if(Hf.fog&&base.fog){Hf.fog.color.copy(base.fog).lerp(BLACK,dark);if(base.den!==null)Hf.fog.density=base.den+Math.max(0,dark-0.5)*0.17;}
+      applied=dark>0;
+    }
+    // flashlight
+    let rig=humSys.getRifleModels().rig,show=lampOn&&footOn&&!s.dead&&!!rig&&!!cam;
+    lamp.visible=show;spot.intensity=show?110:0;
+    if(show){
+      humSys.root.updateMatrixWorld(!0);
+      let hand=s.ladder?rig.getJointLocal(6).add(new G(0.05,0.02,-0.2)):rig.getJointLocal(13).add(new G(0,0,-0.04));
+      let wp=humSys.root.localToWorld(hand);
+      let fwd=new G(0,0,-1).applyQuaternion(cam.quaternion),aim=cam.position.clone().addScaledVector(fwd,14),dir=aim.sub(wp).normalize();
+      lamp.position.copy(wp);lamp.lookAt(wp.clone().add(dir));
+      lamp.userData.glow.quaternion.copy(cam.quaternion).premultiply(lamp.quaternion.clone().invert());
+      lamp.userData.glow.visible=cam.position.distanceTo(wp)>1.3;
+      spot.position.copy(wp).addScaledVector(dir,0.15);spot.target.position.copy(wp).addScaledVector(dir,10);spot.target.updateMatrixWorld();
+    }
+    if(cr)cr.update(performance.now()*0.001,cam?cam.position:null);
+    // sounds
+    let b=snd||(cr&&footOn?bus():null),muted=audioFx.isMuted&&audioFx.isMuted();
+    let pUnder=!!(cr&&footOn&&cr.underground(s.pos));
+    if(b){let tgt=muted?0:(pUnder?0.06*Et.clamp((dark-0.5)*2,0,1):0);b.ambG.gain.setTargetAtTime(tgt,b.ctx.currentTime,0.6);}
+    if(!cr){return;}
+    if(footOn&&!hutHint&&cr.inHutRoom(s.pos)){hutHint=!0;humSys.banner&&humSys.banner(window.__t(`cryptHut`),4.5,!1);}
+    if(pUnder&&!mazeHint&&s.pos.y<cr.M+0.5&&!s.ladder){mazeHint=!0;humSys.banner&&humSys.banner(window.__t(lampOn?`cryptMaze`:`cryptMazeDark`),3.5,!0);}
+    if(pUnder&&!muted){
+      ambT-=dt;
+      if(ambT<=0){ambT=2.2+Math.random()*4.5;let r=Math.random(),pan=Math.random()*2-1;
+        if(r<0.5)drip(pan,0.12+Math.random()*0.1);else if(r<0.82)groan(pan,0.07+Math.random()*0.07,0.8+Math.random()*0.3);else scrape(pan,0.12);}
+    }
+    // zombies
+    if(pUnder&&!s.dead){
+      awayT=0;
+      bfsT-=dt;if(bfsT<=0||!dist){bfsT=0.3;dist=bfs(cr,cr.maze.cellOf(s.pos.x,s.pos.z));}
+      spawnT-=dt;
+      if(spawnT<=0&&dist&&aliveCount()<3&&s.pos.y<cr.M+1.5){
+        let cands=[],pe=s.pos.clone().setY(cr.M+1.5);
+        for(let iz=0;iz<cr.maze.NZ;iz++)for(let ix=0;ix<cr.maze.NX;ix++){
+          let v=dist[iz*cr.maze.NX+ix];if(v<3||v>7||(ix===cr.maze.IX0&&iz===cr.maze.IZ0))continue;
+          let c=cr.maze.cellCenter(ix,iz).setY(cr.M+1.5);if(c.distanceTo(pe)<6||cr.losClear(pe,c))continue;
+          if(zombies.some(z=>z.hp>0&&Math.hypot(z.pos.x-c.x,z.pos.z-c.z)<2))continue;
+          cands.push([ix,iz,v]);
+        }
+        let near=cands.filter(c=>c[2]<=4),pool=near.length&&Math.random()<0.7?near:cands,pick=pool[(Math.random()*pool.length)|0];
+        if(pick){let z=spawnZombie(cr,pick);if(z){let sp=spatial(z.pos.clone().setY(cr.M+1.6),cam);groan(sp.pan,Math.max(0.25,sp.vol),0.85,2.2);}}
+        spawnT=6+Math.random()*8;
+      }
+    }else{
+      spawnT=Math.max(spawnT,5+Math.random()*3);
+      awayT+=dt;if(awayT>25)while(zombies.length)removeZombie(zombies[0]);
+    }
+    for(let k=zombies.length-1;k>=0;k--){let z=zombies[k];if(updateZombie(z,dt,cr,track,cam,s,pUnder))removeZombie(z);}
+  }
+  return{tick,getZombies:()=>zombies,isLampOn:()=>lampOn};
+}
 function buildFreerideFreeWorldGlb(e,t){
   let grp=new K,animList=[];
   let data=_fwGlbDataCache;
@@ -13211,6 +13790,7 @@ function buildFreerideFreeWorldGlb(e,t){
     if(moved)console.log(`Free World GLB: lowered`,moved,`plants/rocks with the ground`);
   }
   grp.add(parsed.glbRoot);
+  let crypt=data.generic?null:buildGraveCrypt(grp,sampleTerrainHeight,parsed.glbRoot,data);
   if(parsed.animWaterTexs&&parsed.animWaterTexs.length){
     animList.push((_,dt)=>{
       let dts=dt||0.016;
@@ -13426,6 +14006,7 @@ function buildFreerideFreeWorldGlb(e,t){
     return{...sm,point:sm.pos.clone().addScaledVector(sm.right,lat),bumpY:0,bermY:0,bumpPitch:0,bumpRoll:0};
   }
   function sampleGround(x,z,hintIdx=-1,carY=null){
+    if(crypt){let ch=crypt.groundAt(x,z,carY);if(ch!==null)return{height:ch,roadY:ch,normal:new G(0,1,0),tangent:new G(1,0,0),right:new G(0,0,1),onRoad:!1,surface:`dirt`,zoneLabel:`meadow`,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:0,bumpPitch:0,bumpRoll:0,slope:0};}
     let nr=queryNearestRoad(x,z);
     let tVec=new G(1,0,0),rVec=new G(0,0,1),nVec=new G(0,1,0);
     if(nr&&nr.dist<=nr.halfW+0.9){
@@ -13449,6 +14030,7 @@ function buildFreerideFreeWorldGlb(e,t){
   }
 
   function collideFreeride(st){
+    if(crypt&&crypt.collide(st))return;
     let px=st.pos.x,py=st.pos.y,pz=st.pos.z,carR=1.35,lim=HALF_WORLD-25;
     if(Math.abs(px)>lim){st.pos.x=Math.sign(px)*lim;st.vel.x*=-0.45;}
     if(Math.abs(pz)>lim){st.pos.z=Math.sign(pz)*lim;st.vel.z*=-0.45;}
@@ -13543,7 +14125,7 @@ function buildFreerideFreeWorldGlb(e,t){
     startLateral:data.generic?mainRoad.halfW*0.5:null,
     fwKey:data.key,menuFocus:data.generic?getSampleAtDistance(startS).pos.clone().add(new G(0,40,0)):null,
     getSampleAtDistance,getSurfacePoint,sampleGround,collideFreeride,addSkidMark,freerideRoads,
-    sampleWaterAt,waterFX,smallStoneCount:0,stoneGrid:new Map(),jumpCrests:[],
+    sampleWaterAt,waterFX,smallStoneCount:0,stoneGrid:new Map(),jumpCrests:[],crypt,
     update(tNow,dt,carState,peerState,humState){
       for(let fn of animList)fn(tNow,dt);
       if(carState)waterFX.stepActor(carState,dt||0.016,tNow,!1);
@@ -16322,7 +16904,7 @@ if(o.definition.isFreeride){
     let ng=e.createGain();ng.gain.setValueAtTime(0.18*pwr,now);ng.gain.exponentialRampToValueAtTime(0.001,now+0.055);
     ns.connect(nf);nf.connect(ng);ng.connect(t);ns.start(now);
   }
-  return{init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,playRifleShot,playBoltCycle,playReload,playCarDoor,playFootstep,playBulletImpact,playBloodHit,playWaterSplash,playRockRattle,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
+  return{getAudio:()=>(l&&e&&!c)?{ctx:e,out:t}:null,init:u,update:d,playThump:f,playCollision:p,playCrash,playRepair,playFinishChime:m,playRifleShot,playBoltCycle,playReload,playCarDoor,playFootstep,playBulletImpact,playBloodHit,playWaterSplash,playRockRattle,setMuted:h,isMuted:()=>c,resumeIfAllowed,setAmbientTrack,tickAmbient};
 }function Ff(e){if(!Number.isFinite(e)||e<0)return`--:--.---`;let t=Math.round(e),n=Math.floor(t/6e4),r=Math.floor(t%6e4/1e3),i=t%1e3;return`${String(n).padStart(2,`0`)}:${String(r).padStart(2,`0`)}.${String(i).padStart(3,`0`)}`}function If(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec&&Number.isFinite(rec.timeMs)&&rec.timeMs>0)return rec.timeMs;}try{let t=localStorage.getItem(`rally_horizon_best_${e}`);if(!t)return null;let n=parseFloat(t);return Number.isFinite(n)&&n>0?n:null}catch{return null}}function IfRec(e){if(window.__auth&&window.__auth.getTrackRecord){let rec=window.__auth.getTrackRecord(e);if(rec)return rec;}let ms=If(e);return ms===null?null:{timeMs:ms,username:``};}function fmtRecBadge(rec,withCup){if(!rec)return withCup?`🏆 --:--.---`:`--:--.---`;let tm=Ff(rec.timeMs),who=rec.username?` · ${rec.username}`:``;return `${withCup?`🏆 `:``}${tm}${who}`;}function Lf(e,t,spd=0,jmp=0){if(window.__auth&&window.__auth.recordRun)window.__auth.recordRun(e,t,spd,jmp);try{let prev=localStorage.getItem(`rally_horizon_best_${e}`),pn=prev?parseFloat(prev):null;if(!Number.isFinite(pn)||t<pn)localStorage.setItem(`rally_horizon_best_${e}`,String(Math.round(t)));}catch{}}function refreshMenuStats(){let list=[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`];if(ACTIVE_EVENT)list.push(ACTIVE_EVENT);for(let tid of list){let el=document.getElementById(tid===ACTIVE_EVENT?`menu-rec-event`:`menu-rec-${tid}`);if(!el)continue;let rec=IfRec(tid);el.textContent=fmtRecBadge(rec,!0);el.classList.toggle(`has-rec`,rec!==null);let optBody=el.closest(`.opt-body`);if(optBody){let pod=optBody.querySelector(`.menu-podium`);if(!pod){pod=document.createElement(`span`);pod.className=`menu-podium mono`;optBody.appendChild(pod);}let rows=(window.__auth&&window.__auth.getTrackLeaderboard)?window.__auth.getTrackLeaderboard(tid):[];let medals=[`🥇`,`🥈`,`🥉`];pod.innerHTML=``;for(let pi=0;pi<3;pi++){let r2=rows[pi]||null,sp=document.createElement(`span`);sp.className=`menu-pod-item p${pi+1}`+(r2?` filled`:``);sp.textContent=r2?`${medals[pi]} ${r2.username} ${Ff(r2.timeMs)}`:`${medals[pi]} —`;pod.appendChild(sp);}}}if(typeof Ep!==`undefined`&&Ep&&typeof fm!==`undefined`){let curR=IfRec(fm);_m=curR?curR.timeMs:null;Ep.textContent=fmtRecBadge(curR,!1);}}function Rf(e,t,n,r,i){if(!e||!t)return;if(e.definition&&e.definition.isFreeride){let degN=(t.heading*180/Math.PI);n&&(n.style.transform=`rotate(${degN.toFixed(1)}deg)`);let drDeg=Math.round(Math.abs(t.driftAngle||0)*180/Math.PI);let zKey=t.freerideZone||`highway`;if(r){if(drDeg>=10&&t.speedKmh>22&&t.grounded)r.textContent=`🔥 DRIFT ${drDeg}°`;else r.textContent=window.__t(`frz_`+zKey)||`FREERIDE`;}if(i)i.style.width=`${Math.min(100,drDeg*1.75).toFixed(1)}%`;return;}let a=Math.min(e.finishS,t.s+38),o=e.getSampleAtDistance(a).pos,s=o.x-t.pos.x,c=o.z-t.pos.z,l=Math.sin(t.heading),u=Math.cos(t.heading),d=s*-l+c*-u,f=s*u+c*-l,p=Math.atan2(f,d)*180/Math.PI;n&&(n.style.transform=`rotate(${p.toFixed(1)}deg)`);let m=Math.max(0,e.finishS-t.s);r&&(r.textContent=m>=1e3?`${(m/1e3).toFixed(2)} km`:`${Math.round(m)} m`);let h=Math.max(0,Math.min(100,(t.s-e.startS)/Math.max(1,e.finishS-e.startS)*100));i&&(i.style.width=`${h.toFixed(1)}%`)}function zf({minimapCanvas:e,arrowEl:t,distToGoalEl:n,progressFillEl:r}){let i=e.getContext(`2d`),a=null;function o(e){if(e.freerideRoads&&e.freerideRoads.bounds){a={...e.freerideRoads.bounds};return;}let t=1/0,n=-1/0,r=1/0,i=-1/0;for(let a2 of e.samples)a2.pos.x<t&&(t=a2.pos.x),a2.pos.x>n&&(n=a2.pos.x),a2.pos.z<r&&(r=a2.pos.z),a2.pos.z>i&&(i=a2.pos.z);a={minX:t-42,maxX:n+42,minZ:r-42,maxZ:i+42}}function s(e,t,n,r){let[a,o]=e(t.pos.x,t.pos.z),s=Math.sin(t.heading),c=Math.cos(t.heading);i.save(),i.translate(a,o),i.rotate(Math.atan2(-s,c)),i.fillStyle=n,i.beginPath(),i.moveTo(0,-7.8),i.lineTo(5.4,6),i.lineTo(0,3.2),i.lineTo(-5.4,6),i.closePath(),i.fill(),i.strokeStyle=r,i.lineWidth=1.4,i.stroke(),i.restore()}function c(o,c,l=null){if(!o||!a)return;Rf(o,c,t,n,r);let u=e.width,d=e.height;i.clearRect(0,0,u,d);let f=a.maxX-a.minX,p=a.maxZ-a.minZ,m=Math.min((u-20)/f,(d-20)/p),h=(u-f*m)*.5,g=(d-p*m)*.5,_=(e,t)=>[h+(e-a.minX)*m,g+(t-a.minZ)*m],v=o.definition.id===`moon`,y=o.definition.id===`jungle`,kC=o.definition.id===`candy`,isSn=o.definition.id===`snow_peak`,isMg=o.definition.id===`magma_rift`,isAq=o.definition.id===`aquarium`,isDn=o.definition.id===`dino_volcano`,evId=o.definition.eventId,b=isDn?`#f59e0b`:isAq?`#22d3ee`:isMg?`#ff6a1a`:isSn?`#38bdf8`:evId===`halloween`?`#f97316`:evId===`christmas`?`#ef4444`:evId===`easter`?`#a3e635`:kC?`#f472b6`:v?`#68b5e8`:y?`#22c55e`:`#e06b35`;if(o.freerideRoads){let fr=o.freerideRoads;i.lineCap=`round`,i.lineJoin=`round`;if(fr.islandPoly&&fr.islandPoly.length>2){i.beginPath();for(let k=0;k<fr.islandPoly.length;k++){let[ix,iz]=_(fr.islandPoly[k].x,fr.islandPoly[k].z);k===0?i.moveTo(ix,iz):i.lineTo(ix,iz);}i.closePath();i.fillStyle=`rgba(34,110,68,0.28)`;i.fill();i.strokeStyle=`rgba(250,230,170,0.45)`;i.lineWidth=1.2;i.stroke();}else{let[cx0,cz0]=_(0,0);i.strokeStyle=`rgba(16,185,129,0.18)`;i.lineWidth=1.5;i.beginPath();i.arc(cx0,cz0,660*m,0,Math.PI*2);i.stroke();}if(fr.rivers&&fr.rivers.length){for(let rvP of fr.rivers){i.beginPath();for(let k=0;k<rvP.length;k+=2){let[rx,rz]=_(rvP[k].x,rvP[k].z);k===0?i.moveTo(rx,rz):i.lineTo(rx,rz);}i.strokeStyle=`rgba(56,189,248,0.78)`;i.lineWidth=2.3;i.stroke();}}if(fr.lakePoly&&fr.lakePoly.length>2){i.beginPath();for(let k=0;k<fr.lakePoly.length;k++){let[lx,lz]=_(fr.lakePoly[k].x,fr.lakePoly[k].z);k===0?i.moveTo(lx,lz):i.lineTo(lx,lz);}i.closePath();i.fillStyle=`rgba(56,189,248,0.44)`;i.fill();i.strokeStyle=`rgba(125,211,252,0.82)`;i.lineWidth=1.4;i.stroke();}if(fr.riverPts&&fr.riverPts.length>1){i.beginPath();for(let k=0;k<fr.riverPts.length;k+=2){let[rx,rz]=_(fr.riverPts[k].x,fr.riverPts[k].z);k===0?i.moveTo(rx,rz):i.lineTo(rx,rz);}i.strokeStyle=`rgba(56,189,248,0.72)`;i.lineWidth=2.6;i.stroke();}if(fr.dirtTrails){i.setLineDash([3,3]);for(let dtPts of fr.dirtTrails){i.beginPath();for(let k=0;k<dtPts.length;k+=2){let[nx,nz]=_(dtPts[k].x,dtPts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=`rgba(214,178,124,0.74)`;i.lineWidth=1.9;i.stroke();}i.setLineDash([]);}for(let sr of fr.sideRoads){i.beginPath();for(let k=0;k<sr.pts.length;k+=2){let[nx,nz]=_(sr.pts[k].x,sr.pts[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.strokeStyle=sr.isGravel?`rgba(226,216,192,0.68)`:(sr.isBridge?`rgba(253,224,71,0.78)`:`rgba(255,255,255,0.52)`);i.lineWidth=sr.isGravel?2.1:2.6;i.stroke();}i.beginPath();for(let k=0;k<fr.highway.length;k+=2){let[nx,nz]=_(fr.highway[k].x,fr.highway[k].z);k===0?i.moveTo(nx,nz):i.lineTo(nx,nz);}i.closePath();i.strokeStyle=`rgba(16,185,129,0.92)`;i.lineWidth=4.2;i.stroke();for(let br of fr.bridges){let[bx1,bz1]=br.x1!==void 0?_(br.x1,br.z1):_(br.cx-26,br.cz),[bx2,bz2]=br.x2!==void 0?_(br.x2,br.z2):_(br.cx+26,br.cz);i.strokeStyle=`#ffffff`;i.lineWidth=3.8;i.beginPath();i.moveTo(bx1,bz1);i.lineTo(bx2,bz2);i.stroke();}let isOlOn=!!(window.__online&&window.__online.isPeerActive()),isOlGuest=isOlOn&&window.__online.getRole&&window.__online.getRole()===`guest`;if(isOlOn){s(_,c,isOlGuest?`#ef4444`:`#3b82f6`,`#ffffff`);l&&s(_,l,isOlGuest?`#3b82f6`:`#ef4444`,`#ffffff`);}else{s(_,c,`#10b981`,`#051610`);l&&s(_,l,`#ef4444`,`#ffffff`);}return;}i.lineCap=`round`,i.lineJoin=`round`,i.beginPath();for(let e=0;e<o.samples.length;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=`rgba(255,255,255,0.26)`,i.lineWidth=4.6,i.stroke();let x=l?Math.min(o.samples.length-1,Math.max(c.sampleIndex,l.sampleIndex)):Math.min(o.samples.length-1,c.sampleIndex);i.beginPath();for(let e=0;e<=x;e+=4){let t=o.samples[e].pos,[n,r]=_(t.x,t.z);e===0?i.moveTo(n,r):i.lineTo(n,r)}i.strokeStyle=b,i.lineWidth=3.6,i.stroke(),i.fillStyle=`#fde047`;for(let e of o.definition.jumps){let t=o.samples[Math.round(e.tPeak*(o.samples.length-1))],[n,r]=_(t.pos.x,t.pos.z);i.beginPath(),i.arc(n,r,2.8,0,Math.PI*2),i.fill()}for(let lp of (o.loops&&o.loops.length?o.loops:(o.loop?[o.loop]:[]))){let[e,t]=_(lp.origin.x,lp.origin.z);i.strokeStyle=isAq?`#67e8f9`:v?`#38bdf8`:y?`#4ade80`:`#fb923c`,i.lineWidth=2,i.beginPath(),i.arc(e,t,5.2,0,Math.PI*2),i.stroke()}let S=o.getSampleAtDistance(o.finishS),[C,w]=_(S.pos.x,S.pos.z);i.fillStyle=`#22c55e`,i.beginPath(),i.arc(C,w,5,0,Math.PI*2),i.fill(),i.strokeStyle=`#ffffff`,i.lineWidth=1.4,i.stroke();let olAct=!!(window.__online&&window.__online.isPeerActive()),olGst=olAct&&window.__online.getRole&&window.__online.getRole()===`guest`;l?(olGst?(s(_,l,`#3b82f6`,`#cef51b`),s(_,c,`#ef4444`,`#fde047`)):(s(_,l,`#ef4444`,`#fde047`),s(_,c,`#3b82f6`,`#cef51b`))):s(_,c,`#ffffff`,`#09090b`)}return{setTrack:o,update:c}}
 // ============================================================================
 // REAL 3D RALLY DRIVER (DOWNLOADED MALE FIGURE IN WRC SUIT) + POLY HAVEN
@@ -16649,7 +17231,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
   // ---- ASSETS STATE (Loaded asynchronously from ./models/!) ----
   let assetsReady=!1;
-  let driverRig=null;
+  let driverRig=null,drvParsedRef=null;
   let rifleModel3P=null,rifleModel1P=null; // {root, boltA, boltB, trigger, boltAOrig, boltBOrig, muzzleLocal, ejectLocal}
 
   function buildPolyHavenRifleInstance(parsed){
@@ -16699,7 +17281,24 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     };
   }
 
-  function initDriverFromGlb(parsed){
+  let zombieMapCache=new Map();
+  // Same suit texture, rotted: grey-green, torn cloth with dead skin beneath, blood and dirt
+  function zombieSuitMap(tex){
+    if(!tex||!tex.image)return tex;
+    if(zombieMapCache.has(tex))return zombieMapCache.get(tex);
+    let img=tex.image,w=img.width||1024,h=img.height||1024,c=document.createElement(`canvas`);c.width=w;c.height=h;
+    let g=c.getContext(`2d`),R=Math.random;
+    g.drawImage(img,0,0,w,h);
+    g.globalCompositeOperation=`saturation`;g.fillStyle=`rgba(90,90,90,0.8)`;g.fillRect(0,0,w,h);
+    g.globalCompositeOperation=`multiply`;g.fillStyle=`#7a8266`;g.fillRect(0,0,w,h);
+    g.globalCompositeOperation=`source-over`;
+    let blob=(x,y,r,sy,col)=>{g.fillStyle=col;g.beginPath();for(let a=0;a<16;a++){let an=a/16*6.283,rr=r*(0.5+R()*0.75);g.lineTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr*sy);}g.closePath();g.fill();};
+    for(let k=0;k<75;k++){let x=R()*w,y=R()*h,r=(0.012+R()*0.045)*w;blob(x,y,r*1.15,0.8,`rgba(18,14,9,0.88)`);blob(x,y,r*0.8,0.75,R()<0.5?`rgb(${88+R()*22|0},${98+R()*18|0},74)`:`rgb(${112+R()*18|0},${92+R()*12|0},78)`);}
+    for(let k=0;k<95;k++){let x=R()*w,y=R()*h,r=(0.004+R()*0.028)*w;g.fillStyle=R()<0.55?`rgba(${70+R()*40|0},8,6,${0.5+R()*0.4})`:`rgba(30,24,16,${0.4+R()*0.4})`;g.beginPath();g.ellipse(x,y,r,r*(0.5+R()),R()*3,0,6.283);g.fill();if(R()<0.4)g.fillRect(x-1.5,y,3,r*3);}
+    let t=new ra(c);t.colorSpace=tex.colorSpace;t.flipY=tex.flipY;t.wrapS=tex.wrapS;t.wrapT=tex.wrapT;t.needsUpdate=!0;
+    zombieMapCache.set(tex,t);return t;
+  }
+  function initDriverFromGlb(parsed,parentGrp=null,opts=null){
     let {gltf,readAcc,materials}=parsed;
 
     // Exact N0 Character transform from Soldier.glb: -90° around X, scale 0.01 (cm -> m).
@@ -16707,7 +17306,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     let alignGrp=new K;
     alignGrp.rotation.x=-Math.PI/2;
     alignGrp.scale.setScalar(0.01);
-    charScaleGroup.add(alignGrp);
+    (parentGrp||charScaleGroup).add(alignGrp);
 
     // Build ALL skinned meshes in GLB (Mesh 0 = WRC Rally Suit & FIA Helmet, Mesh 1 = Glossy Reflective Visor!)
     let skinnedParts=[];
@@ -16734,7 +17333,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
       let mat=materials[prim.material]||new Z({color:0x1c3e82});
       let isVisor=(nd.name||``).toLowerCase().includes(`visor`);
-      if(isVisor){mat=mat.clone();mat.roughness=0.08;mat.metalness=0.92;}
+      if(opts&&opts.zombie){mat=mat.clone();if(isVisor){mat.color.setHex(0x161a14);mat.roughness=0.55;mat.metalness=0.2;}else{mat.map=zombieSuitMap(mat.map);mat.color.setHex(0xbcbcae);mat.roughness=0.96;mat.metalness=0;}}
+      else if(isVisor){mat=mat.clone();mat.roughness=0.08;mat.metalness=0.92;}
       else{
         mat=mat.clone();
         suitMeshes.push({mat,blueMap:mat.map||null,redMap:null});
@@ -16965,6 +17565,16 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         for(let fid of lFingerIds)nodes[fid].curR.multiply(lFQ);
       }
 
+      // 5b. Extra posture (ladder climbing, zombies, flashlight hand): spine & head offsets, finger grip
+      let pose=ikCfg&&ikCfg.pose;
+      if(pose){
+        if(pose.spine){tmpQ.setFromEuler(tmpE.set(pose.spine[0],pose.spine[1],pose.spine[2],`YXZ`));nodes[5].curR.multiply(tmpQ);}
+        if(pose.head){tmpQ.setFromEuler(tmpE.set(pose.head[0],pose.head[1],pose.head[2],`YXZ`));nodes[7].curR.multiply(tmpQ);}
+        let gR=pose.grip||0,gL=Math.max(gR,pose.gripL||0);
+        if(gR>0.01){let fQ=tmpQ4.setFromEuler(tmpE.set(0,0,0.95*gR));for(let fid of rFingerIds)nodes[fid].curR.multiply(fQ);}
+        if(gL>0.01){let lQ=tmpQ4.setFromEuler(tmpE.set(0,0,0.8*gL));for(let fid of lFingerIds)nodes[fid].curR.multiply(lQ);}
+      }
+
       // 6. Compute base skeleton world matrices in N0 (cm) space!
       for(let i=3;i<nodes.length;i++){
         let nd=nodes[i];
@@ -17006,6 +17616,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         if(ikCfg.doorUseRight)solveTwoBoneIK(35,36,37,ikCfg.doorTarget,new G(0.45,1.05,0.10),ikCfg.doorReach);
         else solveTwoBoneIK(11,12,13,ikCfg.doorTarget,new G(-0.45,1.05,0.10),ikCfg.doorReach);
       }
+
+      // 6c. Hands & feet onto given points (ladder rungs, zombie reach, flashlight)
+      if(pose&&pose.limbs)for(let lb of pose.limbs)solveTwoBoneIK(lb[0],lb[1],lb[2],lb[3],lb[4],lb[5]);
 
       // Hit flinch backward spine jolt when shot!
       let flinchAmt=(ikCfg&&ikCfg.hitFlinch)||0;
@@ -17065,7 +17678,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
   Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/bolt_action_rifle_7_62.glb`)])
     .then(([drvParsed,rifParsed])=>{
-      driverRig=initDriverFromGlb(drvParsed);
+      drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed);
       applySuitColor();
       rifleModel3P=buildPolyHavenRifleInstance(rifParsed);
       rifleModel1P=buildPolyHavenRifleInstance(rifParsed);
@@ -17143,7 +17756,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     spawnBloodBurst(hitPos,shotDir,isFatal,track);
     audioFx.playBloodHit&&audioFx.playBloodHit(isFatal);
     if(isFatal){
-      st.dead=!0;st.deathT=0;st.respawnT=3.2;
+      st.dead=!0;st.deathT=0;st.respawnT=3.2;st.ladder=null;
       st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;st.boltCycling=!1;st.reloading=!1;
       st.vel.set(0,0,0);
       if(window.__aiDuelActive){
@@ -17166,6 +17779,64 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     audioFx.playBloodHit&&audioFx.playBloodHit(!!isFatal);
   }
 
+  // ---- Grave crypt ladder: hands and feet move rung by rung, diagonal pairs (right hand + left foot, then left hand + right foot) ----
+  function startLadder(kind,cr){
+    if(!cr||st.ladder)return;
+    if(st.rifleState!==`back`)unlockAimPointer();
+    st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;st.boltCycling=!1;st.reloading=!1;
+    st.ladder={phase:kind===`top`?`mountTop`:`mountBottom`,t:0,h:kind===`top`?cr.ladder.hTop:0,from:st.pos.clone(),fromYaw:st.bodyYaw,look:0,dir:kind===`top`?-1:1,acc:0};
+    st.vel.set(0,0,0);
+  }
+  function stepLadder(dt,cr){
+    let L=cr.ladder,ld=st.ladder,ss=x=>x*x*(3-2*x),cl=x=>Math.max(0,Math.min(1,x));
+    let la=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+    let up=pm===`1p`?((Am.has(`KeyW`)||Am.has(`ArrowUp`)?1:0)-(Am.has(`KeyS`)||Am.has(`ArrowDown`)?1:0)):(isP2?((Am.has(`ArrowUp`)?1:0)-(Am.has(`ArrowDown`)?1:0)):((Am.has(`KeyW`)?1:0)-(Am.has(`KeyS`)?1:0)));
+    let at=h=>new G(L.climbX,L.M+h,L.z);
+    st.vel.set(0,0,0);st.grounded=!0;st.airBlend=0;st.runBlend=0;
+    let blend=1,hPose=ld.h,mb=0;
+    ld.t+=dt;
+    if(ld.phase===`mountTop`){
+      // to the edge with the back to the hole, then lower down backwards onto the rungs
+      let u=cl(ld.t/0.9);
+      if(u<0.35){let f=ss(u/0.35);st.pos.lerpVectors(ld.from,L.topExit,f);st.pos.y=L.F;mb=0.45;st.walkPhase+=dt*0.9;}
+      else{let f=ss((u-0.35)/0.65);st.pos.lerpVectors(L.topExit,at(L.hTop),f);st.pos.y=L.F+(L.M+L.hTop-L.F)*f;}
+      st.bodyYaw=la(ld.fromYaw,L.yaw,cl(u*2.4));blend=ss(cl((u-0.3)/0.7));hPose=L.hTop;
+      if(u>=1){ld.phase=`climb`;ld.t=0;}
+    }else if(ld.phase===`mountBottom`){
+      let u=cl(ld.t/0.5),f=ss(u);st.pos.lerpVectors(ld.from,at(0),f);st.bodyYaw=la(ld.fromYaw,L.yaw,f);blend=f;hPose=0;mb=Math.sin(f*Math.PI)*0.4;
+      if(u>=1){ld.phase=`climb`;ld.t=0;}
+    }else if(ld.phase===`climb`){
+      let v=up*1.45;
+      ld.h=Math.max(0,Math.min(L.hTop,ld.h+v*dt));if(up)ld.dir=up;
+      st.pos.copy(at(ld.h));st.bodyYaw=L.yaw;hPose=ld.h;
+      ld.acc+=Math.abs(v)*dt;if(ld.acc>=0.3){ld.acc-=0.3;audioFx.playFootstep&&audioFx.playFootstep(!1);}
+      if(up>0&&ld.h>=L.hTop-1e-4){ld.phase=`exitTop`;ld.t=0;}
+      else if(up<0&&ld.h<=1e-4){ld.phase=`exitBottom`;ld.t=0;}
+    }else if(ld.phase===`exitTop`){
+      let u=cl(ld.t/0.95),a=at(L.hTop),mid=new G(L.climbX-0.12,L.F+0.03,L.z);
+      if(u<0.55)st.pos.lerpVectors(a,mid,ss(u/0.55));
+      else{let f=ss((u-0.55)/0.45);st.pos.lerpVectors(mid,L.topExit,f);mb=Math.sin(f*Math.PI)*0.7;st.walkPhase+=dt*1.1;}
+      st.bodyYaw=L.yaw;hPose=L.hTop+Math.min(0.6,u*1.2);blend=1-ss(cl((u-0.4)/0.5));
+      if(u>=1){st.ladder=null;st.pos.copy(L.topExit);}
+    }else if(ld.phase===`exitBottom`){
+      let u=cl(ld.t/0.5),f=ss(u);st.pos.lerpVectors(at(0),L.botExit,f);st.bodyYaw=L.yaw;hPose=0;blend=1-f;mb=Math.sin(f*Math.PI)*0.5;st.walkPhase+=dt*0.8;
+      if(u>=1){st.ladder=null;st.pos.copy(L.botExit);}
+    }
+    st.moveBlend+=(mb-st.moveBlend)*Math.min(1,dt*10);
+    ld.look+=((ld.dir>0?-0.4:0.45)-ld.look)*Math.min(1,dt*3);
+    // Limb targets: each pair moves 2 rungs (0.6 m) while the other pair holds, with a small lift off the rung
+    let P=0.6,fr=x=>x-Math.floor(x),p=hPose/P;
+    let uA=cl(fr(p)*2),uB=cl(fr(p+0.5)*2);
+    let gA=(Math.floor(p)+ss(uA))*P,gB=(Math.floor(p+0.5)+ss(uB))*P-0.3;
+    let lA=uA<1?Math.sin(Math.PI*uA):0,lB=uB<1?Math.sin(Math.PI*uB):0;
+    let UPV=new G(0,1,0),W=(lat,yy,back)=>new G(L.x+back,L.M+yy,L.z-lat).sub(st.pos).applyAxisAngle(UPV,-st.bodyYaw);
+    return{spine:[0.1*blend,0,0],head:[ld.look*blend,0,0],grip:blend,limbs:[
+      [35,36,37,W(0.2,gA+1.5,0.04+lA*0.1),new G(0.62,1.0,0.35),blend],
+      [11,12,13,W(-0.2,gB+1.5,0.04+lB*0.1),new G(-0.62,1.0,0.35),blend],
+      [58,59,60,W(-0.12,gA+0.36,0.13+lA*0.12),new G(-0.15,0.55,-1.1),blend],
+      [63,64,65,W(0.12,gB+0.36,0.13+lB*0.12),new G(0.15,0.55,-1.1),blend]]};
+  }
+
   function triggerXAction(track){
     let isAiNow=(isP2&&!!window.__aiDuelActive);
     let olOn=!!(!isP2&&window.__online&&window.__online.isPeerActive());
@@ -17174,6 +17845,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     if(!assetsReady){ban(window.__t(`humLoading`),1.4,!1);return!0;}
     if(st.mode===`exiting_car`||st.mode===`entering_car`)return!0;
     let cSt=carPhys.state;
+    if(st.mode===`foot`&&st.ladder)return!0;
 
     if(st.mode===`car`){
       // Exiting the car is allowed in Freeride mode OR when playing together on an Online Server!
@@ -17352,6 +18024,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       prevT=dStep;
     }
 
+    // 4. Grave crypt: walls stop the bullet, zombies take it
+    if(!aiRay&&!isP2&&window.__cryptShot){let ex=window.__cryptShot(rayOrig,rayDir,hitDist,track);if(ex){hitDist=ex.dist;hitKind=ex.kind;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);}}
+
     // Spawn golden high-speed ballistic tracer streak!
     let tr=tracers[tracerIdx];tracerIdx=(tracerIdx+1)%tracers.length;
     tr.active=!0;tr.age=0;tr.life=0.14;tr.p0.copy(muzPos);tr.p1.copy(hitPos);
@@ -17423,6 +18098,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           getMyBanner()(`💥 ${window.__online.getPeerName()||`Peer`} — Car Wrecked!`,2.6,!1);
         }
       }
+    }else if(hitKind===`zombie`){
+      st.hitFeedbackT=0.26;
+    }else if(hitKind===`wall`){
+      audioFx.playBulletImpact&&audioFx.playBulletImpact(!1);
+      for(let k=0;k<8;k++){let ang=Math.random()*Math.PI*2;spawnPuff(hitPos.clone().addScaledVector(rayDir,-0.1),rayDir.clone().multiplyScalar(-1.8).add(new G(Math.cos(ang)*0.9,0.6+Math.random()*1.2,Math.sin(ang)*0.9)),!1,0x6b655d,0.3+Math.random()*0.3);}
+      for(let k=0;k<4;k++)spawnChip(hitPos.clone().addScaledVector(rayDir,-0.08),rayDir.clone().multiplyScalar(-2.5).add(new G((Math.random()-0.5)*2,1.5+Math.random()*2,(Math.random()-0.5)*2)),!1);
     }else if(hitKind===`ground`){
       audioFx.playBulletImpact&&audioFx.playBulletImpact(!1);
       let eps=0.35;
@@ -17698,7 +18379,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     let is1P=(!isAiNow&&!!cam&&getMyCamState().view===`first`);
     let grav=track.definition.gravity||9.81;
-    let sitBlend=0,drawBlend=0,aimBlend=0,duckBlend=0,doorReach=0,doorUseRight=!1,doorTarget=null;
+    let sitBlend=0,drawBlend=0,aimBlend=0,duckBlend=0,doorReach=0,doorUseRight=!1,doorTarget=null,curPose=null;
     let ss=x=>x*x*(3-2*x);
     let lerpAng=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
@@ -17816,6 +18497,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     // ---- STATE 3: FREE ON-FOOT LOCOMOTION, FAST SPRINT (11.5 m/s), JUMP (1P ONLY!) & RIFLE COMBAT ----
     else if(st.mode===`foot`){
       carObj.setDoorOpen&&carObj.setDoorOpen(0);
+      let crL=track.crypt||null;
+      if(st.ladder&&(!crL||isAiNow))st.ladder=null;
+      if(st.ladder){curPose=stepLadder(dt,crL);}
+      else{
 
       // Rifle Draw / Holster state transitions (`0.68s` cool over-the-shoulder animation!)
       if(st.rifleState===`drawing`){
@@ -17932,7 +18617,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       }
       // Collide cleanly with Freeride world objects (buildings, barriers, Buttes, poles, boulders!)
       if(track.collideFreeride){
-        let fakeSt={pos:st.pos,vel:st.vel,heading:st.bodyYaw,crashEvents:[]};
+        let fakeSt={pos:st.pos,vel:st.vel,heading:st.bodyYaw,crashEvents:[],isHuman:!0};
         track.collideFreeride(fakeSt);
       }
 
@@ -17971,6 +18656,14 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         st.walkPhase+=dt*stepRate;
         st.stepAccum+=dt*stepRate*2.0;
         if(st.stepAccum>=1.0){st.stepAccum-=1.0;audioFx.playFootstep&&audioFx.playFootstep(!gNow.onRoad);}
+      }
+      // Grave crypt: walking into the shaft opening (or into the ladder at the bottom) starts climbing
+      if(crL&&!isAiNow){
+        if(crL.inHole(st.pos))startLadder(`top`,crL);
+        else if(crL.nearLadderBottom(st.pos)&&fwdIn>0&&camFwd.x<-0.55)startLadder(`bottom`,crL);
+      }
+      // Flashlight held forward in the left hand (on the forend while aiming)
+      if(!st.ladder&&st.lampOn&&aimBlend<0.95)curPose={gripL:1-aimBlend,limbs:[[11,12,13,new G(-0.17,1.3,-0.5),new G(-0.65,0.85,0.2),1-aimBlend]]};
       }
     }
 
@@ -18032,7 +18725,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       }
     }
 
-    let ikCfg={duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
+    let ikCfg={pose:curPose,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
       let rGripLoc=new G(0.016,-0.056,0.455);
       let rBoltLoc=new G(0.044,0.045,0.34+boltPull*0.105);
@@ -18102,6 +18795,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
             wantLook.z+Math.cos(st.yaw)*cp*dist
           );
         }
+        if(st.ladder&&track.crypt&&st.mode===`foot`){
+          let Lc=track.crypt.ladder;targetFov=66;
+          wantLook=st.pos.clone().add(new G(0,1.0,0));
+          wantPos=new G(Lc.climbX+0.4,st.pos.y+2.5,Lc.z+0.36);
+        }
+        if(track.crypt)wantPos=track.crypt.clampCamera(wantLook,wantPos);
         cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*10);
         if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
         cam.updateProjectionMatrix();
@@ -18332,7 +19031,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     isAiming:()=>st.mode===`foot`&&!st.dead&&st.rifleState===`aim`,
     isAssetsReady:()=>assetsReady,
     triggerXAction,triggerReload,fireRifle,takeBulletHit,showRemoteHitFx,applyRemoteState,playRemoteShot,update,updateFx,setPassVisibility,resetToCar,distToCar,syncHud,
-    getRifleModels:()=>({r3:rifleModel3P,r1:rifleModel1P,rig:driverRig})
+    getRifleModels:()=>({r3:rifleModel3P,r1:rifleModel1P,rig:driverRig}),
+    createZombieRig:par=>drvParsedRef?initDriverFromGlb(drvParsedRef,par,{zombie:!0}):null,
+    bloodFx:(p,d,f,trk)=>{spawnBloodBurst(p,d,!!f,trk);audioFx.playBloodHit&&audioFx.playBloodHit(!!f);},
+    banner:(t,d,w)=>getMyBanner()(t,d,w)
   };
 }
 
@@ -18596,7 +19298,7 @@ function frMapTick(track,own,other){
   if(document.body.dataset.frMap!==flag)document.body.dataset.frMap=flag;
   if(on)frMm.update(track,own,other);
 }
-var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreference:`high-performance`});Vf.setPixelRatio(Math.min(window.devicePixelRatio,2)),Vf.setSize(window.innerWidth,window.innerHeight),Vf.toneMapping=4,Vf.toneMappingExposure=1.08,Vf.shadowMap.enabled=!0,Vf.shadowMap.type=2,Bf.appendChild(Vf.domElement);var Hf=new Fn,Uf=new Ps(68,window.innerWidth/window.innerHeight,.12,5500),Wf=new Ps(68,window.innerWidth*.5/window.innerHeight,.12,5500),Gf=new Vs(16770238,3);Gf.castShadow=!0,Gf.shadow.mapSize.set(2048,2048),Gf.shadow.camera.near=20,Gf.shadow.camera.far=850;var Kf=185;Gf.shadow.camera.left=-185,Gf.shadow.camera.right=Kf,Gf.shadow.camera.top=Kf,Gf.shadow.camera.bottom=-185,Gf.shadow.bias=-5e-4,Hf.add(Gf),Hf.add(Gf.target);var qf=new Ss(16765606,8139805,.85);Hf.add(qf);var Jf=new bs,Yf=Vf.capabilities.getMaxAnisotropy(),Xf={};function Zf(e){return Xf[e.id]||(Xf[e.id]=vf(Jf,Yf,e.textureSet,e.terrainTextureSet||null)),Xf[e.id]}var Qf=Of(Hf,{livery:`blue`}),$f=Of(Hf,{livery:`red`});$f.setVisible(!1);var ep=Af(),tp=Af(),np=Nf(Hf),rp=Pf();ep.state.dmgRef=Qf.getDamageState();tp.state.dmgRef=$f.getDamageState();var humSys=createHumanAndRifleSystem(Hf,Qf,ep,np,rp,{playerId:1}),humSys2=createHumanAndRifleSystem(Hf,$f,tp,np,rp,{playerId:2});humSys.setRival(humSys2);humSys2.setRival(humSys);window.__humSys=humSys;window.__humSys2=humSys2;window.__rhDebug=()=>({dm,ep,Qf,rp,fm});var freerideAI=createFreerideAIController(ep,humSys,$f,tp,humSys2);window.__freerideAI=freerideAI;var aiDuelEnabled=!1;function isFreerideId(id){return id===`freeride`||id===`freeride_fw`||id===`freeride_glb`;}function isAiDuelActive(){if(window.__online&&window.__online.hasRoom())return!1;return pm===`1p`&&isFreerideId(fm)&&aiDuelEnabled;}window.__aiDuelActive=!1;function syncAiDuelMenu(){let aiOn=isAiDuelActive();window.__aiDuelActive=aiOn;document.body.dataset.aiduel=aiOn?`1`:`0`;let sec=document.getElementById(`menu-freeride-ai-section`),bOff=document.getElementById(`menu-ai-off`),bOn=document.getElementById(`menu-ai-on`);if(sec)sec.classList.toggle(`hidden`,!(pm===`1p`&&isFreerideId(fm)));if(bOff)bOff.classList.toggle(`active`,!aiDuelEnabled);if(bOn)bOn.classList.toggle(`active`,aiDuelEnabled);let hud=document.getElementById(`ai-duel-hud`);if(hud)hud.classList.toggle(`hidden`,!aiOn||mm||hm===`finished`);}window.__setAiDuelEnabled=v=>{aiDuelEnabled=!!v;syncAiDuelMenu();Rm();if(dm&&!mm)Vm();};function renderHpSegsHtml(hp){let on=Math.ceil(Math.max(0,hp)/10),h=``;for(let k=0;k<10;k++){let cls=k<on?(on<=3?` on crit`:(on<=5?` on warn`:` on`)):``;h+=`<span class="hp-seg${cls}"></span>`;}return h;}function carHpPct(d){let t=d&&typeof d.total===`number`?d.total:0;return t>=1?0:Math.max(1,Math.round((1-t)*100));}function syncAiDuelHud(){let hud=document.getElementById(`ai-duel-hud`);if(!hud)return;let show=isAiDuelActive()&&!mm&&hm!==`finished`;hud.classList.toggle(`hidden`,!show);if(!show)return;let pHp=humSys.state.hp,aHp=humSys2.state.hp;let pCar=carHpPct(Qf.getDamageState());let aCar=carHpPct($f.getDamageState());let e1=document.getElementById(`aid-p1-hp-val`),s1=document.getElementById(`aid-p1-hp-segs`),c1=document.getElementById(`aid-p1-car-val`),f1=document.getElementById(`aid-p1-car-fill`);let e2=document.getElementById(`aid-ai-hp-val`),s2=document.getElementById(`aid-ai-hp-segs`),c2=document.getElementById(`aid-ai-car-val`),f2=document.getElementById(`aid-ai-car-fill`);let stEl=document.getElementById(`aid-ai-state`),distEl=document.getElementById(`aid-dist-val`),arrEl=document.getElementById(`aid-dir-arrow`);if(e1)e1.textContent=`${pHp} / 100`;if(s1)s1.innerHTML=renderHpSegsHtml(pHp);if(c1)c1.textContent=`${pCar}%`;if(f1){f1.style.width=`${pCar}%`;f1.style.background=pCar<=25?`#ef4444`:(pCar<=55?`#f59e0b`:`#38bdf8`);}if(e2)e2.textContent=`${aHp} / 100`;if(s2)s2.innerHTML=renderHpSegsHtml(aHp);if(c2)c2.textContent=`${aCar}%`;if(f2){f2.style.width=`${aCar}%`;f2.style.background=aCar<=25?`#ef4444`:(aCar<=55?`#f59e0b`:`#f87171`);}if(stEl)stEl.textContent=window.__t(freerideAI.getStateKey());let pPos=humSys.isActive()?humSys.state.pos:ep.state.pos,aPos=humSys2.isActive()?humSys2.state.pos:tp.state.pos;let pYaw=humSys.isActive()?humSys.state.yaw:ep.state.heading;let dx=aPos.x-pPos.x,dz=aPos.z-pPos.z,dist=Math.round(Math.hypot(dx,dz));if(distEl)distEl.textContent=`${dist} m`;if(arrEl){let toA=Math.atan2(-dx,-dz),rel=Math.atan2(Math.sin(pYaw-toA),Math.cos(pYaw-toA));arrEl.style.transform=`rotate(${(rel*180/Math.PI).toFixed(1)}deg)`;}}window.__syncAiDuelHud=syncAiDuelHud;function finishAiDuel(didWin,reasonKey){if(hm===`finished`)return;hm=`finished`;if(Vf&&Vf.domElement)Vf.domElement.style.cursor=``;if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)try{document.exitPointerLock();}catch{}rp.playFinishChime(didWin);syncAiDuelHud();humSys&&humSys.syncHud();humSys2&&humSys2.syncHud();Gp.classList.add(`hidden`);Kp.classList.remove(`hidden`);let p1Pill=Qp.querySelector(`.player-pill`),p2Pill=$p.querySelector(`.player-pill`);if(p1Pill)p1Pill.textContent=window.__t(`aiDuelCardYou`);if(p2Pill)p2Pill.textContent=window.__t(`aiDuelCardAi`);Up.textContent=window.__t(`aiDuelBadge`);Wp.textContent=window.__t(didWin?`aiDuelWinTitle`:`aiDuelLoseTitle`);Qp.classList.toggle(`winner`,didWin);$p.classList.toggle(`winner`,!didWin);let pCar=carHpPct(Qf.getDamageState()),aCar=carHpPct($f.getDamageState());em.textContent=`♥ ${humSys.state.hp} HP`;tm.textContent=`🚗 ${pCar}%`;nm.textContent=didWin?window.__t(reasonKey):Ff(gm);rm.textContent=`♥ ${humSys2.state.hp} HP`;im.textContent=`🚗 ${aCar}%`;am.textContent=!didWin?window.__t(reasonKey):Ff(gm);sm.textContent=window.__nextTrackLabel(fm);Hp.classList.remove(`hidden`);Om(window.__t(reasonKey),3.2,!didWin);}window.__onAiDuelDeath=isAiDead=>{if(isAiDuelActive()&&hm!==`finished`)finishAiDuel(!!isAiDead,isAiDead?`aiWinKilled`:`aiLoseKilled`);};var ip=document.getElementById(`start-menu`),ap=document.getElementById(`split-divider`),op=document.getElementById(`hud-1p`),sp=document.getElementById(`hud-2p`),cp=document.getElementById(`menu-mode-1p`),lp=document.getElementById(`menu-mode-2p`),up=document.getElementById(`menu-track-canyon`),dp=document.getElementById(`menu-track-moon`),fp=document.getElementById(`menu-track-jungle`),fpC=document.getElementById(`menu-track-candy`),fpS=document.getElementById(`menu-track-snow`),fpM=document.getElementById(`menu-track-magma`),fpA=document.getElementById(`menu-track-aquarium`),fpD=document.getElementById(`menu-track-dino`),fpF=document.getElementById(`menu-track-freeride`),fpFW=document.getElementById(`menu-track-freeride-fw`),fpGLB=document.getElementById(`menu-track-freeride-glb`),pp=document.getElementById(`menu-controls-1p`),mp=document.getElementById(`menu-controls-2p`),hp=document.getElementById(`btn-start-race`),gp=document.getElementById(`btn-track-canyon`),_p=document.getElementById(`btn-track-moon`),vp=document.getElementById(`btn-track-jungle`),vpC=document.getElementById(`btn-track-candy`),vpS=document.getElementById(`btn-track-snow`),vpM=document.getElementById(`btn-track-magma`),vpA=document.getElementById(`btn-track-aquarium`),vpD=document.getElementById(`btn-track-dino`),vpF=document.getElementById(`btn-track-freeride`),vpFW=document.getElementById(`btn-track-freeride-fw`),vpGLB=document.getElementById(`btn-track-freeride-glb`),yp=document.getElementById(`btn-menu-1p`),bp=document.getElementById(`btn-camera`),xp=document.getElementById(`camera-label`),Sp=document.getElementById(`btn-respawn`),Cp=document.getElementById(`btn-restart`),wp=document.getElementById(`btn-mute`),Tp=document.getElementById(`race-timer`),Ep=document.getElementById(`race-record`),Dp=document.getElementById(`stage-gravity`),Op=document.getElementById(`event-banner`),kp=document.getElementById(`speed-val`),Ap=document.getElementById(`gear-val`),jp=document.getElementById(`rpm-fill`),Mp=document.getElementById(`badge-air`),Np=document.getElementById(`badge-drift`),Pp=document.getElementById(`badge-bump`),Fp=document.getElementById(`badge-hazard`),Ip=document.getElementById(`btn-menu-2p`),Lp=document.getElementById(`btn-restart-2p`),Rp=document.getElementById(`btn-mute-2p`),zp=document.getElementById(`race-timer-2p`),Bp={arrow:document.getElementById(`p1-navi-arrow`),dist:document.getElementById(`p1-dist-goal`),progress:document.getElementById(`p1-progress-fill`),btnCam:document.getElementById(`btn-p1-cam`),camLabel:document.getElementById(`p1-cam-label`),btnRespawn:document.getElementById(`btn-p1-respawn`),banner:document.getElementById(`p1-event-banner`),speed:document.getElementById(`p1-speed-val`),gear:document.getElementById(`p1-gear-val`),rpm:document.getElementById(`p1-rpm-fill`),badgeRam:document.getElementById(`p1-badge-ram`),badgeAir:document.getElementById(`p1-badge-air`),badgeDrift:document.getElementById(`p1-badge-drift`),badgeHazard:document.getElementById(`p1-badge-hazard`)},Vp={arrow:document.getElementById(`p2-navi-arrow`),dist:document.getElementById(`p2-dist-goal`),progress:document.getElementById(`p2-progress-fill`),btnCam:document.getElementById(`btn-p2-cam`),camLabel:document.getElementById(`p2-cam-label`),btnRespawn:document.getElementById(`btn-p2-respawn`),banner:document.getElementById(`p2-event-banner`),speed:document.getElementById(`p2-speed-val`),gear:document.getElementById(`p2-gear-val`),rpm:document.getElementById(`p2-rpm-fill`),badgeRam:document.getElementById(`p2-badge-ram`),badgeAir:document.getElementById(`p2-badge-air`),badgeDrift:document.getElementById(`p2-badge-drift`),badgeHazard:document.getElementById(`p2-badge-hazard`)},Hp=document.getElementById(`finish-modal`),Up=document.getElementById(`finish-badge`),Wp=document.getElementById(`finish-heading`),Gp=document.getElementById(`finish-body-1p`),Kp=document.getElementById(`finish-body-2p`),qp=document.getElementById(`finish-time`),Jp=document.getElementById(`finish-delta`),Yp=document.getElementById(`finish-record`),Xp=document.getElementById(`finish-topspeed`),Zp=document.getElementById(`finish-jump`),Qp=document.getElementById(`duel-card-p1`),$p=document.getElementById(`duel-card-p2`),em=document.getElementById(`duel-p1-time`),tm=document.getElementById(`duel-p1-speed`),nm=document.getElementById(`duel-p1-jump`),rm=document.getElementById(`duel-p2-time`),im=document.getElementById(`duel-p2-speed`),am=document.getElementById(`duel-p2-jump`),om=document.getElementById(`btn-finish-retry`),sm=document.getElementById(`btn-finish-other`),cm=document.getElementById(`btn-finish-menu`),lm=zf({minimapCanvas:document.getElementById(`minimap-canvas`),arrowEl:document.getElementById(`navi-arrow`),distToGoalEl:document.getElementById(`dist-to-goal`),progressFillEl:document.getElementById(`progress-fill`)}),um=zf({minimapCanvas:document.getElementById(`minimap-canvas-2p`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),frMm=zf({minimapCanvas:document.getElementById(`minimap-canvas-fr`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),dm=null,fm=`grand_canyon`,pm=`1p`,mm=!0,hm=`ready`,gm=0,_m=null,vm=null,ym=null,bm=-1,xm=0,Sm=0;function Cm(){return{view:`third`,chasePos:new G,chaseLook:new G,chaseUp:new G(0,1,0),fpShake:{y:0,vy:0,roll:0,pitch:0},orbitYaw:0,orbitPitch:0,orbitDist:0,orbitHold:0,orbitDragging:!1}}var wm=Cm(),Tm=Cm(),Em=0,Dm=0;function Om(e,t=2,n=!1){let r=pm===`2p`?Bp.banner:Op;r.textContent=e,r.classList.toggle(`danger`,n),r.classList.remove(`hidden`),Em=t}function km(e,t=2,n=!1){Vp.banner.textContent=e,Vp.banner.classList.toggle(`danger`,n),Vp.banner.classList.remove(`hidden`),Dm=t}var Am=new Set;var TCH={throttle:!1,brake:!1,left:!1,right:!1};function jm(){return pm===`1p`?{throttle:Am.has(`KeyW`)||Am.has(`ArrowUp`)||TCH.throttle,brake:Am.has(`KeyS`)||Am.has(`ArrowDown`)||TCH.brake,left:Am.has(`KeyA`)||Am.has(`ArrowLeft`)||TCH.left,right:Am.has(`KeyD`)||Am.has(`ArrowRight`)||TCH.right,handbrake:Am.has(`Space`)}:{throttle:Am.has(`KeyW`),brake:Am.has(`KeyS`),left:Am.has(`KeyA`),right:Am.has(`KeyD`),handbrake:Am.has(`ShiftLeft`)||Am.has(`Space`)}}function Mm(){return{throttle:Am.has(`ArrowUp`),brake:Am.has(`ArrowDown`),left:Am.has(`ArrowLeft`),right:Am.has(`ArrowRight`),handbrake:Am.has(`ShiftRight`)||Am.has(`Enter`)}}function Nm(e,t){let n=e===1?wm:Tm,r=e===1?ep:tp;n.view=t;n.orbitYaw=0;n.orbitPitch=0;n.orbitDist=0;n.orbitHold=0;n.orbitDragging=!1;let i=t===`first`;e===1?(xp.textContent=i?`1st`:`3rd`,Bp.camLabel.textContent=i?`1st`:`3rd`,(document.getElementById(`touch-cam-label`)||{}).textContent=i?`1st Person`:`3rd Person`):Vp.camLabel.textContent=i?`1st`:`3rd`;let a=r.state;if(i)n.fpShake.y=0,n.fpShake.vy=0,n.fpShake.pitch=a.pitch,n.fpShake.roll=a.roll*.72;else{let e=new G(-Math.sin(a.heading),0,-Math.cos(a.heading));n.chasePos.copy(a.pos).addScaledVector(e,-7.8).add(new G(0,3.2,0)),n.chaseLook.copy(a.pos).addScaledVector(e,10).add(new G(0,1.3,0)),n.chaseUp.set(0,1,0)}}function Pm(e){Nm(e,(e===1?wm:Tm).view===`third`?`first`:`third`)}function Fm(e,t){e.orbitYaw=0,e.orbitPitch=0,e.orbitDist=0,e.orbitHold=0,e.orbitDragging=!1,e.fpShake.y=0,e.fpShake.vy=0,e.fpShake.pitch=t.pitch,e.fpShake.roll=t.roll*.72;let n=new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.chasePos.copy(t.pos).addScaledVector(n,-8.2).add(new G(0,3.3,0)),e.chaseLook.copy(t.pos).addScaledVector(n,12).add(new G(0,1.3,0)),e.chaseUp.set(0,1,0)}var Im=new cn(0,0,0,`YXZ`);const _lmOff=new G;function Lm(e,t){e.root.position.copy(t.pos);if(t.inLoop||t.inCorkscrew){e.root.quaternion.copy(t.loopQuat);}else if(t.useQuat&&t.airQuat){_lmOff.set(0,.68,0).applyQuaternion(t.airQuat);e.root.position.set(t.pos.x-_lmOff.x,t.pos.y+.68-_lmOff.y,t.pos.z-_lmOff.z);e.root.quaternion.copy(t.airQuat);}else{Im.set(t.pitch,t.heading,t.roll,`YXZ`),e.root.quaternion.setFromEuler(Im);}}function syncFreerideAvailability(){let e=pm===`2p`;for(let el of [fpF,fpFW,fpGLB])if(el){el.disabled=e;el.classList.toggle(`is-disabled`,e);el.setAttribute(`aria-disabled`,String(e));}for(let el of [vpF,vpFW,vpGLB])if(el){el.disabled=e;el.classList.toggle(`is-disabled`,e);}for(let bid of [`menu-freeride-badge`,`menu-freeride-fw-badge`,`menu-freeride-glb-badge`]){let bdg=document.getElementById(bid);if(bdg){let fn=window.__t;bdg.textContent=e?(fn?fn(`freerideBadge1pOnly`):`🔒 1 PLAYER ONLY`):(bid===`menu-freeride-glb-badge`?`✨ ORIGINAL GLB · 1:1`:(bid===`menu-freeride-fw-badge`?`🏙️ INSEL · FREE WORLD`:(fn?fn(`freerideBadgeOpen`):`🌴 OPEN WORLD · DRIFT`)));bdg.style.color=e?`#fca5a5`:(bid===`menu-freeride-glb-badge`?`#fcd34d`:(bid===`menu-freeride-fw-badge`?`#7dd3fc`:`#a7f3d0`));}}}window.__syncFreerideAvailability=syncFreerideAvailability;function Rm(){let olHas=!!(window.__online&&window.__online.hasRoom()),olOn=!!(window.__online&&window.__online.isPeerActive());if(olHas&&pm===`2p`)pm=`1p`;let e=pm===`2p`,aiOn=isAiDuelActive();window.__aiDuelActive=aiOn;if(!e&&!aiOn&&!olOn&&humSys2)humSys2.resetToCar();document.body.dataset.mode=pm,op.classList.toggle(`hidden`,e),sp.classList.toggle(`hidden`,!e),ap.classList.toggle(`hidden`,!e),$f.setVisible(e||aiOn||olOn),Qf.setBadgeVisible(!1),$f.setBadgeVisible(e||aiOn||olOn),cp.classList.toggle(`active`,!e),lp.classList.toggle(`active`,e),pp.classList.toggle(`hidden`,e),mp.classList.toggle(`hidden`,!e),syncFreerideAvailability(),syncAiDuelMenu(),syncAiDuelHud(),humSys&&humSys.syncHud(),humSys2&&humSys2.syncHud(),window.__online&&window.__online.syncUI&&window.__online.syncUI();if(e&&isFreerideId(fm))Gm(`grand_canyon`)}function zm(){mm=!0,Vf&&Vf.domElement&&(Vf.domElement.style.cursor=``),(humSys&&humSys.isActive()||humSys2&&humSys2.isActive())&&(document.pointerLockElement===Vf.domElement&&document.exitPointerLock&&document.exitPointerLock()),document.body.dataset.menu=`open`,ip.classList.remove(`hidden`),Hp.classList.add(`hidden`),Am.clear(),refreshMenuStats(),Rm(),window.__auth&&window.__auth.syncLeaderboard&&window.__auth.syncLeaderboard(),window.__cg&&window.__cg.gameplayStop()}function Bm(fromOnline){if(!fromOnline&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}if(window.__auth&&!window.__auth.currentUser()){window.__auth.openAuthModal();return;}if(window.__online&&window.__online.hasRoom()){pm=`1p`;aiDuelEnabled=!1;}if(pm===`2p`&&isFreerideId(fm)){Gm(`grand_canyon`);return;}if(!fromOnline&&window.__online&&window.__online.onHostStartWorld)window.__online.onHostStartWorld(fwOnlineTrack(fm));rp.init(),mm=!1,document.body.dataset.menu=`closed`,ip.classList.add(`hidden`),Rm(),Vm(fromOnline),window.__cg&&window.__cg.gameplayStart()}function Vm(fromOnline){if(!dm)return;if(!fromOnline&&!mm&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}!mm&&window.__cg&&window.__cg.gameplayStart();dm.hazards&&dm.hazards.reset(),hm=`ready`,gm=0,vm=null,ym=null,bm=-1,xm=0,Sm=0,Tp.textContent=`00:00.000`,zp.textContent=`00:00.000`,Hp.classList.add(`hidden`),Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`),Vp.banner.classList.add(`hidden`),Em=0,Dm=0;let e=pm===`2p`,aiOn=isAiDuelActive(),olOn=!!(window.__online&&window.__online.isPeerActive()),olRole=olOn&&window.__online.getRole?window.__online.getRole():``,olLat=olOn?(olRole===`host`?-2.35:2.35):0;window.__aiDuelActive=aiOn;ep.placeOnTrack(dm,dm.startS-4,!1,e?-2.35:(olOn?olLat:(dm.startLateral!=null?dm.startLateral:((dm.definition.id===`freeride_fw`||dm.definition.id===`freeride_glb`)?5.5:0)))),Qf.clearDust(),Lm(Qf,ep.state),Fm(wm,ep.state),$f.setVisible(e||aiOn||olOn),$f.setBadgeVisible(e||aiOn||olOn),(e||olOn)&&(tp.placeOnTrack(dm,dm.startS-4,!1,e?2.35:-olLat),$f.clearDust(),Lm($f,tp.state),Fm(Tm,tp.state)),np.clear(),Qf.repair(),$f.repair(),humSys&&(humSys.state.kills=0,humSys.resetToCar()),humSys2&&(humSys2.state.kills=0,humSys2.resetToCar()),aiOn&&(freerideAI.reset(dm),hm=`running`,!mm&&Om(window.__t(`aiDuelStartBanner`),2.6,!1)),olOn&&window.__online&&window.__online.resetPeerSmoothing&&window.__online.resetPeerSmoothing(),syncAiDuelHud(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState())}var Hm=ACTIVE_EVENT?[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`,ACTIVE_EVENT]:[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`],Um=ACTIVE_EVENT?{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: ${EVENT_META[ACTIVE_EVENT].title}`,[ACTIVE_EVENT]:`Next: Grand Canyon`}:{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: Grand Canyon`};function Wm(e){return Hm[(Hm.indexOf(e)+1)%Hm.length]}function syncTrackButtons(e){fm=e,window.__cg&&window.__cg.setContext(e,pm),document.body.dataset.track=e,gp.classList.toggle(`active`,e===`grand_canyon`),_p.classList.toggle(`active`,e===`moon`),vp.classList.toggle(`active`,e===`jungle`),vpC.classList.toggle(`active`,e===`candy`),vpS.classList.toggle(`active`,e===`snow_peak`),vpM&&vpM.classList.toggle(`active`,e===`magma_rift`),vpA&&vpA.classList.toggle(`active`,e===`aquarium`),vpD&&vpD.classList.toggle(`active`,e===`dino_volcano`),vpF&&vpF.classList.toggle(`active`,e===`freeride`),vpFW&&vpFW.classList.toggle(`active`,e===`freeride_fw`),vpGLB&&vpGLB.classList.toggle(`active`,e===`freeride_glb`),gp.setAttribute(`aria-selected`,String(e===`grand_canyon`)),_p.setAttribute(`aria-selected`,String(e===`moon`)),vp.setAttribute(`aria-selected`,String(e===`jungle`)),vpC.setAttribute(`aria-selected`,String(e===`candy`)),vpS.setAttribute(`aria-selected`,String(e===`snow_peak`)),vpM&&vpM.setAttribute(`aria-selected`,String(e===`magma_rift`)),vpA&&vpA.setAttribute(`aria-selected`,String(e===`aquarium`)),vpD&&vpD.setAttribute(`aria-selected`,String(e===`dino_volcano`)),vpF&&vpF.setAttribute(`aria-selected`,String(e===`freeride`)),vpFW&&vpFW.setAttribute(`aria-selected`,String(e===`freeride_fw`)),vpGLB&&vpGLB.setAttribute(`aria-selected`,String(e===`freeride_glb`)),up.classList.toggle(`active`,e===`grand_canyon`),dp.classList.toggle(`active`,e===`moon`),fp.classList.toggle(`active`,e===`jungle`),fpC.classList.toggle(`active`,e===`candy`),fpS.classList.toggle(`active`,e===`snow_peak`),fpM&&fpM.classList.toggle(`active`,e===`magma_rift`),fpA&&fpA.classList.toggle(`active`,e===`aquarium`),fpD&&fpD.classList.toggle(`active`,e===`dino_volcano`),fpF&&fpF.classList.toggle(`active`,e===`freeride`),fpFW&&fpFW.classList.toggle(`active`,e===`freeride_fw`),fpGLB&&fpGLB.classList.toggle(`active`,e===`freeride_glb`),document.getElementById(`menu-track-event`)&&document.getElementById(`menu-track-event`).classList.toggle(`active`,e===ACTIVE_EVENT),syncAiDuelMenu()}function clearCurrentTrack(){dm&&(Hf.remove(dm.group),dm.dispose(),dm=null)}function applyLoadedTrack(e,t,builtTrack){dm=builtTrack,Hf.add(dm.group),Hf.background=new W(t.sky.fogColor),Hf.fog=new Pn(t.sky.fogColor,t.sky.fogDensity),Gf.color.setHex(t.sky.sunColor),Gf.intensity=t.sky.sunIntensity,qf.color.setHex(t.sky.hemiSky),qf.groundColor.setHex(t.sky.hemiGround),qf.intensity=t.sky.hemiIntensity,Qf.setTrackTheme(e),$f.setTrackTheme(e),Qf.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),$f.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),rp.setAmbientTrack(e),lm.setTrack(dm),um.setTrack(dm),frMm.setTrack(dm),_m=If(e),Ep.textContent=fmtRecBadge(IfRec(e),!1),Dp.textContent=t.gravityLabel;let glEl=document.querySelector(`.goal-label`);if(glEl)glEl.textContent=t.isFreeride?`FREERIDE`:window.__t(`goalLabel`);Vm()}function Gm(e,fromOnline){if(!fromOnline&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}if(isFreerideId(e)&&pm===`2p`){!mm&&Om(window.__t(`freeride1pOnly`),2.2,!0);return;}if(!fromOnline&&window.__online&&window.__online.onHostSelectTrack)window.__online.onHostSelectTrack(fwOnlineTrack(e),!mm);if(window.__loadTrackWithScreen){return window.__loadTrackWithScreen(e);}syncTrackButtons(e),clearCurrentTrack();let t=vd[e];applyLoadedTrack(e,t,yf(t,Zf(t)))}function Km(){if(hm===`finished`)return;hm=`finished`;let e=_m,t=e===null||gm<e;Lf(fm,gm,ep.state.maxSpeedKmh,ep.state.maxJumpMeters);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:gm;Ep.textContent=fmtRecBadge(curRec,!1);refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(t&&e!==null),rp.playFinishChime(t),Gp.classList.remove(`hidden`),Kp.classList.add(`hidden`),Wp.textContent=window.__t(`finishTitle`),Up.textContent=dm.definition.name.toUpperCase(),qp.textContent=Ff(gm),Yp.textContent=fmtRecBadge(curRec,!1),Xp.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,Zp.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,t?(Jp.textContent=`${window.__t(`newRecord`)}${e===null?``:` (-${((e-gm)/1e3).toFixed(2)} s)`}`,Jp.classList.remove(`slower`)):(Jp.textContent=`+${((gm-e)/1e3).toFixed(2)} s ${window.__t(`behindRecord`)}`,Jp.classList.add(`slower`)),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function qm(){if(hm===`finished`)return;hm=`finished`,rp.playFinishChime(!0),Gp.classList.add(`hidden`),Kp.classList.remove(`hidden`);let p1Pill=Qp.querySelector(`.player-pill`),p2Pill=$p.querySelector(`.player-pill`);if(p1Pill)p1Pill.textContent=window.__t(`p1Label`);if(p2Pill)p2Pill.textContent=window.__t(`p2Label`);Up.textContent=`${window.__t(`duelPrefix`)} · ${dm.definition.name.toUpperCase()}`;let e=0;vm!==null&&ym!==null?e=vm<=ym?1:2:vm===null?ym!==null&&(e=2):e=1,Wp.textContent=e===1?window.__t(`p1Wins`):window.__t(`p2Wins`),Qp.classList.toggle(`winner`,e===1),$p.classList.toggle(`winner`,e===2),em.textContent=vm===null?`DNF`:Ff(vm),rm.textContent=ym===null?`DNF`:Ff(ym),tm.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,im.textContent=`${Math.round(tp.state.maxSpeedKmh)} km/h`,nm.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,am.textContent=tp.state.maxJumpMeters>0?`${tp.state.maxJumpMeters} m`:`—`;let t=Math.min(vm??1/0,ym??1/0);if(Number.isFinite(t)){let wSpd=vm!==null&&(ym===null||vm<=ym)?ep.state.maxSpeedKmh:tp.state.maxSpeedKmh,wJmp=vm!==null&&(ym===null||vm<=ym)?ep.state.maxJumpMeters:tp.state.maxJumpMeters;Lf(fm,t,wSpd,wJmp);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:t;Ep.textContent=fmtRecBadge(curRec,!1);}refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(!1),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function Jm(){if(window.__cg&&window.__cg.isSdkMuted())return;rp.init();let e=!rp.isMuted();window.__cg?window.__cg.setUserMuted(e):(rp.setMuted(e),wp.textContent=e?`🔇`:`🔊`,Rp.textContent=e?`🔇`:`🔊`);}cp.addEventListener(`click`,()=>{if(window.__online&&window.__online.isGuestLocked())return;pm=`1p`,Rm()}),lp.addEventListener(`click`,()=>{if(window.__online&&(window.__online.isGuestLocked()||window.__online.hasRoom())){Om(window.__t(window.__online.isGuestLocked()?`olLockedHint`:`olNoSplit`),1.8,!0);return;}pm=`2p`,Rm()}),document.getElementById(`menu-ai-off`)&&document.getElementById(`menu-ai-off`).addEventListener(`click`,()=>{if(window.__online&&window.__online.isGuestLocked())return;aiDuelEnabled=!1;syncAiDuelMenu();Rm();}),document.getElementById(`menu-ai-on`)&&document.getElementById(`menu-ai-on`).addEventListener(`click`,()=>{if(window.__online&&(window.__online.isGuestLocked()||window.__online.hasRoom()))return;aiDuelEnabled=!0;syncAiDuelMenu();Rm();}),up.addEventListener(`click`,()=>{fm!==`grand_canyon`&&Gm(`grand_canyon`)}),dp.addEventListener(`click`,()=>{fm!==`moon`&&Gm(`moon`)}),fp.addEventListener(`click`,()=>{fm!==`jungle`&&Gm(`jungle`)}),fpC.addEventListener(`click`,()=>{fm!==`candy`&&Gm(`candy`)}),fpS.addEventListener(`click`,()=>{fm!==`snow_peak`&&Gm(`snow_peak`)}),fpM&&fpM.addEventListener(`click`,()=>{fm!==`magma_rift`&&Gm(`magma_rift`)}),fpA&&fpA.addEventListener(`click`,()=>{fm!==`aquarium`&&Gm(`aquarium`)}),fpD&&fpD.addEventListener(`click`,()=>{fm!==`dino_volcano`&&Gm(`dino_volcano`)}),fpF&&fpF.addEventListener(`click`,()=>{fm!==`freeride`&&Gm(`freeride`)}),fpFW&&fpFW.addEventListener(`click`,()=>{fm!==`freeride_fw`&&Gm(`freeride_fw`)}),fpGLB&&fpGLB.addEventListener(`click`,()=>{fm!==`freeride_glb`&&Gm(`freeride_glb`)}),hp.addEventListener(`click`,()=>Bm()),yp.addEventListener(`click`,()=>zm()),Ip.addEventListener(`click`,()=>zm()),gp.addEventListener(`click`,()=>Gm(`grand_canyon`)),_p.addEventListener(`click`,()=>Gm(`moon`)),vp.addEventListener(`click`,()=>Gm(`jungle`)),vpC.addEventListener(`click`,()=>Gm(`candy`)),vpS.addEventListener(`click`,()=>Gm(`snow_peak`)),vpM&&vpM.addEventListener(`click`,()=>Gm(`magma_rift`)),vpA&&vpA.addEventListener(`click`,()=>Gm(`aquarium`)),vpD&&vpD.addEventListener(`click`,()=>Gm(`dino_volcano`)),vpF&&vpF.addEventListener(`click`,()=>Gm(`freeride`)),vpFW&&vpFW.addEventListener(`click`,()=>Gm(`freeride_fw`)),vpGLB&&vpGLB.addEventListener(`click`,()=>Gm(`freeride_glb`)),bp.addEventListener(`click`,()=>Pm(1)),Sp.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,0),!isAiDuelActive()&&Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1))}),Cp.addEventListener(`click`,()=>Vm()),Lp.addEventListener(`click`,()=>Vm()),wp.addEventListener(`click`,()=>Jm()),Rp.addEventListener(`click`,()=>Jm()),Bp.btnCam.addEventListener(`click`,()=>Pm(1)),Vp.btnCam.addEventListener(`click`,()=>Pm(2)),Bp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,-2),Om(window.__t(`backOnTrack`),1.3,!1))}),Vp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),km(window.__t(`backOnTrack`),1.3,!1))}),document.getElementById(`btn-p1-repair`)&&document.getElementById(`btn-p1-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))}),document.getElementById(`btn-p2-repair`)&&document.getElementById(`btn-p2-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1))}),om.addEventListener(`click`,()=>Vm()),sm.addEventListener(`click`,()=>{Gm(Wm(fm))}),cm.addEventListener(`click`,()=>zm()),window.addEventListener(`keydown`,e=>{if(window.__isLoading)return;if(e.target&&(e.target.tagName===`INPUT`||e.target.tagName===`TEXTAREA`||e.target.isContentEditable))return;if(window.__auth&&window.__auth.isModalOpen()){if(e.code===`Escape`)window.__auth.handleEscape();return;}if([`ArrowUp`,`ArrowDown`,`ArrowLeft`,`ArrowRight`,`Space`,`Backspace`].includes(e.code)&&e.preventDefault(),rp.init(),mm)e.repeat||e.code!==`Enter`&&e.code!==`Space`||Bm();else{if(!e.repeat){if(e.code===`Escape`){zm();return}e.code===`KeyX`&&dm&&hm!==`finished`?humSys.triggerXAction(dm):(e.code===`KeyP`||e.code===`Numpad0`||e.code===`Slash`)&&pm===`2p`&&dm&&hm!==`finished`?humSys2.triggerXAction(dm):e.code===`Space`&&pm===`2p`&&dm&&hm!==`finished`&&humSys.isAiming()?humSys.fireRifle(dm,Uf):(e.code===`Enter`||e.code===`NumpadEnter`)&&pm===`2p`&&dm&&hm!==`finished`&&humSys2.isAiming()?humSys2.fireRifle(dm,Wf):e.code===`KeyR`&&humSys.isAiming()?humSys.triggerReload():e.code===`KeyO`&&pm===`2p`&&humSys2.isAiming()?humSys2.triggerReload():e.code===`KeyC`?Pm(1):e.code===`KeyN`&&pm===`2p`?Pm(2):e.code===`KeyF`&&dm&&hm!==`finished`?(isAiDuelActive()?Om(window.__t(`aiNoRepair`),1.6,!0):(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))):e.code===`KeyJ`&&pm===`2p`&&dm&&hm!==`finished`?($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyR`&&dm&&hm!==`finished`?(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,pm===`2p`?-2:0),!isAiDuelActive()&&Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1)):e.code===`KeyU`&&pm===`2p`&&dm&&hm!==`finished`?(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),$f.getDamageState().total>.72&&$f.repair(),km(window.__t(`backOnTrack`),1.4,!1)):e.code===`Backspace`?Vm():e.code===`KeyM`?Jm():e.code===`Digit1`?Gm(`grand_canyon`):e.code===`Digit2`?Gm(`moon`):e.code===`Digit3`?Gm(`jungle`):e.code===`Digit4`?Gm(`candy`):e.code===`Digit5`?Gm(`snow_peak`):e.code===`Digit6`?Gm(`magma_rift`):e.code===`Digit7`?Gm(`aquarium`):e.code===`Digit8`?Gm(`dino_volcano`):e.code===`Digit9`?Gm(`freeride`):e.code===`Digit0`&&ACTIVE_EVENT&&Gm(ACTIVE_EVENT)}Am.add(e.code)}}),window.addEventListener(`keyup`,e=>{Am.delete(e.code)}),window.addEventListener(`blur`,()=>{Am.clear()}),
+var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreference:`high-performance`});Vf.setPixelRatio(Math.min(window.devicePixelRatio,2)),Vf.setSize(window.innerWidth,window.innerHeight),Vf.toneMapping=4,Vf.toneMappingExposure=1.08,Vf.shadowMap.enabled=!0,Vf.shadowMap.type=2,Vf.localClippingEnabled=!0,Bf.appendChild(Vf.domElement);var Hf=new Fn,Uf=new Ps(68,window.innerWidth/window.innerHeight,.12,5500),Wf=new Ps(68,window.innerWidth*.5/window.innerHeight,.12,5500),Gf=new Vs(16770238,3);Gf.castShadow=!0,Gf.shadow.mapSize.set(2048,2048),Gf.shadow.camera.near=20,Gf.shadow.camera.far=850;var Kf=185;Gf.shadow.camera.left=-185,Gf.shadow.camera.right=Kf,Gf.shadow.camera.top=Kf,Gf.shadow.camera.bottom=-185,Gf.shadow.bias=-5e-4,Hf.add(Gf),Hf.add(Gf.target);var qf=new Ss(16765606,8139805,.85);Hf.add(qf);var Jf=new bs,Yf=Vf.capabilities.getMaxAnisotropy(),Xf={};function Zf(e){return Xf[e.id]||(Xf[e.id]=vf(Jf,Yf,e.textureSet,e.terrainTextureSet||null)),Xf[e.id]}var Qf=Of(Hf,{livery:`blue`}),$f=Of(Hf,{livery:`red`});$f.setVisible(!1);var ep=Af(),tp=Af(),np=Nf(Hf),rp=Pf();ep.state.dmgRef=Qf.getDamageState();tp.state.dmgRef=$f.getDamageState();var humSys=createHumanAndRifleSystem(Hf,Qf,ep,np,rp,{playerId:1}),humSys2=createHumanAndRifleSystem(Hf,$f,tp,np,rp,{playerId:2});humSys.setRival(humSys2);humSys2.setRival(humSys);window.__humSys=humSys;window.__humSys2=humSys2;window.__rhDebug=()=>({dm,ep,Qf,rp,fm});var freerideAI=createFreerideAIController(ep,humSys,$f,tp,humSys2);window.__freerideAI=freerideAI;var cryptGame=createCryptGameplay(Hf,humSys,rp);window.__cryptGame=cryptGame;var aiDuelEnabled=!1;function isFreerideId(id){return id===`freeride`||id===`freeride_fw`||id===`freeride_glb`;}function isAiDuelActive(){if(window.__online&&window.__online.hasRoom())return!1;return pm===`1p`&&isFreerideId(fm)&&aiDuelEnabled;}window.__aiDuelActive=!1;function syncAiDuelMenu(){let aiOn=isAiDuelActive();window.__aiDuelActive=aiOn;document.body.dataset.aiduel=aiOn?`1`:`0`;let sec=document.getElementById(`menu-freeride-ai-section`),bOff=document.getElementById(`menu-ai-off`),bOn=document.getElementById(`menu-ai-on`);if(sec)sec.classList.toggle(`hidden`,!(pm===`1p`&&isFreerideId(fm)));if(bOff)bOff.classList.toggle(`active`,!aiDuelEnabled);if(bOn)bOn.classList.toggle(`active`,aiDuelEnabled);let hud=document.getElementById(`ai-duel-hud`);if(hud)hud.classList.toggle(`hidden`,!aiOn||mm||hm===`finished`);}window.__setAiDuelEnabled=v=>{aiDuelEnabled=!!v;syncAiDuelMenu();Rm();if(dm&&!mm)Vm();};function renderHpSegsHtml(hp){let on=Math.ceil(Math.max(0,hp)/10),h=``;for(let k=0;k<10;k++){let cls=k<on?(on<=3?` on crit`:(on<=5?` on warn`:` on`)):``;h+=`<span class="hp-seg${cls}"></span>`;}return h;}function carHpPct(d){let t=d&&typeof d.total===`number`?d.total:0;return t>=1?0:Math.max(1,Math.round((1-t)*100));}function syncAiDuelHud(){let hud=document.getElementById(`ai-duel-hud`);if(!hud)return;let show=isAiDuelActive()&&!mm&&hm!==`finished`;hud.classList.toggle(`hidden`,!show);if(!show)return;let pHp=humSys.state.hp,aHp=humSys2.state.hp;let pCar=carHpPct(Qf.getDamageState());let aCar=carHpPct($f.getDamageState());let e1=document.getElementById(`aid-p1-hp-val`),s1=document.getElementById(`aid-p1-hp-segs`),c1=document.getElementById(`aid-p1-car-val`),f1=document.getElementById(`aid-p1-car-fill`);let e2=document.getElementById(`aid-ai-hp-val`),s2=document.getElementById(`aid-ai-hp-segs`),c2=document.getElementById(`aid-ai-car-val`),f2=document.getElementById(`aid-ai-car-fill`);let stEl=document.getElementById(`aid-ai-state`),distEl=document.getElementById(`aid-dist-val`),arrEl=document.getElementById(`aid-dir-arrow`);if(e1)e1.textContent=`${pHp} / 100`;if(s1)s1.innerHTML=renderHpSegsHtml(pHp);if(c1)c1.textContent=`${pCar}%`;if(f1){f1.style.width=`${pCar}%`;f1.style.background=pCar<=25?`#ef4444`:(pCar<=55?`#f59e0b`:`#38bdf8`);}if(e2)e2.textContent=`${aHp} / 100`;if(s2)s2.innerHTML=renderHpSegsHtml(aHp);if(c2)c2.textContent=`${aCar}%`;if(f2){f2.style.width=`${aCar}%`;f2.style.background=aCar<=25?`#ef4444`:(aCar<=55?`#f59e0b`:`#f87171`);}if(stEl)stEl.textContent=window.__t(freerideAI.getStateKey());let pPos=humSys.isActive()?humSys.state.pos:ep.state.pos,aPos=humSys2.isActive()?humSys2.state.pos:tp.state.pos;let pYaw=humSys.isActive()?humSys.state.yaw:ep.state.heading;let dx=aPos.x-pPos.x,dz=aPos.z-pPos.z,dist=Math.round(Math.hypot(dx,dz));if(distEl)distEl.textContent=`${dist} m`;if(arrEl){let toA=Math.atan2(-dx,-dz),rel=Math.atan2(Math.sin(pYaw-toA),Math.cos(pYaw-toA));arrEl.style.transform=`rotate(${(rel*180/Math.PI).toFixed(1)}deg)`;}}window.__syncAiDuelHud=syncAiDuelHud;function finishAiDuel(didWin,reasonKey){if(hm===`finished`)return;hm=`finished`;if(Vf&&Vf.domElement)Vf.domElement.style.cursor=``;if(document.pointerLockElement===Vf.domElement&&document.exitPointerLock)try{document.exitPointerLock();}catch{}rp.playFinishChime(didWin);syncAiDuelHud();humSys&&humSys.syncHud();humSys2&&humSys2.syncHud();Gp.classList.add(`hidden`);Kp.classList.remove(`hidden`);let p1Pill=Qp.querySelector(`.player-pill`),p2Pill=$p.querySelector(`.player-pill`);if(p1Pill)p1Pill.textContent=window.__t(`aiDuelCardYou`);if(p2Pill)p2Pill.textContent=window.__t(`aiDuelCardAi`);Up.textContent=window.__t(`aiDuelBadge`);Wp.textContent=window.__t(didWin?`aiDuelWinTitle`:`aiDuelLoseTitle`);Qp.classList.toggle(`winner`,didWin);$p.classList.toggle(`winner`,!didWin);let pCar=carHpPct(Qf.getDamageState()),aCar=carHpPct($f.getDamageState());em.textContent=`♥ ${humSys.state.hp} HP`;tm.textContent=`🚗 ${pCar}%`;nm.textContent=didWin?window.__t(reasonKey):Ff(gm);rm.textContent=`♥ ${humSys2.state.hp} HP`;im.textContent=`🚗 ${aCar}%`;am.textContent=!didWin?window.__t(reasonKey):Ff(gm);sm.textContent=window.__nextTrackLabel(fm);Hp.classList.remove(`hidden`);Om(window.__t(reasonKey),3.2,!didWin);}window.__onAiDuelDeath=isAiDead=>{if(isAiDuelActive()&&hm!==`finished`)finishAiDuel(!!isAiDead,isAiDead?`aiWinKilled`:`aiLoseKilled`);};var ip=document.getElementById(`start-menu`),ap=document.getElementById(`split-divider`),op=document.getElementById(`hud-1p`),sp=document.getElementById(`hud-2p`),cp=document.getElementById(`menu-mode-1p`),lp=document.getElementById(`menu-mode-2p`),up=document.getElementById(`menu-track-canyon`),dp=document.getElementById(`menu-track-moon`),fp=document.getElementById(`menu-track-jungle`),fpC=document.getElementById(`menu-track-candy`),fpS=document.getElementById(`menu-track-snow`),fpM=document.getElementById(`menu-track-magma`),fpA=document.getElementById(`menu-track-aquarium`),fpD=document.getElementById(`menu-track-dino`),fpF=document.getElementById(`menu-track-freeride`),fpFW=document.getElementById(`menu-track-freeride-fw`),fpGLB=document.getElementById(`menu-track-freeride-glb`),pp=document.getElementById(`menu-controls-1p`),mp=document.getElementById(`menu-controls-2p`),hp=document.getElementById(`btn-start-race`),gp=document.getElementById(`btn-track-canyon`),_p=document.getElementById(`btn-track-moon`),vp=document.getElementById(`btn-track-jungle`),vpC=document.getElementById(`btn-track-candy`),vpS=document.getElementById(`btn-track-snow`),vpM=document.getElementById(`btn-track-magma`),vpA=document.getElementById(`btn-track-aquarium`),vpD=document.getElementById(`btn-track-dino`),vpF=document.getElementById(`btn-track-freeride`),vpFW=document.getElementById(`btn-track-freeride-fw`),vpGLB=document.getElementById(`btn-track-freeride-glb`),yp=document.getElementById(`btn-menu-1p`),bp=document.getElementById(`btn-camera`),xp=document.getElementById(`camera-label`),Sp=document.getElementById(`btn-respawn`),Cp=document.getElementById(`btn-restart`),wp=document.getElementById(`btn-mute`),Tp=document.getElementById(`race-timer`),Ep=document.getElementById(`race-record`),Dp=document.getElementById(`stage-gravity`),Op=document.getElementById(`event-banner`),kp=document.getElementById(`speed-val`),Ap=document.getElementById(`gear-val`),jp=document.getElementById(`rpm-fill`),Mp=document.getElementById(`badge-air`),Np=document.getElementById(`badge-drift`),Pp=document.getElementById(`badge-bump`),Fp=document.getElementById(`badge-hazard`),Ip=document.getElementById(`btn-menu-2p`),Lp=document.getElementById(`btn-restart-2p`),Rp=document.getElementById(`btn-mute-2p`),zp=document.getElementById(`race-timer-2p`),Bp={arrow:document.getElementById(`p1-navi-arrow`),dist:document.getElementById(`p1-dist-goal`),progress:document.getElementById(`p1-progress-fill`),btnCam:document.getElementById(`btn-p1-cam`),camLabel:document.getElementById(`p1-cam-label`),btnRespawn:document.getElementById(`btn-p1-respawn`),banner:document.getElementById(`p1-event-banner`),speed:document.getElementById(`p1-speed-val`),gear:document.getElementById(`p1-gear-val`),rpm:document.getElementById(`p1-rpm-fill`),badgeRam:document.getElementById(`p1-badge-ram`),badgeAir:document.getElementById(`p1-badge-air`),badgeDrift:document.getElementById(`p1-badge-drift`),badgeHazard:document.getElementById(`p1-badge-hazard`)},Vp={arrow:document.getElementById(`p2-navi-arrow`),dist:document.getElementById(`p2-dist-goal`),progress:document.getElementById(`p2-progress-fill`),btnCam:document.getElementById(`btn-p2-cam`),camLabel:document.getElementById(`p2-cam-label`),btnRespawn:document.getElementById(`btn-p2-respawn`),banner:document.getElementById(`p2-event-banner`),speed:document.getElementById(`p2-speed-val`),gear:document.getElementById(`p2-gear-val`),rpm:document.getElementById(`p2-rpm-fill`),badgeRam:document.getElementById(`p2-badge-ram`),badgeAir:document.getElementById(`p2-badge-air`),badgeDrift:document.getElementById(`p2-badge-drift`),badgeHazard:document.getElementById(`p2-badge-hazard`)},Hp=document.getElementById(`finish-modal`),Up=document.getElementById(`finish-badge`),Wp=document.getElementById(`finish-heading`),Gp=document.getElementById(`finish-body-1p`),Kp=document.getElementById(`finish-body-2p`),qp=document.getElementById(`finish-time`),Jp=document.getElementById(`finish-delta`),Yp=document.getElementById(`finish-record`),Xp=document.getElementById(`finish-topspeed`),Zp=document.getElementById(`finish-jump`),Qp=document.getElementById(`duel-card-p1`),$p=document.getElementById(`duel-card-p2`),em=document.getElementById(`duel-p1-time`),tm=document.getElementById(`duel-p1-speed`),nm=document.getElementById(`duel-p1-jump`),rm=document.getElementById(`duel-p2-time`),im=document.getElementById(`duel-p2-speed`),am=document.getElementById(`duel-p2-jump`),om=document.getElementById(`btn-finish-retry`),sm=document.getElementById(`btn-finish-other`),cm=document.getElementById(`btn-finish-menu`),lm=zf({minimapCanvas:document.getElementById(`minimap-canvas`),arrowEl:document.getElementById(`navi-arrow`),distToGoalEl:document.getElementById(`dist-to-goal`),progressFillEl:document.getElementById(`progress-fill`)}),um=zf({minimapCanvas:document.getElementById(`minimap-canvas-2p`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),frMm=zf({minimapCanvas:document.getElementById(`minimap-canvas-fr`),arrowEl:null,distToGoalEl:null,progressFillEl:null}),dm=null,fm=`grand_canyon`,pm=`1p`,mm=!0,hm=`ready`,gm=0,_m=null,vm=null,ym=null,bm=-1,xm=0,Sm=0;function Cm(){return{view:`third`,chasePos:new G,chaseLook:new G,chaseUp:new G(0,1,0),fpShake:{y:0,vy:0,roll:0,pitch:0},orbitYaw:0,orbitPitch:0,orbitDist:0,orbitHold:0,orbitDragging:!1}}var wm=Cm(),Tm=Cm(),Em=0,Dm=0;function Om(e,t=2,n=!1){let r=pm===`2p`?Bp.banner:Op;r.textContent=e,r.classList.toggle(`danger`,n),r.classList.remove(`hidden`),Em=t}function km(e,t=2,n=!1){Vp.banner.textContent=e,Vp.banner.classList.toggle(`danger`,n),Vp.banner.classList.remove(`hidden`),Dm=t}var Am=new Set;var TCH={throttle:!1,brake:!1,left:!1,right:!1};function jm(){return pm===`1p`?{throttle:Am.has(`KeyW`)||Am.has(`ArrowUp`)||TCH.throttle,brake:Am.has(`KeyS`)||Am.has(`ArrowDown`)||TCH.brake,left:Am.has(`KeyA`)||Am.has(`ArrowLeft`)||TCH.left,right:Am.has(`KeyD`)||Am.has(`ArrowRight`)||TCH.right,handbrake:Am.has(`Space`)}:{throttle:Am.has(`KeyW`),brake:Am.has(`KeyS`),left:Am.has(`KeyA`),right:Am.has(`KeyD`),handbrake:Am.has(`ShiftLeft`)||Am.has(`Space`)}}function Mm(){return{throttle:Am.has(`ArrowUp`),brake:Am.has(`ArrowDown`),left:Am.has(`ArrowLeft`),right:Am.has(`ArrowRight`),handbrake:Am.has(`ShiftRight`)||Am.has(`Enter`)}}function Nm(e,t){let n=e===1?wm:Tm,r=e===1?ep:tp;n.view=t;n.orbitYaw=0;n.orbitPitch=0;n.orbitDist=0;n.orbitHold=0;n.orbitDragging=!1;let i=t===`first`;e===1?(xp.textContent=i?`1st`:`3rd`,Bp.camLabel.textContent=i?`1st`:`3rd`,(document.getElementById(`touch-cam-label`)||{}).textContent=i?`1st Person`:`3rd Person`):Vp.camLabel.textContent=i?`1st`:`3rd`;let a=r.state;if(i)n.fpShake.y=0,n.fpShake.vy=0,n.fpShake.pitch=a.pitch,n.fpShake.roll=a.roll*.72;else{let e=new G(-Math.sin(a.heading),0,-Math.cos(a.heading));n.chasePos.copy(a.pos).addScaledVector(e,-7.8).add(new G(0,3.2,0)),n.chaseLook.copy(a.pos).addScaledVector(e,10).add(new G(0,1.3,0)),n.chaseUp.set(0,1,0)}}function Pm(e){Nm(e,(e===1?wm:Tm).view===`third`?`first`:`third`)}function Fm(e,t){e.orbitYaw=0,e.orbitPitch=0,e.orbitDist=0,e.orbitHold=0,e.orbitDragging=!1,e.fpShake.y=0,e.fpShake.vy=0,e.fpShake.pitch=t.pitch,e.fpShake.roll=t.roll*.72;let n=new G(-Math.sin(t.heading),0,-Math.cos(t.heading));e.chasePos.copy(t.pos).addScaledVector(n,-8.2).add(new G(0,3.3,0)),e.chaseLook.copy(t.pos).addScaledVector(n,12).add(new G(0,1.3,0)),e.chaseUp.set(0,1,0)}var Im=new cn(0,0,0,`YXZ`);const _lmOff=new G;function Lm(e,t){e.root.position.copy(t.pos);if(t.inLoop||t.inCorkscrew){e.root.quaternion.copy(t.loopQuat);}else if(t.useQuat&&t.airQuat){_lmOff.set(0,.68,0).applyQuaternion(t.airQuat);e.root.position.set(t.pos.x-_lmOff.x,t.pos.y+.68-_lmOff.y,t.pos.z-_lmOff.z);e.root.quaternion.copy(t.airQuat);}else{Im.set(t.pitch,t.heading,t.roll,`YXZ`),e.root.quaternion.setFromEuler(Im);}}function syncFreerideAvailability(){let e=pm===`2p`;for(let el of [fpF,fpFW,fpGLB])if(el){el.disabled=e;el.classList.toggle(`is-disabled`,e);el.setAttribute(`aria-disabled`,String(e));}for(let el of [vpF,vpFW,vpGLB])if(el){el.disabled=e;el.classList.toggle(`is-disabled`,e);}for(let bid of [`menu-freeride-badge`,`menu-freeride-fw-badge`,`menu-freeride-glb-badge`]){let bdg=document.getElementById(bid);if(bdg){let fn=window.__t;bdg.textContent=e?(fn?fn(`freerideBadge1pOnly`):`🔒 1 PLAYER ONLY`):(bid===`menu-freeride-glb-badge`?`✨ ORIGINAL GLB · 1:1`:(bid===`menu-freeride-fw-badge`?`🏙️ INSEL · FREE WORLD`:(fn?fn(`freerideBadgeOpen`):`🌴 OPEN WORLD · DRIFT`)));bdg.style.color=e?`#fca5a5`:(bid===`menu-freeride-glb-badge`?`#fcd34d`:(bid===`menu-freeride-fw-badge`?`#7dd3fc`:`#a7f3d0`));}}}window.__syncFreerideAvailability=syncFreerideAvailability;function Rm(){let olHas=!!(window.__online&&window.__online.hasRoom()),olOn=!!(window.__online&&window.__online.isPeerActive());if(olHas&&pm===`2p`)pm=`1p`;let e=pm===`2p`,aiOn=isAiDuelActive();window.__aiDuelActive=aiOn;if(!e&&!aiOn&&!olOn&&humSys2)humSys2.resetToCar();document.body.dataset.mode=pm,op.classList.toggle(`hidden`,e),sp.classList.toggle(`hidden`,!e),ap.classList.toggle(`hidden`,!e),$f.setVisible(e||aiOn||olOn),Qf.setBadgeVisible(!1),$f.setBadgeVisible(e||aiOn||olOn),cp.classList.toggle(`active`,!e),lp.classList.toggle(`active`,e),pp.classList.toggle(`hidden`,e),mp.classList.toggle(`hidden`,!e),syncFreerideAvailability(),syncAiDuelMenu(),syncAiDuelHud(),humSys&&humSys.syncHud(),humSys2&&humSys2.syncHud(),window.__online&&window.__online.syncUI&&window.__online.syncUI();if(e&&isFreerideId(fm))Gm(`grand_canyon`)}function zm(){mm=!0,Vf&&Vf.domElement&&(Vf.domElement.style.cursor=``),(humSys&&humSys.isActive()||humSys2&&humSys2.isActive())&&(document.pointerLockElement===Vf.domElement&&document.exitPointerLock&&document.exitPointerLock()),document.body.dataset.menu=`open`,ip.classList.remove(`hidden`),Hp.classList.add(`hidden`),Am.clear(),refreshMenuStats(),Rm(),window.__auth&&window.__auth.syncLeaderboard&&window.__auth.syncLeaderboard(),window.__cg&&window.__cg.gameplayStop()}function Bm(fromOnline){if(!fromOnline&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}if(window.__auth&&!window.__auth.currentUser()){window.__auth.openAuthModal();return;}if(window.__online&&window.__online.hasRoom()){pm=`1p`;aiDuelEnabled=!1;}if(pm===`2p`&&isFreerideId(fm)){Gm(`grand_canyon`);return;}if(!fromOnline&&window.__online&&window.__online.onHostStartWorld)window.__online.onHostStartWorld(fwOnlineTrack(fm));rp.init(),mm=!1,document.body.dataset.menu=`closed`,ip.classList.add(`hidden`),Rm(),Vm(fromOnline),window.__cg&&window.__cg.gameplayStart()}function Vm(fromOnline){if(!dm)return;if(!fromOnline&&!mm&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}!mm&&window.__cg&&window.__cg.gameplayStart();dm.hazards&&dm.hazards.reset(),hm=`ready`,gm=0,vm=null,ym=null,bm=-1,xm=0,Sm=0,Tp.textContent=`00:00.000`,zp.textContent=`00:00.000`,Hp.classList.add(`hidden`),Op.classList.add(`hidden`),Bp.banner.classList.add(`hidden`),Vp.banner.classList.add(`hidden`),Em=0,Dm=0;let e=pm===`2p`,aiOn=isAiDuelActive(),olOn=!!(window.__online&&window.__online.isPeerActive()),olRole=olOn&&window.__online.getRole?window.__online.getRole():``,olLat=olOn?(olRole===`host`?-2.35:2.35):0;window.__aiDuelActive=aiOn;ep.placeOnTrack(dm,dm.startS-4,!1,e?-2.35:(olOn?olLat:(dm.startLateral!=null?dm.startLateral:((dm.definition.id===`freeride_fw`||dm.definition.id===`freeride_glb`)?5.5:0)))),Qf.clearDust(),Lm(Qf,ep.state),Fm(wm,ep.state),$f.setVisible(e||aiOn||olOn),$f.setBadgeVisible(e||aiOn||olOn),(e||olOn)&&(tp.placeOnTrack(dm,dm.startS-4,!1,e?2.35:-olLat),$f.clearDust(),Lm($f,tp.state),Fm(Tm,tp.state)),np.clear(),Qf.repair(),$f.repair(),humSys&&(humSys.state.kills=0,humSys.resetToCar()),humSys2&&(humSys2.state.kills=0,humSys2.resetToCar()),aiOn&&(freerideAI.reset(dm),hm=`running`,!mm&&Om(window.__t(`aiDuelStartBanner`),2.6,!1)),olOn&&window.__online&&window.__online.resetPeerSmoothing&&window.__online.resetPeerSmoothing(),syncAiDuelHud(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState())}var Hm=ACTIVE_EVENT?[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`,ACTIVE_EVENT]:[`grand_canyon`,`moon`,`jungle`,`candy`,`snow_peak`,`magma_rift`,`aquarium`,`dino_volcano`],Um=ACTIVE_EVENT?{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: ${EVENT_META[ACTIVE_EVENT].title}`,[ACTIVE_EVENT]:`Next: Grand Canyon`}:{grand_canyon:`Next: Moon`,moon:`Next: Jungle`,jungle:`Next: Candy Land`,candy:`Next: Snow Peak`,snow_peak:`Next: Magma Rift`,magma_rift:`Next: Ocean Aquarium`,aquarium:`Next: Dino Volcano`,dino_volcano:`Next: Grand Canyon`};function Wm(e){return Hm[(Hm.indexOf(e)+1)%Hm.length]}function syncTrackButtons(e){fm=e,window.__cg&&window.__cg.setContext(e,pm),document.body.dataset.track=e,gp.classList.toggle(`active`,e===`grand_canyon`),_p.classList.toggle(`active`,e===`moon`),vp.classList.toggle(`active`,e===`jungle`),vpC.classList.toggle(`active`,e===`candy`),vpS.classList.toggle(`active`,e===`snow_peak`),vpM&&vpM.classList.toggle(`active`,e===`magma_rift`),vpA&&vpA.classList.toggle(`active`,e===`aquarium`),vpD&&vpD.classList.toggle(`active`,e===`dino_volcano`),vpF&&vpF.classList.toggle(`active`,e===`freeride`),vpFW&&vpFW.classList.toggle(`active`,e===`freeride_fw`),vpGLB&&vpGLB.classList.toggle(`active`,e===`freeride_glb`),gp.setAttribute(`aria-selected`,String(e===`grand_canyon`)),_p.setAttribute(`aria-selected`,String(e===`moon`)),vp.setAttribute(`aria-selected`,String(e===`jungle`)),vpC.setAttribute(`aria-selected`,String(e===`candy`)),vpS.setAttribute(`aria-selected`,String(e===`snow_peak`)),vpM&&vpM.setAttribute(`aria-selected`,String(e===`magma_rift`)),vpA&&vpA.setAttribute(`aria-selected`,String(e===`aquarium`)),vpD&&vpD.setAttribute(`aria-selected`,String(e===`dino_volcano`)),vpF&&vpF.setAttribute(`aria-selected`,String(e===`freeride`)),vpFW&&vpFW.setAttribute(`aria-selected`,String(e===`freeride_fw`)),vpGLB&&vpGLB.setAttribute(`aria-selected`,String(e===`freeride_glb`)),up.classList.toggle(`active`,e===`grand_canyon`),dp.classList.toggle(`active`,e===`moon`),fp.classList.toggle(`active`,e===`jungle`),fpC.classList.toggle(`active`,e===`candy`),fpS.classList.toggle(`active`,e===`snow_peak`),fpM&&fpM.classList.toggle(`active`,e===`magma_rift`),fpA&&fpA.classList.toggle(`active`,e===`aquarium`),fpD&&fpD.classList.toggle(`active`,e===`dino_volcano`),fpF&&fpF.classList.toggle(`active`,e===`freeride`),fpFW&&fpFW.classList.toggle(`active`,e===`freeride_fw`),fpGLB&&fpGLB.classList.toggle(`active`,e===`freeride_glb`),document.getElementById(`menu-track-event`)&&document.getElementById(`menu-track-event`).classList.toggle(`active`,e===ACTIVE_EVENT),syncAiDuelMenu()}function clearCurrentTrack(){dm&&(Hf.remove(dm.group),dm.dispose(),dm=null)}function applyLoadedTrack(e,t,builtTrack){dm=builtTrack,Hf.add(dm.group),Hf.background=new W(t.sky.fogColor),Hf.fog=new Pn(t.sky.fogColor,t.sky.fogDensity),Gf.color.setHex(t.sky.sunColor),Gf.intensity=t.sky.sunIntensity,qf.color.setHex(t.sky.hemiSky),qf.groundColor.setHex(t.sky.hemiGround),qf.intensity=t.sky.hemiIntensity,Qf.setTrackTheme(e),$f.setTrackTheme(e),Qf.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),$f.setEventCar((ACTIVE_EVENT&&USE_EVENT_CAR)?ACTIVE_EVENT:null),rp.setAmbientTrack(e),lm.setTrack(dm),um.setTrack(dm),frMm.setTrack(dm),_m=If(e),Ep.textContent=fmtRecBadge(IfRec(e),!1),Dp.textContent=t.gravityLabel;let glEl=document.querySelector(`.goal-label`);if(glEl)glEl.textContent=t.isFreeride?`FREERIDE`:window.__t(`goalLabel`);Vm()}function Gm(e,fromOnline){if(!fromOnline&&window.__online&&window.__online.isGuestLocked()){Om(window.__t(`olLockedHint`),1.8,!0);return;}if(isFreerideId(e)&&pm===`2p`){!mm&&Om(window.__t(`freeride1pOnly`),2.2,!0);return;}if(!fromOnline&&window.__online&&window.__online.onHostSelectTrack)window.__online.onHostSelectTrack(fwOnlineTrack(e),!mm);if(window.__loadTrackWithScreen){return window.__loadTrackWithScreen(e);}syncTrackButtons(e),clearCurrentTrack();let t=vd[e];applyLoadedTrack(e,t,yf(t,Zf(t)))}function Km(){if(hm===`finished`)return;hm=`finished`;let e=_m,t=e===null||gm<e;Lf(fm,gm,ep.state.maxSpeedKmh,ep.state.maxJumpMeters);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:gm;Ep.textContent=fmtRecBadge(curRec,!1);refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(t&&e!==null),rp.playFinishChime(t),Gp.classList.remove(`hidden`),Kp.classList.add(`hidden`),Wp.textContent=window.__t(`finishTitle`),Up.textContent=dm.definition.name.toUpperCase(),qp.textContent=Ff(gm),Yp.textContent=fmtRecBadge(curRec,!1),Xp.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,Zp.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,t?(Jp.textContent=`${window.__t(`newRecord`)}${e===null?``:` (-${((e-gm)/1e3).toFixed(2)} s)`}`,Jp.classList.remove(`slower`)):(Jp.textContent=`+${((gm-e)/1e3).toFixed(2)} s ${window.__t(`behindRecord`)}`,Jp.classList.add(`slower`)),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function qm(){if(hm===`finished`)return;hm=`finished`,rp.playFinishChime(!0),Gp.classList.add(`hidden`),Kp.classList.remove(`hidden`);let p1Pill=Qp.querySelector(`.player-pill`),p2Pill=$p.querySelector(`.player-pill`);if(p1Pill)p1Pill.textContent=window.__t(`p1Label`);if(p2Pill)p2Pill.textContent=window.__t(`p2Label`);Up.textContent=`${window.__t(`duelPrefix`)} · ${dm.definition.name.toUpperCase()}`;let e=0;vm!==null&&ym!==null?e=vm<=ym?1:2:vm===null?ym!==null&&(e=2):e=1,Wp.textContent=e===1?window.__t(`p1Wins`):window.__t(`p2Wins`),Qp.classList.toggle(`winner`,e===1),$p.classList.toggle(`winner`,e===2),em.textContent=vm===null?`DNF`:Ff(vm),rm.textContent=ym===null?`DNF`:Ff(ym),tm.textContent=`${Math.round(ep.state.maxSpeedKmh)} km/h`,im.textContent=`${Math.round(tp.state.maxSpeedKmh)} km/h`,nm.textContent=ep.state.maxJumpMeters>0?`${ep.state.maxJumpMeters} m`:`—`,am.textContent=tp.state.maxJumpMeters>0?`${tp.state.maxJumpMeters} m`:`—`;let t=Math.min(vm??1/0,ym??1/0);if(Number.isFinite(t)){let wSpd=vm!==null&&(ym===null||vm<=ym)?ep.state.maxSpeedKmh:tp.state.maxSpeedKmh,wJmp=vm!==null&&(ym===null||vm<=ym)?ep.state.maxJumpMeters:tp.state.maxJumpMeters;Lf(fm,t,wSpd,wJmp);let curRec=IfRec(fm);_m=curRec?curRec.timeMs:t;Ep.textContent=fmtRecBadge(curRec,!1);}refreshMenuStats(),window.__cg&&window.__cg.onStageFinish(!1),sm.textContent=window.__nextTrackLabel(fm),Hp.classList.remove(`hidden`)}function Jm(){if(window.__cg&&window.__cg.isSdkMuted())return;rp.init();let e=!rp.isMuted();window.__cg?window.__cg.setUserMuted(e):(rp.setMuted(e),wp.textContent=e?`🔇`:`🔊`,Rp.textContent=e?`🔇`:`🔊`);}cp.addEventListener(`click`,()=>{if(window.__online&&window.__online.isGuestLocked())return;pm=`1p`,Rm()}),lp.addEventListener(`click`,()=>{if(window.__online&&(window.__online.isGuestLocked()||window.__online.hasRoom())){Om(window.__t(window.__online.isGuestLocked()?`olLockedHint`:`olNoSplit`),1.8,!0);return;}pm=`2p`,Rm()}),document.getElementById(`menu-ai-off`)&&document.getElementById(`menu-ai-off`).addEventListener(`click`,()=>{if(window.__online&&window.__online.isGuestLocked())return;aiDuelEnabled=!1;syncAiDuelMenu();Rm();}),document.getElementById(`menu-ai-on`)&&document.getElementById(`menu-ai-on`).addEventListener(`click`,()=>{if(window.__online&&(window.__online.isGuestLocked()||window.__online.hasRoom()))return;aiDuelEnabled=!0;syncAiDuelMenu();Rm();}),up.addEventListener(`click`,()=>{fm!==`grand_canyon`&&Gm(`grand_canyon`)}),dp.addEventListener(`click`,()=>{fm!==`moon`&&Gm(`moon`)}),fp.addEventListener(`click`,()=>{fm!==`jungle`&&Gm(`jungle`)}),fpC.addEventListener(`click`,()=>{fm!==`candy`&&Gm(`candy`)}),fpS.addEventListener(`click`,()=>{fm!==`snow_peak`&&Gm(`snow_peak`)}),fpM&&fpM.addEventListener(`click`,()=>{fm!==`magma_rift`&&Gm(`magma_rift`)}),fpA&&fpA.addEventListener(`click`,()=>{fm!==`aquarium`&&Gm(`aquarium`)}),fpD&&fpD.addEventListener(`click`,()=>{fm!==`dino_volcano`&&Gm(`dino_volcano`)}),fpF&&fpF.addEventListener(`click`,()=>{fm!==`freeride`&&Gm(`freeride`)}),fpFW&&fpFW.addEventListener(`click`,()=>{fm!==`freeride_fw`&&Gm(`freeride_fw`)}),fpGLB&&fpGLB.addEventListener(`click`,()=>{fm!==`freeride_glb`&&Gm(`freeride_glb`)}),hp.addEventListener(`click`,()=>Bm()),yp.addEventListener(`click`,()=>zm()),Ip.addEventListener(`click`,()=>zm()),gp.addEventListener(`click`,()=>Gm(`grand_canyon`)),_p.addEventListener(`click`,()=>Gm(`moon`)),vp.addEventListener(`click`,()=>Gm(`jungle`)),vpC.addEventListener(`click`,()=>Gm(`candy`)),vpS.addEventListener(`click`,()=>Gm(`snow_peak`)),vpM&&vpM.addEventListener(`click`,()=>Gm(`magma_rift`)),vpA&&vpA.addEventListener(`click`,()=>Gm(`aquarium`)),vpD&&vpD.addEventListener(`click`,()=>Gm(`dino_volcano`)),vpF&&vpF.addEventListener(`click`,()=>Gm(`freeride`)),vpFW&&vpFW.addEventListener(`click`,()=>Gm(`freeride_fw`)),vpGLB&&vpGLB.addEventListener(`click`,()=>Gm(`freeride_glb`)),bp.addEventListener(`click`,()=>Pm(1)),Sp.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,0),!isAiDuelActive()&&Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1))}),Cp.addEventListener(`click`,()=>Vm()),Lp.addEventListener(`click`,()=>Vm()),wp.addEventListener(`click`,()=>Jm()),Rp.addEventListener(`click`,()=>Jm()),Bp.btnCam.addEventListener(`click`,()=>Pm(1)),Vp.btnCam.addEventListener(`click`,()=>Pm(2)),Bp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,-2),Om(window.__t(`backOnTrack`),1.3,!1))}),Vp.btnRespawn.addEventListener(`click`,()=>{dm&&hm!==`finished`&&(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),km(window.__t(`backOnTrack`),1.3,!1))}),document.getElementById(`btn-p1-repair`)&&document.getElementById(`btn-p1-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))}),document.getElementById(`btn-p2-repair`)&&document.getElementById(`btn-p2-repair`).addEventListener(`click`,()=>{dm&&hm!==`finished`&&($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1))}),om.addEventListener(`click`,()=>Vm()),sm.addEventListener(`click`,()=>{Gm(Wm(fm))}),cm.addEventListener(`click`,()=>zm()),window.addEventListener(`keydown`,e=>{if(window.__isLoading)return;if(e.target&&(e.target.tagName===`INPUT`||e.target.tagName===`TEXTAREA`||e.target.isContentEditable))return;if(window.__auth&&window.__auth.isModalOpen()){if(e.code===`Escape`)window.__auth.handleEscape();return;}if([`ArrowUp`,`ArrowDown`,`ArrowLeft`,`ArrowRight`,`Space`,`Backspace`].includes(e.code)&&e.preventDefault(),rp.init(),mm)e.repeat||e.code!==`Enter`&&e.code!==`Space`||Bm();else{if(!e.repeat){if(e.code===`Escape`){zm();return}e.code===`KeyX`&&dm&&hm!==`finished`?humSys.triggerXAction(dm):(e.code===`KeyP`||e.code===`Numpad0`||e.code===`Slash`)&&pm===`2p`&&dm&&hm!==`finished`?humSys2.triggerXAction(dm):e.code===`Space`&&pm===`2p`&&dm&&hm!==`finished`&&humSys.isAiming()?humSys.fireRifle(dm,Uf):(e.code===`Enter`||e.code===`NumpadEnter`)&&pm===`2p`&&dm&&hm!==`finished`&&humSys2.isAiming()?humSys2.fireRifle(dm,Wf):e.code===`KeyR`&&humSys.isAiming()?humSys.triggerReload():e.code===`KeyO`&&pm===`2p`&&humSys2.isAiming()?humSys2.triggerReload():e.code===`KeyC`?Pm(1):e.code===`KeyN`&&pm===`2p`?Pm(2):e.code===`KeyF`&&dm&&hm!==`finished`?(isAiDuelActive()?Om(window.__t(`aiNoRepair`),1.6,!0):(Qf.repair(),rp.playRepair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`dmgRepaired`),1.5,!1))):e.code===`KeyJ`&&pm===`2p`&&dm&&hm!==`finished`?($f.repair(),rp.playRepair(),km(window.__t(`dmgRepaired`),1.5,!1)):e.code===`KeyR`&&dm&&hm!==`finished`?(ep.placeOnTrack(dm,ep.state.lastSafeS,!0,pm===`2p`?-2:0),!isAiDuelActive()&&Qf.getDamageState().total>.72&&Qf.repair(),window.__syncDmgHud&&window.__syncDmgHud(Qf.getDamageState()),Om(window.__t(`backOnTrack`),1.4,!1)):e.code===`KeyU`&&pm===`2p`&&dm&&hm!==`finished`?(tp.placeOnTrack(dm,tp.state.lastSafeS,!0,2),$f.getDamageState().total>.72&&$f.repair(),km(window.__t(`backOnTrack`),1.4,!1)):e.code===`Backspace`?Vm():e.code===`KeyM`?Jm():e.code===`Digit1`?Gm(`grand_canyon`):e.code===`Digit2`?Gm(`moon`):e.code===`Digit3`?Gm(`jungle`):e.code===`Digit4`?Gm(`candy`):e.code===`Digit5`?Gm(`snow_peak`):e.code===`Digit6`?Gm(`magma_rift`):e.code===`Digit7`?Gm(`aquarium`):e.code===`Digit8`?Gm(`dino_volcano`):e.code===`Digit9`?Gm(`freeride`):e.code===`Digit0`&&ACTIVE_EVENT&&Gm(ACTIVE_EVENT)}Am.add(e.code)}}),window.addEventListener(`keyup`,e=>{Am.delete(e.code)}),window.addEventListener(`blur`,()=>{Am.clear()}),
 (function initI18n(){
   const DICT={
     en:{
@@ -18612,7 +19314,7 @@ var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreferen
       trkSnow:`Snow Peak`,trkSnowSub:`Alpine snow & black ice pass · Mountain peaks, glacier bridge, loop, 4× corkscrews & steep cliffs`,
       trkMagma:`Magma Rift`,trkMagmaSub:`Fire & Plasma Rift · Orange lava left, blue plasma right · Loop, 4× corkscrews, steep cliffs & tight hairpins`,
       trkAquarium:`Ocean Aquarium`,trkAquariumSub:`Glass road inside a 360° glass tube · Sharks, manta rays, tropical fish & coral reefs · Banked curves & 3× glass loops`,
-      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride is 1-Player only!`,freerideBadge1pOnly:`🔒 1 PLAYER ONLY`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,
+      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride is 1-Player only!`,freerideBadge1pOnly:`🔒 1 PLAYER ONLY`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,cryptLampOn:`🔦 Flashlight on`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
       controls:`CONTROLS`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> or <kbd>Space</kbd>`,
@@ -18652,7 +19354,7 @@ var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreferen
       trkSnow:`Schneeberg`,trkSnowSub:`Alpenpass aus Schnee & etwas Eis · Bergpanorama, Gletscherbrücke, Looping, 4× Schrauben & Steilhang`,
       trkMagma:`Magma-Rift`,trkMagmaSub:`Feuer- & Plasma-Schlucht · Links orange Lava, rechts blaues Plasma · Looping, 4× Schrauben, Abgrund & enge Kurven`,
       trkAquarium:`Riesen-Aquarium`,trkAquariumSub:`Glasbahn in einer 360°-Glasröhre · Haie, Rochen, Fische & Korallenriffe · Steilwandkurven & 3× Glas-Loopings`,
-      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt ist nur für 1 Spieler!`,freerideBadge1pOnly:`🔒 NUR 1 SPIELER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,
+      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt ist nur für 1 Spieler!`,freerideBadge1pOnly:`🔒 NUR 1 SPIELER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,cryptLampOn:`🔦 Taschenlampe an`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
       controls:`STEUERUNG`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> oder <kbd>Space</kbd>`,
@@ -18923,6 +19625,7 @@ if(aiOn&&hm!==`finished`){
 }
 ih(Qf,y,e),hasCar2&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){
   let rw=Math.floor(t/2),iw=t-rw;
+  cryptGame.tick(e,dm,null,!1);
   let h1On=!!(humSys&&humSys.update(e,dm,Uf,rw/n));
   let h2On=!!(humSys2&&humSys2.update(e,dm,Wf,iw/n));
   if(h1On){
@@ -18954,6 +19657,7 @@ ih(Qf,y,e),hasCar2&&ih($f,b,e);let E=dm.definition.sky.sunPosition;if(r){
   Vf.setViewport(rw,0,iw,n),Vf.setScissor(rw,0,iw,n),Vf.render(Hf,Wf);
 }else{
   let humOn=!!(humSys&&humSys.update(e,dm,Uf,t/n));
+  cryptGame.tick(e,dm,Uf,humOn);
   let aiFootOn=!1,olFootOn=!1;
   if(aiOn){
     let aiFootIn=freerideAI.stepFootBrain(e,dm);
