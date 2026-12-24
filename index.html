@@ -19866,7 +19866,7 @@ var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreferen
 // ---- USB controller (Gamepad API): buttons are read by their position in the browser's standard layout
 // (0 bottom, 1 right, 2 left, 3 top, 4/5 shoulders, 6/7 triggers, 8 small left, 9 small right, 10/11 stick clicks,
 // 12 to 15 D-pad), so every controller gets the same layout whatever letters are printed on it. ----
-var FRP={slots:[null,null],prev:{},hold:{},act:{},known:{},lastV:[null,null],navK:`0,0`,navT:0,focus:null};
+var FRP={slots:[null,null],prev:{},hold:{},act:{},known:{},daStick:{},lastV:[null,null],navK:`0,0`,navT:0,focus:null};
 function frAx(v){return typeof v===`number`?(v>0?(v<1?v:1):0):(v?1:0)}
 function frPadDz(v,d){let a=Math.abs(v||0);return a<d?0:Math.sign(v)*Math.min(1,(a-d)/(1-d))}
 function frPadPoll(dt){
@@ -19884,9 +19884,20 @@ function frPadPoll(dt){
     if(!g){FRP.slots[s]=null;continue;}
     let prev=FRP.prev[g.index]||[],h=FRP.hold[g.index]||(FRP.hold[g.index]=[]);
     let b=g.buttons.map(x=>!!x&&(x.pressed||x.value>.5)),tv=i=>{let v=g.buttons[i]?g.buttons[i].value:0;return v<.06?0:Math.min(1,(v-.06)/.9)};
+    let ax0=g.axes[0]||0,ax1=g.axes[1]||0,lx=frPadDz(ax0,.15),ly=frPadDz(ax1,.15);
+    // Logitech Dual Action (046d:c216): on some revisions the browser reports the left stick as the D-pad and the
+    // D-pad as the left stick axes. A D-pad on the axes only ever gives full values; once an in-between value shows
+    // up the axes are a real stick and nothing is swapped for that controller any more.
+    if(/c216|dual action/i.test(g.id)){
+      if(Math.abs(ax0)>.2&&Math.abs(ax0)<.8||Math.abs(ax1)>.2&&Math.abs(ax1)<.8)FRP.daStick[g.index]=1;
+      if(!FRP.daStick[g.index]&&b.length>15){
+        let bv=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;
+        lx=bv(15)-bv(14);ly=bv(13)-bv(12);
+        b[12]=ax1<-.5;b[13]=ax1>.5;b[14]=ax0<-.5;b[15]=ax0>.5;
+      }
+    }
     let ht=b.map((on,i)=>on?(h[i]||0)+dt:0);
-    let lx=frPadDz(g.axes[0],.15);
-    FRP.slots[s]={g,b,lx,ly:frPadDz(g.axes[1],.15),rx:frPadDz(g.axes[2],.13),ry:frPadDz(g.axes[3],.13),lt:tv(6),rt:tv(7),
+    FRP.slots[s]={g,b,lx,ly,rx:frPadDz(g.axes[2],.13),ry:frPadDz(g.axes[3],.13),lt:tv(6),rt:tv(7),
       steer:Math.sign(lx)*Math.pow(Math.abs(lx),1.35),
       down:i=>b[i]&&!prev[i],up:i=>!b[i]&&!!prev[i],held:(i,sec)=>b[i]&&ht[i]>=sec&&ht[i]-dt<sec};
     FRP.prev[g.index]=b;FRP.hold[g.index]=ht;
@@ -19932,11 +19943,16 @@ function frPadMove(dx,dy){
   let items=frPadItems();if(!items.length)return;
   let cur=FRP.focus&&items.includes(FRP.focus)?FRP.focus:null;
   if(!cur){frPadSetFocus(items.find(e=>e.id===`btn-start-race`)||items[0]);return;}
-  let c=cur.getBoundingClientRect(),cx=c.left+c.width/2,cy=c.top+c.height/2,best=null,bs=1e9;
+  let c=cur.getBoundingClientRect(),best=null,bs=1e9;
+  let gap=(a0,a1,b0,b1)=>Math.max(0,b0-a1,a0-b1);
   for(let e of items){
-    if(e===cur)continue;let r=e.getBoundingClientRect(),ex=r.left+r.width/2,ey=r.top+r.height/2;
-    let along=dx?(ex-cx)*dx:(ey-cy)*dy,perp=dx?Math.abs(ey-cy):Math.abs(ex-cx);
-    if(along<6)continue;let sc=along+perp*2.2;if(sc<bs){bs=sc;best=e;}
+    if(e===cur)continue;let r=e.getBoundingClientRect();
+    // distance from the current button's edge in the pressed direction, and sideways offset (0 when they overlap)
+    let along=dx>0?r.left-c.right:dx<0?c.left-r.right:dy>0?r.top-c.bottom:c.top-r.bottom;
+    if(along<-4)continue;
+    let perp=dx?gap(c.top,c.bottom,r.top,r.bottom):gap(c.left,c.right,r.left,r.right);
+    let mid=dx?Math.abs((r.top+r.bottom)-(c.top+c.bottom))/2:Math.abs((r.left+r.right)-(c.left+c.right))/2;
+    let sc=Math.max(0,along)+perp*3+mid*.05;if(sc<bs){bs=sc;best=e;}
   }
   best&&frPadSetFocus(best);
 }
