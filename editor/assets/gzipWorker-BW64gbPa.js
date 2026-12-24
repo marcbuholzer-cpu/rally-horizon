@@ -1,0 +1,1 @@
+(function(){self.onmessage=async e=>{try{let t=new Blob([e.data]).stream().pipeThrough(new CompressionStream(`gzip`)),n=await new Response(t).arrayBuffer();self.postMessage({data:n},[n])}catch(e){self.postMessage({error:e instanceof Error?e.message:String(e)})}}})();

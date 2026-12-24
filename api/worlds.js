@@ -12,6 +12,7 @@
  *   GET    /api/worlds?kind=freeride   list of published worlds with their file URLs, newest first (public)
  *   POST   /api/worlds                 the same upload handshake, for those four files (editor login needed)
  *   DELETE /api/worlds?freeride=<id>   removes a published world (editor login needed)
+ *   GET    /api/worlds?check=1         { editor, storage }: whether this browser may publish and storage is connected
  *
  * Needs a Blob store with public access connected to the Vercel project (sets BLOB_READ_WRITE_TOKEN).
  */
@@ -78,12 +79,16 @@ async function listFreeride() {
 function failure(res, e) {
   const message = e instanceof Error ? e.message : String(e);
   const missing = !process.env.BLOB_READ_WRITE_TOKEN;
+  console.error('api/worlds:', message);
   json(res, missing ? 503 : 400, { error: missing ? 'Kein Blob-Speicher verbunden (BLOB_READ_WRITE_TOKEN fehlt)' : message });
 }
 
 module.exports = async function handler(req, res) {
   try {
     const query = new URL(req.url, 'http://localhost').searchParams;
+    if (req.method === 'GET' && query.get('check') !== null) {
+      return json(res, 200, { editor: isEditor(req), storage: Boolean(process.env.BLOB_READ_WRITE_TOKEN) });
+    }
     if (req.method === 'GET' && query.get('kind') === 'freeride') {
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=15');
       res.statusCode = 200;
