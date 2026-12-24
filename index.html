@@ -17244,52 +17244,46 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   let driverRig=null,drvParsedRef=null;
   let rifleModel3P=null,rifleModel1P=null; // {root, boltA, boltB, trigger, boltAOrig, boltBOrig, muzzleLocal, ejectLocal}
 
-  function buildPolyHavenRifleInstance(parsed){
+  // ---- KSR-29 bolt-action sniper rifle (rifle + scope meshes, one shared texture set) ----
+  // Model units: muzzle along +X, bore axis at y=0.5875, bolt handle on -Z. It is mirrored across Z so the bolt sits on the
+  // right for a right-handed shooter, scaled to 1.16 m and placed in the rifle frame used everywhere else:
+  // -Z = muzzle forward, +Y = up, +X = right, butt plate at z=+0.62, bore line at y=0.
+  const KSR_S=0.118,KSR_BORE=0.5875,KSR_BUTT=-3.137;
+  let ksrPt=(mx,my,mz)=>new G(-mz*KSR_S,(my-KSR_BORE)*KSR_S,0.62-(mx-KSR_BUTT)*KSR_S);
+  function buildKsrRifleInstance(parsed){
     let {gltf,readAcc,materials}=parsed;
     let rg=new K;
-    let boltA=null,boltB=null,trigger=null;
+    rg.scale.set(KSR_S,KSR_S,-KSR_S);rg.rotation.y=Math.PI/2;rg.position.set(0,-KSR_BORE*KSR_S,0.62+KSR_BUTT*KSR_S);
+    let boltA=new K,boltB=new K,boltPivot=new G(0.465,KSR_BORE,0);
+    boltA.position.copy(boltPivot);rg.add(boltA);rg.add(boltB);
+    let mkMesh=(pos,nrm,uv,idx,mat)=>{let geo=new Or();geo.setAttribute(`position`,new mr(pos,3));geo.setAttribute(`normal`,new mr(nrm,3));geo.setAttribute(`uv`,new mr(uv,2));geo.setIndex(idx);let m=new J(geo,mat);m.castShadow=!0;m.receiveShadow=!0;return m;};
     for(let nd of gltf.nodes){
       if(nd.mesh===void 0)continue;
-      let mDef=gltf.meshes[nd.mesh];
-      let ng=new K;ng.name=nd.name||``;
-      if(nd.translation)ng.position.set(nd.translation[0],nd.translation[1],nd.translation[2]);
-      if(nd.rotation)ng.quaternion.set(nd.rotation[0],nd.rotation[1],nd.rotation[2],nd.rotation[3]);
-      if(nd.scale)ng.scale.set(nd.scale[0],nd.scale[1],nd.scale[2]);
-      for(let pr of mDef.primitives){
-        let geo=new Or();
-        geo.setAttribute(`position`,new mr(new Float32Array(readAcc(pr.attributes.POSITION)),3));
-        if(pr.attributes.NORMAL!==void 0)geo.setAttribute(`normal`,new mr(new Float32Array(readAcc(pr.attributes.NORMAL)),3));
-        if(pr.attributes.TEXCOORD_0!==void 0)geo.setAttribute(`uv`,new mr(new Float32Array(readAcc(pr.attributes.TEXCOORD_0)),2));
-        if(pr.indices!==void 0)geo.setIndex(Array.from(readAcc(pr.indices)));
-        if(pr.attributes.NORMAL===void 0)geo.computeVertexNormals();
-        let mat=materials[pr.material]||new Z({color:0x444444});
-        let msh=new J(geo,mat);msh.castShadow=!0;msh.receiveShadow=!0;ng.add(msh);
-      }
-      if(nd.name===`bolt_action_rifle_7_62_bolt_a`)boltA=ng;
-      if(nd.name===`bolt_action_rifle_7_62_bolt_b`)boltB=ng;
-      if(nd.name===`bolt_action_rifle_7_62_trigger`)trigger=ng;
-      // Hide static chambered bullet inside receiver until bolt opens
-      if(nd.name===`bolt_action_rifle_7_62_bullet_54mm`)ng.visible=!1;
-      rg.add(ng);
+      let pr=gltf.meshes[nd.mesh].primitives[0],mat=materials[pr.material]||new Z({color:0x333333});
+      let P=new Float32Array(readAcc(pr.attributes.POSITION)),N=new Float32Array(readAcc(pr.attributes.NORMAL)),U=new Float32Array(readAcc(pr.attributes.TEXCOORD_0)),I=Array.from(readAcc(pr.indices));
+      if(nd.name===`ksr29_scope`){let m=mkMesh(P,N,U,I,mat);m.position.set(0,1.37,0);rg.add(m);continue;}
+      // split the bolt handle off so it can lift and pull back
+      let inB=v=>{let x=P[v*3],y=P[v*3+1],z=P[v*3+2];return x>=0.36&&x<=0.58&&y>=0.48&&y<=0.72&&z<-0.085;};
+      let body=[],bolt=[];
+      for(let t=0;t<I.length;t+=3)(inB(I[t])&&inB(I[t+1])&&inB(I[t+2])?bolt:body).push(I[t],I[t+1],I[t+2]);
+      rg.add(mkMesh(P,N,U,body,mat));
+      let bp=new Float32Array(P);for(let v=0;v<bp.length;v+=3){bp[v]-=boltPivot.x;bp[v+1]-=boltPivot.y;bp[v+2]-=boltPivot.z;}
+      boltA.add(mkMesh(bp,N,U,bolt,mat));
     }
-    // Normalize Poly Haven rifle orientation:
-    // Original Poly Haven rifle points along +X (buttstock at x=-0.63, muzzle tip at x=+0.60, receiver center ~x=-0.15, y=0).
-    // Wrap inside `orientGrp` so local -Z = MUZZLE FORWARD, +Y = UP, +X = RIGHT!
-    let orientGrp=new K;
-    rg.rotation.y=Math.PI/2; // +X -> -Z (muzzle points straight forward along -Z!)
-    rg.position.set(0,0,0.12);
-    orientGrp.add(rg);
+    let orientGrp=new K;orientGrp.add(rg);
     return{
-      root:orientGrp,
-      inner:rg,
-      boltA,boltB,trigger,
-      boltAOrigPos:boltA?boltA.position.clone():new G,
-      boltBOrigPos:boltB?boltB.position.clone():new G,
-      boltAOrigRot:boltA?boltA.rotation.clone():new cn,
-      muzzleLocal:new G(0,0.042,-0.476),
-      ejectLocal:new G(0.038,0.052,0.34)
+      root:orientGrp,inner:rg,
+      boltA,boltB,trigger:null,
+      boltAOrigPos:boltA.position.clone(),boltBOrigPos:boltB.position.clone(),boltAOrigRot:boltA.rotation.clone(),
+      boltTravel:0.105/KSR_S,boltLiftSign:-1,
+      muzzleLocal:ksrPt(6.675,KSR_BORE,0),
+      ejectLocal:ksrPt(0.2,0.75,-0.2)
     };
   }
+  // Hand targets (wrist joints) on this rifle, in the rifle frame:
+  // right hand behind the pistol grip (fingers wrap it, index finger on the trigger), left hand under the forend,
+  // right hand on the bolt handle while cycling
+  const KSR_GRIP=ksrPt(-0.55,-0.1,-0.15),KSR_FORE=ksrPt(1.5,-0.4,0.12),KSR_BOLT=ksrPt(0.2,0.45,-0.55);
 
   // ---- Zombie body: an ordinary human shape (shirt, trousers, shoes, bare skin) skinned to the player's skeleton ----
   // Built in the GLB mesh space (cm, +Z up, +Y forward) from the bind pose, so the same clips, IK and poses drive it.
@@ -17807,12 +17801,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
-  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/bolt_action_rifle_7_62.glb`)])
+  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/ksr29_rifle.glb`)])
     .then(([drvParsed,rifParsed])=>{
       drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed);
       applySuitColor();
-      rifleModel3P=buildPolyHavenRifleInstance(rifParsed);
-      rifleModel1P=buildPolyHavenRifleInstance(rifParsed);
+      rifleModel3P=buildKsrRifleInstance(rifParsed);
+      rifleModel1P=buildKsrRifleInstance(rifParsed);
       rifleDrawPivot.add(rifleModel3P.root);
       rifleDrawPivot.position.set(0.078,1.366,0.207);
       rifleDrawPivot.quaternion.set(0.321,-0.6058,0.3408,0.6433);
@@ -17851,9 +17845,13 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   // Helper: realistic driver-side door waypoints (standPos sits cleanly BEHIND the 69° open door swing so driver NEVER clips the door!)
   // Aiming up or down like a person: shoulder, cheek and rifle stay together and the upper body tilts at the lower
   // spine (78 % of the aim, at most 46° down and 32° up); the rifle adds the rest itself, about the butt at the shoulder.
+  // Shooting stance: butt in the right shoulder pocket, upper body bladed (left shoulder forward) so the left hand
+  // reaches the forend, head turned back to the front and tilted onto the stock so the right eye sits behind the scope
+  const AIM_X=0.09,AIM_Y=1.43,AIM_Z=-0.655,AIM_TWIST=-0.55,AIM_HEAD=[0.15,-0.1,0.4];
+  function aimTorsoPose(b,base){let p=Object.assign({},base||{});p.spine=[0,AIM_TWIST*b,0];p.head=AIM_HEAD.map(v=>v*b);return p;}
   function aimRiflePose(recoil,aimPitch){
     let p=Et.clamp(aimPitch,-1.05,1.05),body=Et.clamp(p*0.78,-0.8,0.55),rest=Et.clamp(p-body,-0.35,0.35);
-    let pos=new G(0.155,1.455,-0.675+recoil*0.07),quat=new Dt().setFromEuler(new cn(recoil*0.065,0.03,0,`YXZ`));
+    let pos=new G(AIM_X,AIM_Y,AIM_Z+recoil*0.07),quat=new Dt().setFromEuler(new cn(recoil*0.065,0.03,0,`YXZ`));
     let butt=new G(0,0,0.62).applyQuaternion(quat).add(pos),qR=new Dt().setFromAxisAngle(new G(1,0,0),rest);
     pos.sub(butt).applyQuaternion(qR).add(butt);quat.premultiply(qR);
     let piv=(driverRig&&driverRig.getJointLocal&&driverRig.getJointLocal(4))||new G(0,1.05,0);
@@ -18817,9 +18815,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     function animateRifleParts(rif){
       if(!rif)return;
       if(rif.boltA&&rif.boltB){
-        rif.boltA.position.copy(rif.boltAOrigPos);rif.boltA.position.x-=boltPull*0.105;
-        rif.boltA.rotation.copy(rif.boltAOrigRot);rif.boltA.rotation.x=-boltLift*1.12;
-        rif.boltB.position.copy(rif.boltBOrigPos);rif.boltB.position.x-=boltPull*0.105;
+        rif.boltA.position.copy(rif.boltAOrigPos);rif.boltA.position.x-=boltPull*(rif.boltTravel||0.105);
+        rif.boltA.rotation.copy(rif.boltAOrigRot);rif.boltA.rotation.x=-boltLift*1.12*(rif.boltLiftSign||1);
+        rif.boltB.position.copy(rif.boltBOrigPos);rif.boltB.position.x-=boltPull*(rif.boltTravel||0.105);
       }
       if(rif.trigger)rif.trigger.rotation.z=st.recoil*0.28;
     }
@@ -18858,15 +18856,16 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     let ikCfg={pose:st.mode===`foot`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
-      let rGripLoc=new G(0.016,-0.056,0.455);
-      let rBoltLoc=new G(0.044,0.045,0.34+boltPull*0.105);
+      let rGripLoc=KSR_GRIP.clone();
+      let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
       let rLoc=rGripLoc.lerp(rBoltLoc,boltLift);
-      let lForeLoc=new G(-0.016,-0.026,0.16);
+      let lForeLoc=KSR_FORE.clone();
       ikCfg.rHand=rLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.lHand=lForeLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.rPole=aimPose.tilt(new G(0.44,1.12,-0.06));
       ikCfg.lPole=aimPose.tilt(new G(-0.10,1.06,-0.36));
       ikCfg.aimBodyPitch=aimPose.bodyPitch*aimBlend;ikCfg.aimRestPitch=aimPose.restPitch;
+      if(st.mode===`foot`&&!st.ladder)ikCfg.pose=aimTorsoPose(aimBlend,ikCfg.pose);
     }
 
     st.idleT=(st.idleT||0)+dt;
@@ -18901,7 +18900,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
             let drawDrop=(1-st.rifleT)*0.35;
             fpRifleGroup.position.copy(eyePos);
             fpRifleGroup.quaternion.copy(cam.quaternion);
-            rifleModel1P.root.position.set(0.115+swayX,-0.165-drawDrop-swayY,-0.68+st.recoil*0.065);
+            rifleModel1P.root.position.set(0.16+swayX,-0.215-drawDrop-swayY,-0.64+st.recoil*0.065);
             rifleModel1P.root.rotation.set(st.recoil*0.085,-0.025,0);
           }
         }
@@ -19047,9 +19046,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     }
     if(rifleModel3P){
       if(rifleModel3P.boltA&&rifleModel3P.boltB){
-        rifleModel3P.boltA.position.copy(rifleModel3P.boltAOrigPos);rifleModel3P.boltA.position.x-=boltPull*0.105;
-        rifleModel3P.boltA.rotation.copy(rifleModel3P.boltAOrigRot);rifleModel3P.boltA.rotation.x=-boltLift*1.12;
-        rifleModel3P.boltB.position.copy(rifleModel3P.boltBOrigPos);rifleModel3P.boltB.position.x-=boltPull*0.105;
+        rifleModel3P.boltA.position.copy(rifleModel3P.boltAOrigPos);rifleModel3P.boltA.position.x-=boltPull*(rifleModel3P.boltTravel||0.105);
+        rifleModel3P.boltA.rotation.copy(rifleModel3P.boltAOrigRot);rifleModel3P.boltA.rotation.x=-boltLift*1.12*(rifleModel3P.boltLiftSign||1);
+        rifleModel3P.boltB.position.copy(rifleModel3P.boltBOrigPos);rifleModel3P.boltB.position.x-=boltPull*(rifleModel3P.boltTravel||0.105);
       }
       if(rifleModel3P.trigger)rifleModel3P.trigger.rotation.z=st.recoil*0.28;
     }
@@ -19086,15 +19085,16 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     let ikCfg={duckBlend:0,doorReach:0,doorUseRight:!1,doorTarget:null,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
-      let rGripLoc=new G(0.016,-0.056,0.455);
-      let rBoltLoc=new G(0.044,0.045,0.34+boltPull*0.105);
+      let rGripLoc=KSR_GRIP.clone();
+      let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
       let rLoc=rGripLoc.lerp(rBoltLoc,boltLift);
-      let lForeLoc=new G(-0.016,-0.026,0.16);
+      let lForeLoc=KSR_FORE.clone();
       ikCfg.rHand=rLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.lHand=lForeLoc.applyQuaternion(aimQuat).add(aimPos);
       ikCfg.rPole=aimPose.tilt(new G(0.44,1.12,-0.06));
       ikCfg.lPole=aimPose.tilt(new G(-0.10,1.06,-0.36));
       ikCfg.aimBodyPitch=aimPose.bodyPitch*aimBlend;ikCfg.aimRestPitch=aimPose.restPitch;
+      ikCfg.pose=aimTorsoPose(aimBlend,null);
     }
 
     st.idleT=(st.idleT||0)+dt;
