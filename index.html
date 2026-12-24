@@ -17283,7 +17283,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   // Hand targets (wrist joints) on this rifle, in the rifle frame:
   // right hand behind the pistol grip (fingers wrap it, index finger on the trigger), left hand under the forend,
   // right hand on the bolt handle while cycling
-  const KSR_GRIP=ksrPt(-0.55,-0.1,-0.15),KSR_FORE=ksrPt(1.5,-0.4,0.12),KSR_BOLT=ksrPt(0.2,0.45,-0.55);
+  const KSR_GRIP=ksrPt(-0.55,-0.1,-0.15),KSR_FORE=ksrPt(1.05,-0.4,0.12),KSR_BOLT=ksrPt(0.2,0.45,-0.55);
 
   // ---- Zombie body: an ordinary human shape (shirt, trousers, shoes, bare skin) skinned to the player's skeleton ----
   // Built in the GLB mesh space (cm, +Z up, +Y forward) from the bind pose, so the same clips, IK and poses drive it.
@@ -17518,6 +17518,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     let qIdleFix=new Dt().setFromAxisAngle(new G(0,0,1),0.756);
     // Finger bone IDs for curling hands naturally around rifle grip & wooden forend!
     let rFingerIds=[42,43,44,46,47,48,50,51,52,54,55,56];
+    // spine, neck, head, shoulders and arms (both sides)
+    const UPPER_BODY=new Set([4,5,6,7,8,10,11,12,13,34,35,36,37]);
     let lFingerIds=[18,19,20,22,23,24,26,27,28,30,31,32];
 
     function sampleTrack(tr,t){
@@ -17625,6 +17627,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         evalClipNode(clipIdle,i,it,nd.curT,nd.curR);
         // Cancel Soldier.glb Idle's -43.3° sideways stance twist so driver ALWAYS faces straight forward!
         if(i===3)nd.curR.premultiply(qIdleFix);
+        (nd.idleR||(nd.idleR=new Dt)).copy(nd.curR);
         if(moveBlend>0.01){
           tmpV3.copy(nd.curT);tmpQ3.copy(nd.curR);
           let hasW=evalClipNode(clipWalk,i,wt,tmpV3,tmpQ3);
@@ -17637,9 +17640,25 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           }
           if(hasW){
             nd.curT.lerp(tmpV3,moveBlend);
-            nd.curR.slerp(tmpQ3,moveBlend);
+            // while aiming only the legs walk: the upper body keeps its idle pose so both hands stay on the rifle
+            nd.curR.slerp(tmpQ3,UPPER_BODY.has(i)?moveBlend*(1-aimBlend):moveBlend);
           }
         }
+      }
+      if(aimBlend>0.01&&moveBlend>0.01&&nodes[4]){
+        // the hips still sway with the steps: take that sway back out above the hips
+        tmpQ.copy(nodes[3].curR).invert().multiply(nodes[3].idleR);
+        tmpQ2.copy(tmpQ).multiply(nodes[4].curR);
+        nodes[4].curR.slerp(tmpQ2,aimBlend);
+      }
+      // Sprint: longer strides (bigger hip and knee swing, higher knee lift), strong arm drive, body leaning into the run
+      let spr=(ikCfg&&ikCfg.sprint)||0;
+      if(spr>0.01&&moveBlend>0.01){
+        let amp=1+0.55*spr;
+        for(let k of [58,59,63,64]){let nd=nodes[k];if(nd){tmpQ.slerpQuaternions(nd.idleR,nd.curR,amp);nd.curR.copy(tmpQ);}}
+        if(aimBlend<0.5)for(let k of [35,36,11,12]){let nd=nodes[k];if(nd){tmpQ.slerpQuaternions(nd.idleR,nd.curR,1+0.35*spr);nd.curR.copy(tmpQ);}}
+        tmpQ.setFromEuler(tmpE.set(0.2*spr,0,0));nodes[4].curR.multiply(tmpQ);
+        tmpQ.setFromEuler(tmpE.set(-0.14*spr,0,0));nodes[7].curR.multiply(tmpQ);
       }
 
       // 2. Jump / Airborne athletic leg tuck!
@@ -17849,6 +17868,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   // reaches the forend, head turned back to the front and tilted onto the stock so the right eye sits behind the scope
   const AIM_X=0.09,AIM_Y=1.43,AIM_Z=-0.655,AIM_TWIST=-0.55,AIM_HEAD=[0.15,-0.1,0.4];
   function aimTorsoPose(b,base){let p=Object.assign({},base||{});p.spine=[0,AIM_TWIST*b,0];p.head=AIM_HEAD.map(v=>v*b);return p;}
+  // gait cycles per second: walking and jogging as before, faster running lengthens the stride instead
+  function gaitRate(v){return v<=6?v*0.24:1.44+(v-6)*0.1;}
   function aimRiflePose(recoil,aimPitch){
     let p=Et.clamp(aimPitch,-1.05,1.05),body=Et.clamp(p*0.78,-0.8,0.55),rest=Et.clamp(p-body,-0.35,0.35);
     let pos=new G(AIM_X,AIM_Y,AIM_Z+recoil*0.07),quat=new Dt().setFromEuler(new cn(recoil*0.065,0.03,0,`YXZ`));
@@ -18779,9 +18800,10 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let targetRunB=st.grounded?Et.clamp((hSpd-4.5)/3.4,0,1):0;
       st.moveBlend+=(targetMoveB-st.moveBlend)*Math.min(1,dt*10);
       st.runBlend=((st.runBlend||0)+(targetRunB-(st.runBlend||0))*Math.min(1,dt*10));
+      st.sprintAmt=(st.sprintAmt||0)+((st.grounded?Et.clamp((hSpd-6.5)/4.5,0,1):0)-(st.sprintAmt||0))*Math.min(1,dt*8);
       st.airBlend+=((st.grounded?0:1)-st.airBlend)*Math.min(1,dt*10);
       if(st.grounded&&hSpd>0.55){
-        let stepRate=hSpd*0.24;
+        let stepRate=gaitRate(hSpd);
         st.walkPhase+=dt*stepRate;
         st.stepAccum+=dt*stepRate*2.0;
         if(st.stepAccum>=1.0){st.stepAccum-=1.0;audioFx.playFootstep&&audioFx.playFootstep(!gNow.onRoad);}
@@ -18854,7 +18876,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       }
     }
 
-    let ikCfg={pose:st.mode===`foot`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
+    let ikCfg={sprint:st.mode===`foot`?(st.sprintAmt||0):0,pose:st.mode===`foot`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
       let rGripLoc=KSR_GRIP.clone();
       let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
@@ -19006,7 +19028,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     st.moveBlend+=(targetMoveB-st.moveBlend)*Math.min(1,dt*10);
     st.runBlend=((st.runBlend||0)+(targetRunB-(st.runBlend||0))*Math.min(1,dt*10));
     st.airBlend+=((st.grounded||st.dead?0:1)-st.airBlend)*Math.min(1,dt*10);
-    if(st.grounded&&!st.dead&&hSpd>0.55)st.walkPhase+=dt*(hSpd*0.24);
+    if(st.grounded&&!st.dead&&hSpd>0.55)st.walkPhase+=dt*gaitRate(hSpd);
+    st.sprintAmt=st.grounded&&!st.dead?Et.clamp((hSpd-6.5)/4.5,0,1):0;
 
     let rfStates=[`back`,`drawing`,`aim`,`holstering`];
     let rfIdx=Number.isFinite(r.rfst)?r.rfst:(r.aim?2:0);
@@ -19083,7 +19106,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       }
     }
 
-    let ikCfg={duckBlend:0,doorReach:0,doorUseRight:!1,doorTarget:null,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
+    let ikCfg={sprint:st.sprintAmt||0,duckBlend:0,doorReach:0,doorUseRight:!1,doorTarget:null,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
       let rGripLoc=KSR_GRIP.clone();
       let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
