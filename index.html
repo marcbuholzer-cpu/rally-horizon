@@ -13557,12 +13557,12 @@ function buildGraveCrypt(grp,sampleTerrainHeight,glbRoot,data){
 // GRAVE CRYPT GAMEPLAY: darkness down there, flashlight (Y), creepy sounds & zombies (2 shots each)
 // =================================================================================================
 // ---- Fog bank (original Free World GLB): every 7 minutes a bank of ground fog rolls in from the sea and the valleys,
-// lies there for a while and lifts again. A layer of fog (full density up to its top, thinning out above it over
+// lies there and lifts again, a minute in all. A layer of fog (full density up to its top, thinning out above it over
 // FR_FOG_H) that drifts in the wind: every material's fog (fog chunks above) and a veil over the sky (sky dome, sun
 // and clouds draw no fog) look through the same layer, so hills rise out of it and from up high it is a sea of fog.
 // The light under it is dim and flat: the sun reaches through what fog lies above the eye. All players see it at the
 // same time: the clock is the wall clock.
-const FR_FOG_PERIOD=420,FR_FOG_RISE=50,FR_FOG_HOLD=80,FR_FOG_FALL=45,FR_FOG_DENSITY=.075,FR_FOG_TOP=46,FR_FOG_H=14;
+const FR_FOG_PERIOD=420,FR_FOG_RISE=12,FR_FOG_HOLD=38,FR_FOG_FALL=10,FR_FOG_DENSITY=.075,FR_FOG_TOP=46,FR_FOG_H=14;
 function frFogOD(ay,by,L,top,H){let ha=Math.max(ay-top,0),hb=Math.max(by-top,0),dh=hb-ha;return L*(Math.abs(dh)>.01?H*(Math.exp(-ha/H)-Math.exp(-hb/H))/dh:Math.exp(-ha/H));}
 function frFogPhase(){let U=globalThis.__frFogU;return((Date.now()/1000+(U.shift||0))%FR_FOG_PERIOD+FR_FOG_PERIOD)%FR_FOG_PERIOD;}
 // 0..1: how far the bank has come in, at this second of the 7 minute cycle
@@ -23596,11 +23596,21 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
   const me=()=>{const a=auth();const u=a&&a.currentUser?a.currentUser():null;return u&&u.username?u.username:``;};
   const SEEN_KEY=`rh_chat_seen`,PW_KEY=`rh_chat_key`;
   const pwForm=$(`rh-chat-pw`),pwInput=$(`rh-chat-pw-input`),pwOk=$(`rh-chat-pw-ok`);
-  // Chat password (checked by the server on every request), remembered in this browser once it worked
-  let chatKey=(()=>{try{return localStorage.getItem(PW_KEY)||``;}catch{return ``;}})();
+  // Chat password (checked by the server on every request), remembered only for this tab while it is open: closing the
+  // tab forgets it (sessionStorage), and so does a tab the browser restores after it was shut down (its last sign of
+  // life is older than 10 minutes; an open tab renews it every 30 s and when it is hidden or left)
+  const ALIVE_KEY=`rh_chat_alive`;
+  try{localStorage.removeItem(PW_KEY);}catch{}
+  let chatKey=(()=>{try{
+    let alive=Number(sessionStorage.getItem(ALIVE_KEY))||0;
+    if(Date.now()-alive>6e5)sessionStorage.removeItem(PW_KEY);
+    return sessionStorage.getItem(PW_KEY)||``;
+  }catch{return ``;}})();
+  const alive=()=>{try{sessionStorage.setItem(ALIVE_KEY,String(Date.now()));}catch{}};
+  alive();setInterval(alive,3e4);addEventListener(`pagehide`,alive);document.addEventListener(`visibilitychange`,alive);
   const keyHeader=k=>({'X-Chat-Key':encodeURIComponent(k)});
   function lockChat(wrong){
-    chatKey=``;try{localStorage.removeItem(PW_KEY);}catch{}
+    chatKey=``;try{sessionStorage.removeItem(PW_KEY);}catch{}
     msgs=[];lastId=0;loaded=!1;dot.hidden=!0;syncAuth();render();
     err.textContent=wrong?t(`chatPwWrong`):``;err.dataset.kind=``;
   }
@@ -23680,7 +23690,7 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
       const j=await r.json().catch(()=>null);
       if(r.status===403){err.textContent=t(`chatPwWrong`);pwInput.select();}
       else if(r.ok&&j&&j.ok){
-        chatKey=k;try{localStorage.setItem(PW_KEY,k);}catch{}
+        chatKey=k;try{sessionStorage.setItem(PW_KEY,k);}catch{}
         pwInput.value=``;msgs=[];lastId=0;addMessages(j.messages);loaded=!0;render.done=!1;
         syncAuth();render();markSeen();if(!form.hidden&&!matchMedia(`(pointer:coarse)`).matches)input.focus();
       }else err.textContent=t(`chatOffline`);

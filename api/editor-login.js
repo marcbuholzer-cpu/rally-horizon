@@ -1,6 +1,6 @@
 // POST /api/editor-login { password }  -> sets the editor cookie (see _editorAuth.js)
 // POST /api/editor-login { logout: true } -> removes it
-const { COOKIE, MAX_AGE_S, editorToken, same, sendJson, readJsonBody } = require('./_editorAuth');
+const { COOKIE, editorToken, same, sendJson, readJsonBody } = require('./_editorAuth');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
@@ -17,6 +17,7 @@ module.exports = async function handler(req, res) {
   if (!same(String((body && body.password) || ''), password)) {
     return sendJson(res, 401, { ok: false, error: 'Falsches Passwort' });
   }
-  res.setHeader('Set-Cookie', `${COOKIE}=${editorToken(password)}; ${secure}; Max-Age=${MAX_AGE_S}`);
+  // A session cookie: gone when the browser closes (the editor page also signs out a closed or restored tab)
+  res.setHeader('Set-Cookie', `${COOKIE}=${editorToken(password)}; ${secure}`);
   return sendJson(res, 200, { ok: true });
 };

@@ -62,6 +62,8 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
+        // the editor counts this tab as signed in (see the editor's session guard)
+        try { sessionStorage.setItem('fw_editor_alive', String(Date.now())); } catch {}
         location.href = target === '/editor' ? '/editor/' : target;
         return;
       }

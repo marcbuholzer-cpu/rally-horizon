@@ -1,11 +1,10 @@
 // Editor access: the password lives only in the environment variable EDITOR_PASSWORD. After a correct login the
-// browser holds an HttpOnly cookie with an HMAC of a fixed text under that password; middleware.js and the
-// world storage check it. Changing the password signs everyone out.
+// browser holds an HttpOnly session cookie with an HMAC of a fixed text under that password; middleware.js and the
+// world storage check it. The editor page itself asks again in every new or restored tab (web/src/editorSession.ts). Changing the password signs everyone out.
 const crypto = require('crypto');
 
 const COOKIE = 'fw_editor';
 const MESSAGE = 'free-world-editor-v1';
-const MAX_AGE_S = 30 * 24 * 3600;
 
 function editorToken(password) {
   return crypto.createHmac('sha256', password).update(MESSAGE).digest('hex');
@@ -58,4 +57,4 @@ async function readJsonBody(req) {
   }
 }
 
-module.exports = { COOKIE, MAX_AGE_S, editorToken, same, isEditor, sendJson, readJsonBody };
+module.exports = { COOKIE, editorToken, same, isEditor, sendJson, readJsonBody };
