@@ -44,7 +44,7 @@ module.exports = async function handler(req, res) {
       if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
       const [rows, totalAccounts] = await Promise.all([
         sql`
-          SELECT user_key, username, races
+          SELECT user_key, username, races, play_seconds
           FROM rh_users
           WHERE user_key = ${claims.key}
           LIMIT 1
@@ -55,7 +55,7 @@ module.exports = async function handler(req, res) {
       const u = rows[0];
       return sendJson(res, 200, {
         ok: true,
-        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
+        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0, playSeconds: Number(u.play_seconds) || 0 },
         totalAccounts,
       });
     }
@@ -69,6 +69,25 @@ module.exports = async function handler(req, res) {
 
     const key = username.toLowerCase();
 
+    if (action === 'playtime') {
+      // adds the seconds the game counted, but never more than the real time since the last report
+      const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
+      if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      const want = Math.max(0, Math.min(3600, Math.floor(Number(body.seconds) || 0)));
+      const rows = await sql`
+        UPDATE rh_users
+        SET play_seconds = play_seconds + LEAST(
+              ${want}::int,
+              COALESCE(EXTRACT(EPOCH FROM (NOW() - play_updated_at))::int + 15, ${want}::int)
+            ),
+            play_updated_at = NOW()
+        WHERE user_key = ${claims.key}
+        RETURNING play_seconds
+      `;
+      if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      return sendJson(res, 200, { ok: true, playSeconds: Number(rows[0].play_seconds) || 0 });
+    }
+
     if (action === 'register') {
       if (password.length < 4 || password.length > 64) {
         return sendJson(res, 400, { ok: false, errKey: 'authErrShortPass' });
@@ -79,7 +98,7 @@ module.exports = async function handler(req, res) {
         INSERT INTO rh_users (user_key, username, salt, pass_hash)
         VALUES (${key}, ${username}, ${salt}, ${passHash})
         ON CONFLICT (user_key) DO NOTHING
-        RETURNING user_key, username, races
+        RETURNING user_key, username, races, play_seconds
       `;
       if (!inserted.length) {
         return sendJson(res, 409, { ok: false, errKey: 'authErrTaken' });
@@ -89,7 +108,7 @@ module.exports = async function handler(req, res) {
       const token = signToken(u.user_key, u.username);
       return sendJson(res, 201, {
         ok: true,
-        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
+        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0, playSeconds: Number(u.play_seconds) || 0 },
         token,
         totalAccounts,
       });
@@ -101,7 +120,7 @@ module.exports = async function handler(req, res) {
       }
       const [rows, totalAccounts] = await Promise.all([
         sql`
-          SELECT user_key, username, salt, pass_hash, races
+          SELECT user_key, username, salt, pass_hash, races, play_seconds
           FROM rh_users
           WHERE user_key = ${key}
           LIMIT 1
@@ -118,7 +137,7 @@ module.exports = async function handler(req, res) {
       const token = signToken(u.user_key, u.username);
       return sendJson(res, 200, {
         ok: true,
-        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0 },
+        user: { key: u.user_key, username: u.username, races: Number(u.races) || 0, playSeconds: Number(u.play_seconds) || 0 },
         token,
         totalAccounts,
       });
