@@ -12129,6 +12129,46 @@ let _fwGlbDataCache=null;
 // the asphalt (road edges, junctions). Every terrain triangle that touches a road surface gets its three corners lowered
 // to just under the lowest road surface in its footprint, so it lies wholly under the road; the ground elsewhere stays
 // as built. The physics height grid (bilinear cells) is treated the same way. Returns the number of lowered vertices.
+// Nearest hit of a ray on a car's visible meshes (bullet holes and helpers left out): {distance,point,face,object} or null
+function carMeshHit(root,o,d,far){
+  let rc={ray:new ai(o.clone(),d.clone()),near:0,far,camera:null,params:{Mesh:{},Line:{threshold:0},Points:{threshold:0},LOD:{},Sprite:{}},layers:{test:()=>!0}},hits=[];
+  root.updateMatrixWorld(!0);
+  root.traverseVisible(m=>{if(!m.isMesh||m.isInstancedMesh||m.userData.noHit||!m.geometry||!m.geometry.attributes.position)return;let mt=Array.isArray(m.material)?m.material[0]:m.material;if(!mt||mt.blending===2||mt.transparent&&mt.opacity<0.2||mt.colorWrite===!1)return;m.raycast(rc,hits);});
+  let best=null;for(let h of hits)if(!best||h.distance<best.distance)best=h;
+  return best;
+}
+// Where roads lie on the ground: a 0.5 m raster over the world (1 = road surface, its verge included), from the
+// driving surfaces of the road meshes that lie on the ground (not viaduct decks high above it)
+function roadGrassMask(roadRoot,groundAt,WORLD_SIZE){
+  const C=0.5,H=WORLD_SIZE*0.5,N=Math.ceil(WORLD_SIZE/C)+1,m=new Uint8Array(N*N);
+  if(!roadRoot)return{mask:m,n:N};
+  roadRoot.updateWorldMatrix(!0,!0);
+  let a=new G,b=new G,c=new G;
+  roadRoot.traverse(o=>{
+    if(!o.isMesh||o.isInstancedMesh)return;
+    let pos=o.geometry.attributes.position,idx=o.geometry.index,n=idx?idx.count:pos.count;
+    for(let t=0;t+2<n;t+=3){
+      a.fromBufferAttribute(pos,idx?idx.getX(t):t).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos,idx?idx.getX(t+1):t+1).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(pos,idx?idx.getX(t+2):t+2).applyMatrix4(o.matrixWorld);
+      let ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+      let ny=uz*vx-ux*vz,nl=Math.hypot(uy*vz-uz*vy,ny,ux*vy-uy*vx);
+      if(nl<1e-9||Math.abs(ny)/nl<0.6)continue;
+      let cx=(a.x+b.x+c.x)/3,cz=(a.z+b.z+c.z)/3;
+      if(Math.min(a.y,b.y,c.y)-groundAt(cx,cz)>2.5)continue;
+      let x0=Math.max(0,Math.floor((Math.min(a.x,b.x,c.x)+H)/C)),x1=Math.min(N-1,Math.ceil((Math.max(a.x,b.x,c.x)+H)/C));
+      let z0=Math.max(0,Math.floor((Math.min(a.z,b.z,c.z)+H)/C)),z1=Math.min(N-1,Math.ceil((Math.max(a.z,b.z,c.z)+H)/C));
+      for(let iz=z0;iz<=z1;iz++)for(let ix=x0;ix<=x1;ix++){
+        let px=ix*C-H-a.x,pz=iz*C-H-a.z,u=(px*vz-pz*vx)/(-ny),v=(ux*pz-uz*px)/(-ny);
+        if(u>=-0.02&&v>=-0.02&&u+v<=1.02)m[iz*N+ix]=255;
+      }
+    }
+  });
+  // One cell more all round: no blade leans in from the edge
+  let d=m.slice();
+  for(let iz=1;iz<N-1;iz++)for(let ix=1;ix<N-1;ix++){let k=iz*N+ix;if(m[k]||m[k-1]||m[k+1]||m[k-N]||m[k+N])d[k]=255;}
+  return{mask:d,n:N};
+}
 function carveTerrainUnderRoads(roadRoot,terrains,heights,hRes,WORLD_SIZE){
   if(!roadRoot||!terrains.length)return 0;
   // With the parents' transforms (a quantized mesh carries its scale on its node)
@@ -14080,12 +14120,13 @@ function createBunkerGameplay(scene,humSys,audioFx){
 // from the cars, and grow out of the ground towards the viewer. Blade shape, wind and lighting follow SimonDev's
 // "Quick_Grass" (MIT, https://github.com/simondevyoutube/Quick_Grass), as the editor does.
 // =================================================================================================
-function createFwGrass(grp,heights,hRes,worldSize,seaLevel,mask,maskRes){
+function createFwGrass(grp,heights,hRes,worldSize,seaLevel,mask,maskRes,road){
   const PATCH=8,MAXP=4096,B_HIGH=3600,B_LOW=640,MAXD=110,LODD=26;
   let ht=new bi(heights,hRes,hRes,1028,1015);ht.minFilter=ht.magFilter=1003;ht.needsUpdate=!0;
   let mt=new bi(mask,maskRes,maskRes,1028,1009);mt.minFilter=mt.magFilter=1006;mt.needsUpdate=!0;
+  let rt=new bi(road.mask,road.n,road.n,1028,1009);rt.minFilter=rt.magFilter=1006;rt.unpackAlignment=1;rt.needsUpdate=!0;
   const COMMON=`
-uniform sampler2D uH;uniform sampler2D uMask;uniform float uRes;uniform float uWS;
+uniform sampler2D uH;uniform sampler2D uMask;uniform sampler2D uRoad;uniform float uRes;uniform float uWS;
 float gridH(vec2 xz){float m=uRes-1.0;vec2 tc=clamp((xz/uWS+0.5)*m,vec2(0.0),vec2(m));vec2 i0=min(floor(tc),vec2(m-1.0));vec2 f=tc-i0;ivec2 a=ivec2(i0);
   float h10=texelFetch(uH,a+ivec2(1,0),0).r,h01=texelFetch(uH,a+ivec2(0,1),0).r;
   if(f.x+f.y<=1.0){float h00=texelFetch(uH,a,0).r;return h00+(h10-h00)*f.x+(h01-h00)*f.y;}
@@ -14115,6 +14156,8 @@ void main(){
   vec3 root=vec3(xz.x,gridH(xz),xz.y);
   float e=uWS/(uRes-1.0);vec3 gN=normalize(vec3(gridH(xz-vec2(e,0.0))-gridH(xz+vec2(e,0.0)),2.0*e,gridH(xz-vec2(0.0,e))-gridH(xz+vec2(0.0,e))));
   float gw=texture2D(uMask,clamp(xz/uWS+0.5,0.0,1.0)).r;
+  // Never on a road or its verge
+  if(texture2D(uRoad,clamp(xz/uWS+0.5,0.0,1.0)).r>0.02)gw=0.0;
   float dist=distance(cameraPosition,root);
   float allowed=smoothstep(h.w*0.7+0.15,h.w*0.7+0.3,gw)*smoothstep(0.74,0.84,gN.y)*smoothstep(uSea+0.3,uSea+1.2,root.y);
   float lowA=mix(smoothstep(uLodD*0.55,uLodD,dist),1.0,uIsLow);
@@ -14171,7 +14214,7 @@ void main(){
   function bladeGeo(seg){let n=(seg+1)*2,vi=new Float32Array(n);for(let i=0;i<n;i++)vi[i]=i;let idx=[];for(let i=0;i<seg;i++){let v=i*2;idx.push(v,v+1,v+2,v+2,v+1,v+3);}
     let g=new Or;g.setAttribute(`position`,new mr(new Float32Array(n*3),3));g.setAttribute(`vertIndex`,new mr(vi,1));g.setIndex(idx);
     g.isInstancedBufferGeometry=!0;g.instanceCount=0;return g;}
-  let shared={uH:{value:ht},uMask:{value:mt},uRes:{value:hRes},uWS:{value:worldSize},uSea:{value:seaLevel},uTime:{value:0},uLodD:{value:LODD},uMaxD:{value:MAXD},
+  let shared={uH:{value:ht},uMask:{value:mt},uRoad:{value:rt},uRes:{value:hRes},uWS:{value:worldSize},uSea:{value:seaLevel},uTime:{value:0},uLodD:{value:LODD},uMaxD:{value:MAXD},
     uBLow:{value:B_LOW},uWB:{value:Math.sqrt(B_HIGH/B_LOW)},uCar1:{value:[0,0,0,0]},uCar2:{value:[0,0,0,0]},
     uSunDir:{value:new G(1100,820,1200).normalize()},uSunCol:{value:new Mn(0xffe6d0)},uHor:{value:new Mn(0xb5bfd1)}};
   function layer(seg,isLow,order){
@@ -14212,7 +14255,7 @@ void main(){
     // Both stay visible (with no patch they draw nothing) so that hi's onBeforeRender runs for every view
     update(tNow,cars){hi.m.visible=lo.m.visible=!0;shared.uTime.value=tNow;
       for(let k=0;k<2;k++){let c=cars[k],u=k?shared.uCar2:shared.uCar1;let a=u.value;if(c&&c.pos){a[0]=c.pos.x;a[1]=c.pos.y;a[2]=c.pos.z;a[3]=c.r||2.4;}else a[3]=0;}},
-    dispose(){for(let L of [hi,lo]){L.m.geometry.dispose();L.m.material.dispose();L.tex.dispose();}ht.dispose();mt.dispose();}
+    dispose(){for(let L of [hi,lo]){L.m.geometry.dispose();L.m.material.dispose();L.tex.dispose();}ht.dispose();mt.dispose();rt.dispose();}
   };
 }
 function buildFreerideFreeWorldGlb(e,t){
@@ -14252,7 +14295,8 @@ function buildFreerideFreeWorldGlb(e,t){
     if(moved)console.log(`Free World GLB: lowered`,moved,`plants/rocks with the ground`);
   }
   grp.add(parsed.glbRoot);
-  let fwGrass=data.grass?createFwGrass(grp,heights,hRes,WORLD_SIZE,SEA_LEVEL,data.grass.mask,data.grass.n):null;
+  if(data.grass&&!data.roadMask)data.roadMask=roadGrassMask(parsed.glbRoot.getObjectByName(`roads`),(x,z)=>hAt(heights,x,z),WORLD_SIZE);
+  let fwGrass=data.grass?createFwGrass(grp,heights,hRes,WORLD_SIZE,SEA_LEVEL,data.grass.mask,data.grass.n,data.roadMask):null;
   let crypt=data.generic?null:buildGraveCrypt(grp,sampleTerrainHeight,parsed.glbRoot,data);
   let bunker=data.generic?null:buildBunker(grp,sampleTerrainHeight,parsed.glbRoot,data,phys);
   if(parsed.animWaterTexs&&parsed.animWaterTexs.length){
@@ -14529,6 +14573,19 @@ function buildFreerideFreeWorldGlb(e,t){
     return{height:h,roadY:h,normal:nVec,tangent:tVec,right:rVec,onRoad:onJunc,surface,zoneLabel,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:onJunc?0:0.42,bumpPitch:0,bumpRoll:0,slope:0};
   }
 
+  // Roof under a person: the highest building top at (x,z) within ROOF_STEP above y, else -Infinity
+  const ROOF_STEP=0.6;
+  function roofAt(x,z,y){
+    let arr=colGrid.get(Math.floor(x/COL_CELL)+`,`+Math.floor(z/COL_CELL)),top=-Infinity;if(!arr)return top;
+    for(let cl of arr){
+      if(cl.kind!==`building`||cl.yMax<=top||y<cl.yMax-ROOF_STEP)continue;
+      let inside=!1;
+      if(cl.type===`obb`){let dx=x-cl.cx,dz=z-cl.cz;inside=Math.abs(dx*cl.c-dz*cl.s)<=cl.hx&&Math.abs(dx*cl.s+dz*cl.c)<=cl.hz;}
+      else if(cl.type===`poly`){let pts=cl.pts;for(let i=0,j=pts.length-1;i<pts.length;j=i++){let ax=pts[j][0],az=pts[j][1],bx=pts[i][0],bz=pts[i][1];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;}}
+      if(inside)top=cl.yMax;
+    }
+    return top;
+  }
   function collideFreeride(st){
     if(crypt&&crypt.collide(st))return;
     if(bunker&&bunker.collide(st))return;
@@ -14553,6 +14610,8 @@ function buildFreerideFreeWorldGlb(e,t){
       for(let k=0;k<arr.length;k++){
         let cl=arr[k];if(seen.has(cl))continue;seen.add(cl);
         if(py<cl.yMin||py>cl.yMax)continue;
+        // A person on a roof (within a step of its top) stands on it: its sides do not push them off
+        if(st.isHuman&&cl.kind===`building`&&py>=cl.yMax-ROOF_STEP)continue;
         if(cl.type===`obb`){
           let dx=px-cl.cx,dz=pz-cl.cz,lx=dx*cl.c-dz*cl.s,lz=dx*cl.s+dz*cl.c;
           let qx=Et.clamp(lx,-cl.hx,cl.hx),qz=Et.clamp(lz,-cl.hz,cl.hz),ex=lx-qx,ez=lz-qz,d=Math.hypot(ex,ez);
@@ -14640,7 +14699,7 @@ function buildFreerideFreeWorldGlb(e,t){
     // Start in the right lane of the start road: half its half width (5.5 m on the original world's highway)
     startLateral:data.generic?mainRoad.halfW*0.5:null,
     fwKey:data.key,menuFocus:data.generic?getSampleAtDistance(startS).pos.clone().add(new G(0,40,0)):null,
-    getSampleAtDistance,getSurfacePoint,sampleGround,collideFreeride,addSkidMark,freerideRoads,
+    getSampleAtDistance,getSurfacePoint,sampleGround,collideFreeride,roofAt,addSkidMark,freerideRoads,
     sampleWaterAt,waterFX,smallStoneCount:0,stoneGrid:new Map(),jumpCrests:[],crypt,bunker,fogBank,
     update(tNow,dt,carState,peerState,humState){
       for(let fn of animList)fn(tNow,dt);
@@ -16562,7 +16621,7 @@ function Of(e,t={}){
   let carBhGeo=new ko(0.22,0.22);
   let carBulletHoles=[];
   for(let k=0;k<24;k++){
-    let bh=new J(carBhGeo,carBhMat);bh.visible=!1;i.add(bh);carBulletHoles.push(bh);
+    let bh=new J(carBhGeo,carBhMat);bh.visible=!1;bh.userData.noHit=!0;i.add(bh);carBulletHoles.push(bh);
   }
   let carBhIdx=0;
   function addBulletHole(lx,ly,lz,nx,ny,nz){
@@ -17409,20 +17468,37 @@ if(o.definition.isFreeride){
   }
   // One footstep: heel strike (low thud of the body weight) and, a moment later, the sole rolling off (short scuff).
   // Dirt and grass crunch with a wider, brighter noise; asphalt gives a tighter tap. Sneaking: soft and quiet.
+  // Footstep: on asphalt a short heel click with a dull thud and a toe scuff, on grass and soil a soft rustle
+  // with a muffled thud; quiet, and quieter still when crouching
+  let stepBufs=null;
+  function stepNoise(len,shape){
+    let sr=e.sampleRate,n=Math.floor(sr*len),b=e.createBuffer(1,n,sr),ch=b.getChannelData(0),crack=0;
+    for(let k=0;k<n;k++){let u=k/n,v=Math.random()*2-1;
+      if(shape===`rustle`){if(Math.random()<0.004)crack=1;crack*=0.985;ch[k]=v*(0.35+0.65*crack)*Math.sin(Math.PI*Math.min(1,u*5))*Math.pow(1-u,1.2);}
+      else if(shape===`click`)ch[k]=v*Math.pow(1-u,5);
+      else ch[k]=v*Math.pow(1-u,2.2)*(0.5+0.5*Math.random());}
+    return b;
+  }
   function playFootstep(isDirt,soft){
     if(!l||!e||c)return;
-    let now=e.currentTime,vol=(soft?0.32:1)*(0.85+Math.random()*0.3),sr=e.sampleRate;
+    if(!stepBufs)stepBufs={click:[0,1,2].map(()=>stepNoise(0.03,`click`)),scuff:[0,1,2].map(()=>stepNoise(0.09,`scuff`)),rustle:[0,1,2,3].map(()=>stepNoise(0.2,`rustle`))};
+    let now=e.currentTime,vol=(soft?0.4:1)*0.42*(0.8+Math.random()*0.4),rnd=a=>a[Math.floor(Math.random()*a.length)];
+    let play=(buf,dl,type,f,q,a,rate)=>{let src=e.createBufferSource();src.buffer=buf;src.playbackRate.value=rate||(0.9+Math.random()*0.2);
+      let fl=e.createBiquadFilter();fl.type=type;fl.frequency.value=f*(0.88+Math.random()*0.24);fl.Q.value=q;
+      let g=e.createGain();g.gain.value=a*vol;src.connect(fl);fl.connect(g);g.connect(t);src.start(now+dl);};
+    // Body weight landing: a low, short thud (duller on soft ground)
     let o=e.createOscillator(),og=e.createGain();
-    o.type=`sine`;o.frequency.setValueAtTime((soft?70:88)+Math.random()*14,now);o.frequency.exponentialRampToValueAtTime(42,now+0.07);
-    og.gain.setValueAtTime(0.0001,now);og.gain.linearRampToValueAtTime(0.30*vol,now+0.006);og.gain.exponentialRampToValueAtTime(0.0001,now+0.09);
-    o.connect(og);og.connect(t);o.start(now);o.stop(now+0.1);
-    for(let [dl,len,f,q,a] of [[0,isDirt?0.09:0.045,isDirt?900:1500,isDirt?0.6:1.4,isDirt?0.20:0.13],[soft?0.07:0.055,isDirt?0.11:0.06,isDirt?2400:3200,0.8,isDirt?0.09:0.06]]){
-      let n=Math.floor(sr*len),b=e.createBuffer(1,n,sr),ch=b.getChannelData(0);
-      for(let k=0;k<n;k++){let u=k/n;ch[k]=(Math.random()*2-1)*Math.pow(1-u,isDirt?1.6:2.6)*(isDirt?(0.6+0.4*Math.random()):1);}
-      let src=e.createBufferSource();src.buffer=b;
-      let fl=e.createBiquadFilter();fl.type=`bandpass`;fl.frequency.value=f*(soft?0.7:1)*(0.85+Math.random()*0.3);fl.Q.value=q;
-      let g=e.createGain();g.gain.value=a*vol;
-      src.connect(fl);fl.connect(g);g.connect(t);src.start(now+dl);
+    o.type=`sine`;o.frequency.setValueAtTime((isDirt?62:78)+Math.random()*10,now);o.frequency.exponentialRampToValueAtTime(38,now+0.06);
+    og.gain.setValueAtTime(0.0001,now);og.gain.linearRampToValueAtTime((isDirt?0.13:0.16)*vol,now+0.005);og.gain.exponentialRampToValueAtTime(0.0001,now+0.075);
+    o.connect(og);og.connect(t);o.start(now);o.stop(now+0.09);
+    if(isDirt){
+      play(rnd(stepBufs.rustle),0,`bandpass`,soft?2600:3400,0.7,0.22);
+      play(rnd(stepBufs.rustle),soft?0.1:0.07,`highpass`,4200,0.5,0.09);
+      play(rnd(stepBufs.scuff),0.004,`lowpass`,700,0.7,0.12);
+    }else{
+      play(rnd(stepBufs.click),0,`bandpass`,soft?1800:2600,1.2,soft?0.07:0.16);
+      play(rnd(stepBufs.click),0.004,`lowpass`,900,0.8,0.1);
+      play(rnd(stepBufs.scuff),soft?0.09:0.07,`bandpass`,3800,0.9,soft?0.035:0.06);
     }
   }
   function playBulletImpact(isMetal){
@@ -18919,9 +18995,19 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         }
       }
       if(tMin<=tMax&&tMin>0.8&&tMin<hitDist){
-        hitDist=tMin;hitKind=`car`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
-        hitCarEntry={obj:ce.obj,phys:ce.phys,cFwd,cRight,cUp};
+        // The box only says the ray comes near: the bullet hits where it meets the body itself (or passes the car)
+        let mh=ce.obj.bodyGroup?carMeshHit(ce.obj.root||ce.obj.bodyGroup,rayOrig,rayDir,Math.min(hitDist,tMax+0.5)):null;
+        if(ce.obj.bodyGroup&&!mh)continue;
+        hitDist=mh?mh.distance:tMin;hitKind=`car`;hitPos=rayOrig.clone().addScaledVector(rayDir,hitDist);
+        hitCarEntry={obj:ce.obj,phys:ce.phys,cFwd,cRight,cUp,hole:null};
         carHitAxis=bestAx;carHitSign=bestSg;
+        if(mh){
+          let bg=ce.obj.bodyGroup,lp=bg.worldToLocal(mh.point.clone());
+          let nW=mh.face?mh.face.normal.clone().transformDirection(mh.object.matrixWorld):rayDir.clone().negate();
+          if(nW.dot(rayDir)>0)nW.negate();
+          let q=new Dt;bg.getWorldQuaternion(q);nW.applyQuaternion(q.invert());
+          hitCarEntry.hole=[lp.x,lp.y,lp.z,nW.x,nW.y,nW.z];
+        }
       }
     }
 
@@ -18989,11 +19075,13 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       audioFx.playBulletImpact&&audioFx.playBulletImpact(!0);
       sparksFx.burst(hitPos,rayDir.clone().negate(),new G(-rayDir.z,0,rayDir.x).normalize(),1.35,new G,tSt.pos.y);
       let lh=hitPos.clone().sub(tSt.pos);
-      let lx=Et.clamp(lh.dot(hitCarEntry.cRight),-0.98,0.98),ly=Et.clamp(lh.y,0.40,1.34),lz=Et.clamp(-lh.dot(hitCarEntry.cFwd),-2.02,2.02);
+      let lx=Et.clamp(lh.dot(hitCarEntry.cRight),-0.98,0.98),ly=Et.clamp(lh.y,0.40,1.34),lz=Et.clamp(-lh.dot(hitCarEntry.cFwd),-2.02,2.02),ix=lx,iy=ly,iz=lz;
       let bnx=carHitAxis===0?carHitSign:0,bny=carHitAxis===1?carHitSign:0,bnz=carHitAxis===2?carHitSign:0;
+      let ho=hitCarEntry.hole;
+      if(ho){lx=ho[0];ly=ho[1];lz=ho[2];bnx=ho[3];bny=ho[4];bnz=ho[5];}
       if(tObj.addBulletHole)tObj.addBulletHole(lx,ly,lz,bnx,bny,bnz);
       for(let k=0;k<3;k++)spawnPuff(hitPos.clone().add(new G((Math.random()-0.5)*0.18,0.06,(Math.random()-0.5)*0.18)),new G((Math.random()-0.5)*1.4,1.2+Math.random()*1.2,(Math.random()-0.5)*1.4),!0,0x9aa4b2,0.34);
-      let bEv={lx,ly,lz,dx:Et.clamp(rayDir.dot(hitCarEntry.cRight)*0.95,-0.95,0.95),dy:-0.12,dz:Et.clamp(-rayDir.dot(hitCarEntry.cFwd)*0.95,-0.95,0.95),intensity:0.92,worldPos:hitPos.clone(),kind:`bullet`};
+      let bEv={lx:ix,ly:iy,lz:iz,dx:Et.clamp(rayDir.dot(hitCarEntry.cRight)*0.95,-0.95,0.95),dy:-0.12,dz:Et.clamp(-rayDir.dot(hitCarEntry.cFwd)*0.95,-0.95,0.95),intensity:0.92,worldPos:hitPos.clone(),kind:`bullet`};
       if(tObj.applyImpact){
         let crB=tObj.applyImpact(bEv,tSt.vel);
         if(tObj===Qf&&window.__syncDmgHud)window.__syncDmgHud(Qf.getDamageState());
@@ -19570,6 +19658,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
       // Ground sampling & landing
       let gNow=track.sampleGround(st.pos.x,st.pos.z,carPhys.state.sampleIndex,st.pos.y);
+      // Building roofs carry a person (the car still cannot park up there)
+      if(track.roofAt){let rf=track.roofAt(st.pos.x,st.pos.z,st.pos.y);if(rf>gNow.height)gNow={...gNow,height:rf,onRoad:!0};}
       if(st.pos.y<=gNow.height){
         if(!st.grounded&&st.vel.y<-3.0)audioFx.playFootstep&&audioFx.playFootstep(!gNow.onRoad);
         st.pos.y=gNow.height;st.vel.y=0;st.grounded=!0;
