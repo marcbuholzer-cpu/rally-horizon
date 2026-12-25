@@ -12131,7 +12131,8 @@ let _fwGlbDataCache=null;
 // as built. The physics height grid (bilinear cells) is treated the same way. Returns the number of lowered vertices.
 function carveTerrainUnderRoads(roadRoot,terrains,heights,hRes,WORLD_SIZE){
   if(!roadRoot||!terrains.length)return 0;
-  roadRoot.updateMatrixWorld(!0);for(let tm of terrains)tm.updateMatrixWorld(!0);
+  // With the parents' transforms (a quantized mesh carries its scale on its node)
+  roadRoot.updateWorldMatrix(!0,!0);for(let tm of terrains)tm.updateWorldMatrix(!0,!1);
   const H=WORLD_SIZE*0.5,C=Math.max(1,WORLD_SIZE/1024),N=Math.ceil(WORLD_SIZE/C)+1,MARGIN=0.12,PAD=2*C;
   let grid=new Float32Array(N*N).fill(Infinity),any=!1;
   let a=new G,b=new G,c=new G;
@@ -12185,7 +12186,7 @@ function carveTerrainUnderRoads(roadRoot,terrains,heights,hRes,WORLD_SIZE){
     // the rest keeps its own normals
     let nor=geo.attributes.normal;
     if(!nor){geo.computeVertexNormals();continue;}
-    let key=k=>Math.round(pos.getX(k)*50)+`,`+Math.round(pos.getZ(k)*50),moved=new Set(),near=new Set(),acc=new Map();
+    let key=k=>Math.round(wp[k*3]*50)+`,`+Math.round(wp[k*3+2]*50),moved=new Set(),near=new Set(),acc=new Map();
     for(let k of changed)moved.add(key(k));
     let tri=t=>[idx?idx.getX(t):t,idx?idx.getX(t+1):t+1,idx?idx.getX(t+2):t+2];
     for(let t=0;t+2<n;t+=3){let v=tri(t);if(v.some(k=>moved.has(key(k))))for(let k of v)near.add(key(k));}
@@ -12429,7 +12430,7 @@ async function parseFreeWorldGLB(ab,generic){
 // Free World 3D freeride: the original world (worlds/) or one published from the editor (/editor/, Vercel Blob)
 var _fwGlbWorld=null,_fwGlbWorlds=[],_fwGlbListPromise=null,_fwGlbCache=new Map();
 // Editor worlds shipped with the game (static files in worlds/), listed before the published ones
-const FW_BUILTIN_WORLDS=[{id:`metropolis16`,name:`Metropole (16 km²)`,glb:`./worlds/metropolis16.glb.gz`,phys:`./worlds/metropolis16_phys.json`,height:`./worlds/metropolis16_height.bin`}];
+const FW_BUILTIN_WORLDS=[{id:`metropolis16`,name:`Metropole (16 km²)`,glb:[`./worlds/metropolis16.glb.gz.part0`,`./worlds/metropolis16.glb.gz.part1`,`./worlds/metropolis16.glb.gz.part2`,`./worlds/metropolis16.glb.gz.part3`,`./worlds/metropolis16.glb.gz.part4`],phys:`./worlds/metropolis16_phys.json`,height:`./worlds/metropolis16_height.bin`}];
 function fwGlbKey(){return _fwGlbWorld?_fwGlbWorld.id:`original`;}
 function fwGlbTitle(){return _fwGlbWorld?`Free World 3D · ${_fwGlbWorld.name}`:window.__t(`trkFreerideGlb`);}
 /** Track id for the online room: a published world travels as fwpub-<id>, so a guest loads the same world */
@@ -12488,9 +12489,13 @@ function disposeFwGlbData(d){
 }
 async function fetchFwGlbData(w){
   let src=w?{glb:w.glb,phys:w.phys,height:w.height}:{glb:`./worlds/freeworld_seed_1337.glb.gz`,phys:`./worlds/freeworld_glb_phys.json`,height:`./worlds/freeworld_glb_height.bin`};
-  let[glbResp,physResp,hResp]=await Promise.all([fetch(src.glb),fetch(src.phys),fetch(src.height)]);
-  if(!glbResp.ok||!physResp.ok||!hResp.ok)throw new Error(`Free World GLB asset fetch failed`);
-  let rawGlbAb=await glbResp.arrayBuffer();
+  // A large built-in world comes in parts (each file under the host's size limit), joined here in order
+  let glbUrls=Array.isArray(src.glb)?src.glb:[src.glb];
+  let[glbResps,physResp,hResp]=await Promise.all([Promise.all(glbUrls.map(u=>fetch(u))),fetch(src.phys),fetch(src.height)]);
+  if(glbResps.some(r=>!r.ok)||!physResp.ok||!hResp.ok)throw new Error(`Free World GLB asset fetch failed`);
+  let glbParts=await Promise.all(glbResps.map(r=>r.arrayBuffer()));
+  let rawGlbAb=glbParts[0];
+  if(glbParts.length>1){let all=new Uint8Array(glbParts.reduce((n,b)=>n+b.byteLength,0)),o=0;for(let b of glbParts){all.set(new Uint8Array(b),o);o+=b.byteLength;}rawGlbAb=all.buffer;}
   let glbAb=rawGlbAb;
   let sig=new Uint8Array(rawGlbAb,0,2);
   if(sig[0]===0x1f&&sig[1]===0x8b){
