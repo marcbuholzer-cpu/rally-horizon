@@ -12428,6 +12428,8 @@ async function parseFreeWorldGLB(ab,generic){
 
 // Free World 3D freeride: the original world (worlds/) or one published from the editor (/editor/, Vercel Blob)
 var _fwGlbWorld=null,_fwGlbWorlds=[],_fwGlbListPromise=null,_fwGlbCache=new Map();
+// Editor worlds shipped with the game (static files in worlds/), listed before the published ones
+const FW_BUILTIN_WORLDS=[{id:`metropolis16`,name:`Metropole (16 km²)`,glb:`./worlds/metropolis16.glb.gz`,phys:`./worlds/metropolis16_phys.json`,height:`./worlds/metropolis16_height.bin`}];
 function fwGlbKey(){return _fwGlbWorld?_fwGlbWorld.id:`original`;}
 function fwGlbTitle(){return _fwGlbWorld?`Free World 3D · ${_fwGlbWorld.name}`:window.__t(`trkFreerideGlb`);}
 /** Track id for the online room: a published world travels as fwpub-<id>, so a guest loads the same world */
@@ -12439,7 +12441,7 @@ function loadFwGlbWorldList(force){
     .then(d=>d&&Array.isArray(d.worlds)?d.worlds:[])
     .catch(()=>[])
     .then(list=>{
-      _fwGlbWorlds=list;
+      _fwGlbWorlds=[...FW_BUILTIN_WORLDS,...list.filter(w=>!FW_BUILTIN_WORLDS.some(b=>b.id===w.id))];
       // The world chosen last time, if it is still published
       if(!_fwGlbWorld){let saved=``;try{saved=localStorage.getItem(`rh_fw_glb_world`)||``;}catch{}_fwGlbWorld=_fwGlbWorlds.find(w=>w.id===saved)||null;}
       else _fwGlbWorld=_fwGlbWorlds.find(w=>w.id===_fwGlbWorld.id)||null;
@@ -14281,18 +14283,21 @@ function buildFreerideFreeWorldGlb(e,t){
   }
   let junctions=phys.junctions||[];
 
-  function queryNearestRoad(x,z){
+  // Roads on several levels (a viaduct over a road): with the car's height, a deck well above it does not count, and
+  // of the roads under the car the one at its own level wins over a nearer one far below or above
+  function queryNearestRoad(x,z,carY=null){
     let arr=roadGrid.get(Math.floor(x/ROAD_CELL)+`,`+Math.floor(z/ROAD_CELL));
     if(!arr)return null;
-    let best=null,bestScore=1e9;
+    let best=null,bestScore=1e9,lay=null,layD=1e9;
     for(let k=0;k<arr.length;k++){
-      let sg=arr[k],r=distToSegment2D(x,z,sg.ax,sg.az,sg.bx,sg.bz),ex=r.d-sg.halfW;
+      let sg=arr[k],r=distToSegment2D(x,z,sg.ax,sg.az,sg.bx,sg.bz),ex=r.d-sg.halfW,ry=fwLerp(sg.ay,sg.by,r.t);
+      if(carY!==null&&sg.isBridge&&carY<ry-3.2)continue;
+      let hit={dist:r.d,excess:ex,roadY:ry,halfW:sg.halfW,seg:sg,t:r.t,cx:r.cx,cz:r.cz};
+      if(carY!==null&&ex<=0.9){let dy=Math.abs(ry-carY);if(dy<layD-0.5||(lay&&Math.abs(dy-layD)<=0.5&&ex<lay.excess)){layD=Math.min(dy,layD);lay=hit;}}
       let prio=sg.kind===`autobahn`?-0.35:0;
-      if(ex+prio<bestScore){
-        bestScore=ex+prio;
-        best={dist:r.d,excess:ex,roadY:fwLerp(sg.ay,sg.by,r.t),halfW:sg.halfW,seg:sg,t:r.t,cx:r.cx,cz:r.cz};
-      }
+      if(ex+prio<bestScore){bestScore=ex+prio;best=hit;}
     }
+    if(lay&&best&&best.excess<=0.9&&Math.abs(best.roadY-carY)>layD+2)return lay;
     return best;
   }
 
@@ -14336,7 +14341,7 @@ function buildFreerideFreeWorldGlb(e,t){
   function sampleGroundBase(x,z,hintIdx=-1,carY=null){
     if(crypt){let ch=crypt.groundAt(x,z,carY);if(ch!==null)return{height:ch,roadY:ch,normal:new G(0,1,0),tangent:new G(1,0,0),right:new G(0,0,1),onRoad:!1,surface:`dirt`,zoneLabel:`meadow`,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:0,bumpPitch:0,bumpRoll:0,slope:0};}
     if(bunker){let ch=bunker.groundAt(x,z,carY);if(ch!==null)return{height:ch,roadY:ch,normal:new G(0,1,0),tangent:new G(1,0,0),right:new G(0,0,1),onRoad:!1,surface:`dirt`,zoneLabel:`meadow`,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:0,bumpPitch:0,bumpRoll:0,slope:0};}
-    let nr=queryNearestRoad(x,z);
+    let nr=queryNearestRoad(x,z,carY);
     let tVec=new G(1,0,0),rVec=new G(0,0,1),nVec=new G(0,1,0);
     if(nr&&nr.dist<=nr.halfW+0.9){
       let seg=nr.seg;
@@ -14352,7 +14357,7 @@ function buildFreerideFreeWorldGlb(e,t){
     let h=sampleTerrainHeight(x,z),eps=1.4;
     nVec.set(sampleTerrainHeight(x-eps,z)-sampleTerrainHeight(x+eps,z),2*eps,sampleTerrainHeight(x,z-eps)-sampleTerrainHeight(x,z+eps)).normalize();
     let onJunc=!1;
-    for(let jc of junctions){if(Math.hypot(x-jc[0],z-jc[2])<=jc[3]){onJunc=!0;h=Math.max(h,jc[1]+0.04);break;}}
+    for(let jc of junctions){if(Math.hypot(x-jc[0],z-jc[2])<=jc[3]&&(carY===null||carY>jc[1]-3.2)){onJunc=!0;h=Math.max(h,jc[1]+0.04);break;}}
     let surface=onJunc?`asphalt`:(h<SEA_LEVEL+0.3?`water`:(h<SAND_H?`sand`:(h>SNOW_H?`snow`:`dirt`)));
     let zoneLabel=onJunc?`sideroad`:(h<SEA_LEVEL+0.3?`lake`:(h>SNOW_H?`hills`:`meadow`));
     return{height:h,roadY:h,normal:nVec,tangent:tVec,right:rVec,onRoad:onJunc,surface,zoneLabel,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:onJunc?0:0.42,bumpPitch:0,bumpRoll:0,slope:0};
