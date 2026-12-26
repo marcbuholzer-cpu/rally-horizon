@@ -13925,6 +13925,16 @@ function createRaptorModel(){
 // ---- The sky island: a small floating island high over the meadow north of the town, its top the ground's own grass
 // (the world's ground texture, grass blades, trees and bushes of the world), rock underneath, no wall round its edge.
 // Its top is ground for cars and people (sampleGround), its sides are walls (colliders). ----
+// a repeating texture loaded from url (sRGB colours when srgb), shown as plain grey/flat until it is there
+function skyRockTex(url,srgb,filter){
+  let cv=document.createElement(`canvas`);cv.width=cv.height=2;let g=cv.getContext(`2d`);g.fillStyle=srgb?`#9a8f82`:`#8080ff`;g.fillRect(0,0,2,2);
+  let tx=new ra(cv);tx.wrapS=tx.wrapT=1e3;tx.anisotropy=8;if(srgb)tx.colorSpace=Fe;
+  let im=new Image();im.onload=()=>{
+    if(filter){let c2=document.createElement(`canvas`);c2.width=im.width;c2.height=im.height;let g2=c2.getContext(`2d`);g2.filter=filter;g2.drawImage(im,0,0);tx.image=c2;}
+    else tx.image=im;
+    tx.needsUpdate=!0;};im.src=url;
+  return tx;
+}
 function buildSkyIsland(grp,glbRoot,animList){
   const CX=80,CZ=280,TOPY=150,R=17;
   let hash=(a,b)=>{let s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
@@ -13932,7 +13942,8 @@ function buildSkyIsland(grp,glbRoot,animList){
   // height of the top at (x,z), null off the island: a low dome, gentle bumps, the edge rounded off
   function topAt(x,z){
     let dx=x-CX,dz=z-CZ,d=Math.hypot(dx,dz),u=d/rEdge(Math.atan2(dz,dx));if(u>1)return null;
-    let h=TOPY+0.55*(1-u*u)+0.12*Math.sin(dx*0.35)*Math.cos(dz*0.29)*(1-u);
+    let h=TOPY+0.55*(1-u*u)+0.22*Math.sin(dx*0.35)*Math.cos(dz*0.29)*(1-u)
+      +0.9*Math.exp(-((dx-7)*(dx-7)+(dz+5)*(dz+5))/25)+0.6*Math.exp(-((dx+8)*(dx+8)+(dz-6)*(dz-6))/18);
     if(u>0.9)h-=0.4*Math.pow((u-0.9)/0.1,2);
     return h;
   }
@@ -13949,35 +13960,78 @@ function buildSkyIsland(grp,glbRoot,animList){
   let terr=glbRoot.getObjectByName(`terrain_0_0`),tMesh=terr&&terr.children.find(c=>c.isMesh);
   let topMat=tMesh?tMesh.material:new Z({color:0x6d8a2a,roughness:1});
   let top=new J(tg,topMat);top.receiveShadow=!0;top.castShadow=!0;grp.add(top);
-  // underneath: soil under the grass edge, then rock narrowing to a point (rings at depth d with radius factor f)
-  const RINGS=[[0,1,0],[0.5,1.025,1],[1.7,0.975,2],[4,0.9,3],[7,0.78,3],[10.5,0.62,3],[14,0.45,3],[17.5,0.28,3],[20.5,0.12,3]];
-  let sPos=[],sCol=[],sIdx=[];
-  let colOf=(kind,j,k)=>{let v=hash(j,k)*0.1-0.05;
-    if(kind===0)return[0.06+v*0.3,0.12+v*0.5,0.025];
-    if(kind===1)return[0.17+v,0.11+v*0.7,0.06+v*0.4];
-    if(kind===2)return[0.23+v,0.16+v*0.8,0.10+v*0.5];
-    let g=0.30+v*1.6-k*0.008;return[g,g*0.9,g*0.78];};
-  RINGS.forEach(([dep,f,kind],k)=>{
-    for(let j=0;j<NS;j++){
-      let a=j/NS*Math.PI*2,jit=k>=2?1+(hash(j,k+3)-0.5)*0.14:1,r=rEdge(a)*f*jit,y=edgeY-dep+(k>=2?(hash(k,j+7)-0.5)*0.8:0);
-      sPos.push(CX+Math.cos(a)*r,y,CZ+Math.sin(a)*r);sCol.push(...colOf(kind,j,k));
+  // underneath: sheer cliffs of layered rock (moss and soil at the top), then rock masses hanging down unevenly
+  const CLIFF_D=11,TIP_D=27;
+  // how far down the rock hangs at the angle a (share of TIP_D): several masses of different length
+  let lobe=a=>Math.max(0.6,0.8+0.2*Math.sin(2*a+0.7)+0.12*Math.sin(3*a+2.1)+0.08*Math.sin(7*a+0.3));
+  // radius share at depth dep below the edge at angle a (smooth part only), 0 below the rock
+  function shareAt(a,dep){
+    if(dep<=CLIFF_D)return 1+0.025*Math.sin(dep*0.9+a*3);
+    let t=(dep-CLIFF_D)/(TIP_D*lobe(a)-CLIFF_D);return t>=1?0:0.985*Math.pow(1-t,0.55);
+  }
+  let rockN=(a,dep)=>0.045*Math.sin(5*a+dep*0.7)+0.03*Math.sin(11*a-dep*1.3+1)+0.02*Math.sin(23*a+dep*2.1)+0.018*Math.sin(dep*2.3+Math.sin(a*7));
+  {
+    const NA=144,NC=10,NT=18,U=13;
+    let pos=[],uv=[],col=[],idx=[],rows=NC+NT;
+    for(let k=0;k<=rows;k++)for(let j=0;j<=NA;j++){
+      let a=j/NA*Math.PI*2,dep,f,t=0;
+      if(k<=NC){dep=k/NC*CLIFF_D;f=shareAt(a,dep);}
+      else{t=(k-NC)/NT*0.95;dep=CLIFF_D+t*(TIP_D*lobe(a)-CLIFF_D);f=0.985*Math.pow(1-t,0.55);}
+      let soil=k===0?0:Math.min(1,dep/0.8);
+      let r=rEdge(a)*f*(1+rockN(a,dep)*soil)*(k===1?1.015:1),y=edgeY-dep;
+      pos.push(CX+Math.cos(a)*r,y,CZ+Math.sin(a)*r);
+      uv.push(j/NA*U,(dep+(rEdge(a)-r)*0.6)/7.5);
+      // soil under the grass, moss down the upper cliff, the rock darker towards the bottom
+      let pn=Math.sin(a*13+dep*0.9)*Math.sin(a*7-dep*0.6+1.3)+0.35*Math.sin(a*29+dep*2.2);
+      let moss=Math.max(Math.max(0,1-dep/3.5)*(0.6+0.4*Math.sin(a*9+dep*1.7)),dep<CLIFF_D+2?Et.clamp((pn-0.2)*2.2,0,0.85):0),dk=0.78+0.22*(1-t);
+      let c=[0.93*dk,0.92*dk,0.9*dk];
+      if(dep<0.7)c=[0.36,0.28,0.2];else c=c.map((v,i)=>v+([0.3,0.5,0.16][i]-v)*moss);
+      col.push(...c);
     }
-  });
-  let tip=sPos.length/3;sPos.push(CX+1.2,edgeY-23.5,CZ-0.8);sCol.push(0.2,0.18,0.15);
-  for(let k=0;k<RINGS.length-1;k++)for(let j=0;j<NS;j++){let j1=(j+1)%NS,a=k*NS+j,b=k*NS+j1,c=(k+1)*NS+j,d=(k+1)*NS+j1;sIdx.push(a,b,c,b,d,c);}
-  for(let j=0;j<NS;j++){let j1=(j+1)%NS,k=RINGS.length-1;sIdx.push(k*NS+j,k*NS+j1,tip);}
-  let sg=new Or;sg.setAttribute(`position`,new mr(new Float32Array(sPos),3));sg.setAttribute(`color`,new mr(new Float32Array(sCol),3));sg.setIndex(sIdx);sg.computeVertexNormals();
-  let side=new J(sg,new Z({vertexColors:!0,roughness:0.95,metalness:0,flatShading:!0}));side.castShadow=!0;side.receiveShadow=!0;grp.add(side);
-  // a few rocks hanging under it
-  let rockMat=side.material;
-  // depth of the underside at the share q of the edge radius
-  let underDepth=q=>{for(let k=2;k<RINGS.length-1;k++){let[d0,f0]=RINGS[k],[d1,f1]=RINGS[k+1];if(q<=f0&&q>=f1)return d0+(d1-d0)*(f0-q)/(f0-f1);}return RINGS[2][0];};
-  for(let k=0;k<5;k++){
-    let a=k*1.37+0.4,q=0.35+0.25*hash(k,1),r=rEdge(a)*q,len=3+hash(k,2)*4;
-    let cg=new X(0.9+hash(k,3)*0.8,0.05,len,7,2);
-    let cc=[],pa=cg.attributes.position;for(let i=0;i<pa.count;i++){let g=0.26+hash(i,k)*0.08;cc.push(g,g*0.9,g*0.78);pa.setXYZ(i,pa.getX(i)*(0.85+hash(i,k+9)*0.3),pa.getY(i),pa.getZ(i)*(0.85+hash(i+3,k)*0.3));}
-    cg.setAttribute(`color`,new mr(new Float32Array(cc),3));cg.computeVertexNormals();
-    let m=new J(cg,rockMat);m.position.set(CX+Math.cos(a)*r,edgeY-underDepth(q)-len/2+0.8,CZ+Math.sin(a)*r);m.castShadow=!0;grp.add(m);
+    for(let k=0;k<rows;k++)for(let j=0;j<NA;j++){let A=k*(NA+1)+j,B=A+1,C=A+NA+1,D=C+1;idx.push(A,B,C,B,D,C);}
+    // the bottom: closed under the last ring
+    let tipI=pos.length/3,ly=0;for(let j=0;j<NA;j++)ly+=pos[(rows*(NA+1)+j)*3+1];
+    pos.push(CX,ly/NA-1.2,CZ);uv.push(0.5,TIP_D/7.5);col.push(0.6,0.58,0.55);
+    for(let j=0;j<NA;j++)idx.push(rows*(NA+1)+j,rows*(NA+1)+j+1,tipI);
+    let sg=new Or;sg.setAttribute(`position`,new mr(new Float32Array(pos),3));sg.setAttribute(`uv`,new mr(new Float32Array(uv),2));
+    sg.setAttribute(`color`,new mr(new Float32Array(col),3));sg.setIndex(idx);sg.computeVertexNormals();
+    var cliffMat=new Z({map:skyRockTex(`textures/polyhaven/cliff_side_diff_2k.webp`,!0,`saturate(0.22) brightness(1.2) contrast(1.12)`),normalMap:skyRockTex(`textures/polyhaven/cliff_side_nor_gl_2k.webp`,!1),
+      vertexColors:!0,roughness:0.93,metalness:0});
+    let side=new J(sg,cliffMat);side.castShadow=!0;side.receiveShadow=!0;grp.add(side);
+  }
+  // roots and creepers hanging down the cliffs
+  {
+    let rp=[],rc=[],ri=[];
+    for(let k=0;k<70;k++){
+      let a=hash(k,21)*Math.PI*2,len=1.5+hash(k,22)*6.5,w=0.025+hash(k,23)*0.05,seg=8,vine=hash(k,24)>0.55;
+      let c=vine?[0.12,0.22,0.06]:[0.2,0.14,0.09],sw=(hash(k,25)-0.5)*1.2,base=pos0=>pos0;
+      for(let i=0;i<=seg;i++){
+        let u=i/seg,dep=0.3+u*len,ang=a+sw*u*u/rEdge(a),r=rEdge(ang)*shareAt(ang,dep)*(1+rockN(ang,dep)*Math.min(1,dep/0.8))+0.08+u*0.12;
+        let x=CX+Math.cos(ang)*r,z=CZ+Math.sin(ang)*r,tx=-Math.sin(ang)*w*(1-u*0.6),tz=Math.cos(ang)*w*(1-u*0.6);
+        rp.push(x-tx,edgeY-dep,z-tz,x+tx,edgeY-dep,z+tz);rc.push(...c,...c);
+        if(i<seg){let o=rp.length/3-2;ri.push(o,o+1,o+2,o+1,o+3,o+2);}
+      }
+    }
+    let rg=new Or;rg.setAttribute(`position`,new mr(new Float32Array(rp),3));rg.setAttribute(`color`,new mr(new Float32Array(rc),3));rg.setIndex(ri);rg.computeVertexNormals();
+    grp.add(new J(rg,new Z({vertexColors:!0,roughness:1,metalness:0,side:2})));
+  }
+  // small rocks floating beside it, grass on top (cliff rock below)
+  let floaters=[];
+  {
+    const FL=[[0.5,9,-4,2.2],[1.9,7,3,1.4],[2.8,12,-9,2.8],[4.1,8,-14,1.8],[5.2,10,1,1.2],[3.5,15,-2,1.0]];
+    for(let[a,out,dy,sz]of FL){
+      let ig=new Or,pp=[],uu=[],cc=[],ii=[],NA2=14,NR2=6;
+      for(let k=0;k<=NR2;k++)for(let j=0;j<=NA2;j++){
+        let an=j/NA2*Math.PI*2,t=k/NR2,f=k===0?0.85:Math.pow(1-t,0.8)*(1+0.18*Math.sin(an*3+a*5)+0.1*Math.sin(an*5+k)),yy=k===0?0.25*sz:-t*sz*1.7;
+        pp.push(Math.cos(an)*sz*f,yy,Math.sin(an)*sz*f);uu.push(j/NA2*2,t*1.2);let g=k===0?[0.34,0.5,0.2]:[0.85,0.82,0.78];cc.push(...g);
+      }
+      for(let k=0;k<NR2;k++)for(let j=0;j<NA2;j++){let A=k*(NA2+1)+j,B=A+1,C=A+NA2+1,D=C+1;ii.push(A,B,C,B,D,C);}
+      let topI=pp.length/3;pp.push(0,0.4*sz,0);uu.push(0.5,0);cc.push(0.3,0.46,0.17);for(let j=0;j<NA2;j++)ii.push(j+1,j,topI);
+      ig.setAttribute(`position`,new mr(new Float32Array(pp),3));ig.setAttribute(`uv`,new mr(new Float32Array(uu),2));ig.setAttribute(`color`,new mr(new Float32Array(cc),3));ig.setIndex(ii);ig.computeVertexNormals();
+      let m=new J(ig,cliffMat),r=rEdge(a)+out;m.position.set(CX+Math.cos(a)*r,TOPY+dy,CZ+Math.sin(a)*r);m.rotation.y=a*2;m.castShadow=!0;grp.add(m);
+      floaters.push({x:m.position.x,z:m.position.z,r:sz*1.05,yMin:m.position.y-sz*1.7,yMax:m.position.y+0.4*sz});
+      let bob=hash(a,3)*6;animList.push(t=>{m.position.y=TOPY+dy+Math.sin(t*0.5+bob)*0.25;});
+    }
   }
   // grass blades like the ground's (dark at the root, light at the tip), swaying in the wind
   {
@@ -14014,24 +14068,28 @@ function buildSkyIsland(grp,glbRoot,animList){
       for(let nm of names)for(let src of srcOf(nm)){let im=new ki(src.geometry,src.material,1);im.setMatrixAt(0,m4);im.instanceMatrix.needsUpdate=!0;im.castShadow=!0;im.receiveShadow=!0;grp.add(im);}
       if(isTree)trees.push({x,z,y,r:0.4*sc});
     };
-    const SPOTS=[[0.6,`broadleaf_0`,1,1.0],[1.75,`pine_0`,1,0.95],[2.9,`broadleaf_1`,1,0.9],[4.3,`pine_1`,1,1.05],[5.4,`broadleaf_0`,1,0.8],
-      [0.15,`bush_0`,0,1],[1.2,`bush_1`,0,1.1],[2.3,`bush_0`,0,0.9],[3.6,`bush_1`,0,1],[4.9,`bush_0`,0,1.2],[5.9,`bush_1`,0,0.9]];
-    for(let[a,nm,isT,sc]of SPOTS){let u=isT?0.78:0.86,r=rEdge(a)*u;plant([nm+`_0`,nm+`_1`],CX+Math.cos(a)*r,CZ+Math.sin(a)*r,hash(a,7)*6.28,sc,!!isT);}
+    // a ring of leafy trees (a few pines) round the meadow, bushes along the edge hanging over the cliffs
+    for(let k=0;k<15;k++){let a=k/15*Math.PI*2+(hash(k,31)-0.5)*0.3,u=0.64+hash(k,32)*0.2,r=rEdge(a)*u,nm=hash(k,33)<0.2?`pine_`+(k&1):`broadleaf_`+(k&1);
+      plant([nm+`_0`,nm+`_1`],CX+Math.cos(a)*r,CZ+Math.sin(a)*r,hash(k,34)*6.28,0.75+hash(k,35)*0.4,!0);}
+    for(let k=0;k<34;k++){let a=k/34*Math.PI*2+hash(k,41)*0.2,u=0.9+hash(k,42)*0.07,r=rEdge(a)*u,nm=`bush_`+(k%2);
+      plant([nm+`_0`,nm+`_1`],CX+Math.cos(a)*r,CZ+Math.sin(a)*r,hash(k,43)*6.28,0.9+hash(k,44)*0.6,!1);}
     // boulders: the world's boulder mesh
     let bsrc=srcOf(`boulder_0_0`);
     for(let k=0;k<3;k++){let a=0.9+k*2.1,r=rEdge(a)*0.82,x=CX+Math.cos(a)*r,z=CZ+Math.sin(a)*r,y=topAt(x,z);if(y===null)continue;
       for(let src of bsrc){let im=new ki(src.geometry,src.material,1);im.setMatrixAt(0,new Zt().compose(new G(x,y-0.15,z),new Dt().setFromEuler(new cn(0,k*1.3,0)),new G(0.55,0.45,0.55)));im.instanceMatrix.needsUpdate=!0;im.castShadow=!0;grp.add(im);}}
   }
-  // walls of its sides: one outline per band of depth (the band's widest ring), under the top so the top's edge is free
+  // walls of its sides: one outline per band of depth (the widest the rock is in it), under the top so its edge is free
   let bands=[];
-  for(let k=0;k<RINGS.length-1;k++){
-    let f=Math.max(RINGS[k][1],RINGS[k+1][1])*(k<2?0.99:0.95),pts=[];
-    for(let j=0;j<48;j++){let a=j/48*Math.PI*2,r=rEdge(a)*f;pts.push([CX+Math.cos(a)*r,CZ+Math.sin(a)*r]);}
-    bands.push({pts,yMin:edgeY-RINGS[k+1][0]-0.6,yMax:k===0?edgeY-0.7:edgeY-RINGS[k][0]});
+  const BD=[0,2.5,5,8,11,13.5,16,18.5,21,23.5,26,TIP_D*1.15];
+  for(let k=0;k<BD.length-1;k++){
+    let pts=[],any=!1;
+    for(let j=0;j<48;j++){let a=j/48*Math.PI*2,f=0;for(let q=0;q<=4;q++)f=Math.max(f,shareAt(a,BD[k]+(BD[k+1]-BD[k])*q/4));if(f>0)any=!0;
+      let r=Math.max(0.3,rEdge(a)*f*0.97);pts.push([CX+Math.cos(a)*r,CZ+Math.sin(a)*r]);}
+    if(any)bands.push({pts,yMin:edgeY-BD[k+1]-0.6,yMax:k===0?edgeY-0.7:edgeY-BD[k]});
   }
   function normalAt(x,z){let e=0.6,h=(a,b)=>{let v=topAt(a,b);return v===null?TOPY:v;};return new G(h(x-e,z)-h(x+e,z),2*e,h(x,z-e)-h(x,z+e)).normalize();}
   return{
-    cx:CX,cz:CZ,y:TOPY,radius:R,bands,trees,topAt,normalAt,
+    cx:CX,cz:CZ,y:TOPY,radius:R,bands,trees,floaters,topAt,normalAt,
     // the top under a car or a person at height carY (within a step above them), else null
     groundAt(x,z,carY){if(carY===null||carY===undefined)return null;let h=topAt(x,z);return h===null||carY<h-1.0?null:h;},
     // standing on the island: on its top, at least m metres from the edge
@@ -15352,6 +15410,7 @@ function buildFreerideFreeWorldGlb(e,t){
   }
   // The sky island: its rock sides (one outline per band of depth, below its top) and its trees
   if(skyIsle){
+    for(let f of skyIsle.floaters)regCollider({type:`circle`,x:f.x,z:f.z,r:f.r,cy:f.yMin,H:f.yMax-f.yMin,yMin:f.yMin,yMax:f.yMax,kind:`rock`},f.x-f.r,f.x+f.r,f.z-f.r,f.z+f.r);
     for(let b of skyIsle.bands){let xs=b.pts.map(p=>p[0]),zs=b.pts.map(p=>p[1]);regCollider({type:`poly`,pts:b.pts,yMin:b.yMin,yMax:b.yMax,kind:`rock`},Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs));}
     for(let t of skyIsle.trees)regCollider({type:`circle`,x:t.x,z:t.z,r:t.r,yMin:t.y-1,yMax:t.y+7,kind:`tree`,thin:!0},t.x-t.r,t.x+t.r,t.z-t.r,t.z+t.r);
   }
@@ -15370,6 +15429,51 @@ function buildFreerideFreeWorldGlb(e,t){
   for(let dk of (phys.decks||[])){
     let[cx,cz,hx,hz,yaw,ya,yb,t]=dk,c=Math.cos(yaw),s=Math.sin(yaw),ex=Math.abs(c)*hx+Math.abs(s)*hz,ez=Math.abs(s)*hx+Math.abs(c)*hz;
     regCollider({type:`deck`,cx,cz,hx,hz,c,s,ya,yb,t,yMin:Math.min(ya,yb)-t-CAR_H,yMax:Math.max(ya,yb),kind:`building`},cx-ex,cx+ex,cz-ez,cz+ez);
+  }
+  // Real roofs: the flat faces of the world's building meshes inside each building's box, in cells of ROOF_CELL m.
+  // The boxes are wider than round or leaning towers and reach up to railings and crowns: standing on their top
+  // left a person in the air. A box without such faces (other worlds) keeps its top as the roof.
+  const ROOF_CELL=4,ROOF_MIN=2;
+  let roofTris=new Map();
+  function inBuilding(cl,x,z){
+    if(cl.type===`obb`){let dx=x-cl.cx,dz=z-cl.cz;return Math.abs(dx*cl.c-dz*cl.s)<=cl.hx&&Math.abs(dx*cl.s+dz*cl.c)<=cl.hz;}
+    if(cl.type!==`poly`)return!1;
+    let pts=cl.pts,inside=!1;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){let ax=pts[j][0],az=pts[j][1],bx=pts[i][0],bz=pts[i][1];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;}
+    return inside;
+  }
+  {
+    let wa=new G,wb=new G,wc=new G;parsed.glbRoot.updateMatrixWorld(!0);
+    parsed.glbRoot.traverse(o=>{
+      if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||(o.parent&&/^terrain_/.test(o.parent.name)))return;
+      let pa=o.geometry&&o.geometry.attributes.position;if(!pa)return;
+      let ix=o.geometry.index,n=ix?ix.count:pa.count,m=o.matrixWorld;
+      for(let k=0;k+2<n;k+=3){
+        wa.fromBufferAttribute(pa,ix?ix.getX(k):k).applyMatrix4(m);wb.fromBufferAttribute(pa,ix?ix.getX(k+1):k+1).applyMatrix4(m);wc.fromBufferAttribute(pa,ix?ix.getX(k+2):k+2).applyMatrix4(m);
+        let ux=wb.x-wa.x,uy=wb.y-wa.y,uz=wb.z-wa.z,vx=wc.x-wa.x,vy=wc.y-wa.y,vz=wc.z-wa.z;
+        let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,nl=Math.hypot(nx,ny,nz);
+        if(nl<1e-6||Math.abs(ny)<0.6*nl)continue;
+        let cx=(wa.x+wb.x+wc.x)/3,cy=(wa.y+wb.y+wc.y)/3,cz=(wa.z+wb.z+wc.z)/3;
+        let arr=colGrid.get(Math.floor(cx/COL_CELL)+`,`+Math.floor(cz/COL_CELL)),own=null;if(!arr)continue;
+        for(let q=0;q<arr.length&&!own;q++){let cl=arr[q];if(cl.kind===`building`&&cy>=cl.yMin+ROOF_MIN&&cy<=cl.yMax+0.1&&inBuilding(cl,cx,cz))own=cl;}
+        if(!own)continue;own.hasRoof=!0;
+        let x0=Math.floor(Math.min(wa.x,wb.x,wc.x)/ROOF_CELL),x1=Math.floor(Math.max(wa.x,wb.x,wc.x)/ROOF_CELL);
+        let z0=Math.floor(Math.min(wa.z,wb.z,wc.z)/ROOF_CELL),z1=Math.floor(Math.max(wa.z,wb.z,wc.z)/ROOF_CELL);
+        for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){let key=gx+`,`+gz,c=roofTris.get(key);if(!c){c=[];roofTris.set(key,c);}c.push(wa.x,wa.y,wa.z,wb.x,wb.y,wb.z,wc.x,wc.y,wc.z);}
+      }
+    });
+  }
+  // The highest such face at (x,z) no higher than yTop, else -Infinity
+  function roofSurf(x,z,yTop){
+    let c=roofTris.get(Math.floor(x/ROOF_CELL)+`,`+Math.floor(z/ROOF_CELL)),best=-Infinity;if(!c)return best;
+    for(let i=0;i<c.length;i+=9){
+      let ax=c[i],az=c[i+2],bx=c[i+3],bz=c[i+5],cx=c[i+6],cz=c[i+8];
+      let d=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);if(Math.abs(d)<1e-9)continue;
+      let l1=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/d,l2=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/d,l3=1-l1-l2;
+      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;
+      let y=l1*c[i+1]+l2*c[i+4]+l3*c[i+7];if(y<=yTop&&y>best)best=y;
+    }
+    return best;
   }
   function deckTop(cl,lz){let f=(Et.clamp(lz,-cl.hz,cl.hz)+cl.hz)/(2*cl.hz||1);return cl.ya+(cl.yb-cl.ya)*f;}
   // On a sloped deck (a ramp) the wheels reach further up than the car's middle: its rise over the wheelbase
@@ -15510,12 +15614,12 @@ function buildFreerideFreeWorldGlb(e,t){
     return{height:h,roadY:h,normal:nVec,tangent:tVec,right:rVec,onRoad:onJunc,surface,zoneLabel,lateral:0,rawLateral:0,halfWidth:HALF_WORLD,s:0,t:0,sampleIndex:0,isAbyss:!1,isWall:!1,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:!1,isCorkscrew:!1,onJumpRamp:!1,jumpIndex:-1,jumpPeakS:-1,bowl:0,bump:onJunc?0:0.42,bumpPitch:0,bumpRoll:0,slope:0};
   }
 
-  // Roof under a person: the highest building top at (x,z) within ROOF_STEP above y, else -Infinity
+  // Roof under a person: the highest building roof at (x,z) within ROOF_STEP above y, else -Infinity
   const ROOF_STEP=0.6;
   function roofAt(x,z,y){
-    let arr=colGrid.get(Math.floor(x/COL_CELL)+`,`+Math.floor(z/COL_CELL)),top=-Infinity;if(!arr)return top;
+    let arr=colGrid.get(Math.floor(x/COL_CELL)+`,`+Math.floor(z/COL_CELL)),top=roofSurf(x,z,y+ROOF_STEP);if(!arr)return top;
     for(let cl of arr){
-      if(cl.kind!==`building`||cl.yMax<=top||y<cl.yMax-ROOF_STEP)continue;
+      if(cl.kind!==`building`||cl.hasRoof||cl.yMax<=top||y<cl.yMax-ROOF_STEP)continue;
       let inside=!1;
       if(cl.type===`obb`){let dx=x-cl.cx,dz=z-cl.cz;inside=Math.abs(dx*cl.c-dz*cl.s)<=cl.hx&&Math.abs(dx*cl.s+dz*cl.c)<=cl.hz;}
       else if(cl.type===`poly`){let pts=cl.pts;for(let i=0,j=pts.length-1;i<pts.length;j=i++){let ax=pts[j][0],az=pts[j][1],bx=pts[i][0],bz=pts[i][1];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;}}
@@ -15548,7 +15652,7 @@ function buildFreerideFreeWorldGlb(e,t){
         let cl=arr[k];if(seen.has(cl))continue;seen.add(cl);
         if(py<cl.yMin||py>cl.yMax)continue;
         // A person on a roof (within a step of its top) stands on it: its sides do not push them off
-        if((st.isHuman||st.flying)&&cl.kind===`building`&&py>=cl.yMax-ROOF_STEP)continue;
+        if((st.isHuman||st.flying)&&cl.kind===`building`&&(cl.hasRoof?roofSurf(px,pz,py+ROOF_STEP)>=cl.yMin+ROOF_MIN:py>=cl.yMax-ROOF_STEP))continue;
         if(cl.type===`obb`){
           let dx=px-cl.cx,dz=pz-cl.cz,lx=dx*cl.c-dz*cl.s,lz=dx*cl.s+dz*cl.c;
           let qx=Et.clamp(lx,-cl.hx,cl.hx),qz=Et.clamp(lz,-cl.hz,cl.hz),ex=lx-qx,ez=lz-qz,d=Math.hypot(ex,ez);
@@ -19767,10 +19871,11 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     return{seatPos,sillPos,standPos,fwd,right,carYaw:ch,fly};
   }
 
-  // Ground beside the car for getting in and out: a roof the car stands on counts as ground there
+  // Ground beside the car for getting in and out: a roof the car stands on counts as ground there (beside a roof's
+  // edge the roof's height: the person then drops from there and does not jump to the street below)
   function carSideGround(track,x,z){
     let cs=carPhys.state,g=track.sampleGround(x,z,cs.sampleIndex,cs.pos.y);
-    if(track.roofAt){let rf=track.roofAt(x,z,cs.pos.y+0.5);if(rf>g.height)g={...g,height:rf,onRoad:!0};}
+    if(track.roofAt){let rf=track.roofAt(x,z,cs.pos.y+0.5);if(rf<=g.height&&cs.onRoof)rf=track.roofAt(cs.pos.x,cs.pos.z,cs.pos.y+0.5);if(rf>g.height)g={...g,height:rf,onRoad:!0};}
     return g;
   }
   function distToCar(){
