@@ -13625,18 +13625,9 @@ function bkGlossEnv(){
   let t=new ra(c);t.mapping=303;t.colorSpace=Fe;t.needsUpdate=!0;_bkEnvTex=t;return t;
 }
 function createFlyCarModel(){
-  // the flying car: "Car Concept" glTF sample model (Eric Chadwick / Darmstadt Graphics Group, CC BY 4.0, from a CC0 model
-  // by Unity Fan; logos and plate removed, textures dropped, simplified: models/flycar.glb), painted white with dark-blue
-  // and light-blue parts, floating wheels with a hover glow under each
+  // the flying car: "2013 Lamborghini Egoista Concept" by Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0, used unchanged with its
+  // own paint and materials (models/flycar.glb); scaled to 4.6 m, it hovers with a blue glow under each wheel
   let root=new K,body=new K;root.add(body);
-  let env=bkGlossEnv();
-  let st=(c,r,m,ei=1.1)=>new Z({color:c,roughness:r,metalness:m,envMap:env,envMapIntensity:ei});
-  let white=st(0xf3f5f8,0.16,0.12,1.35),navy=st(0x0c1d4a,0.2,0.35,1.2),blue=st(0x2e8cff,0.22,0.4,1.1);
-  let glass=new Z({color:0x0a1016,roughness:0.04,metalness:0.7,envMap:env,envMapIntensity:1.6,transparent:!0,opacity:0.78});
-  let trim=st(0x101114,0.45,0.2,0.6),dark=st(0x1a1c21,0.7,0.1,0.4),metal=st(0x9aa3ad,0.22,0.9,1.2),rubber=st(0x101113,0.7,0.02,0.25),rim=st(0x2f353d,0.2,0.9,1.2),disc=st(0x8a8f96,0.32,0.85,1);
-  let lit=c=>new oi({color:c});
-  let MAT={'Paint 1 Carmine':white,'Paint 2 Carmine':navy,'Glass':glass,'':trim,'Mechanical':dark,'Interior 1':dark,'Panel Sides':dark,'Interior 3 Carmine':blue,
-    'Hardware':metal,'Mirror':metal,'Signallight':lit(0xffa020),'Brakelight':lit(0xff2a1e),'Headlight':lit(0xf2f8ff),'Brake':blue,'Disc':disc,'Tireside':rubber,'Tiretread':rubber,'Rim1':rim,'Rim2':blue};
   let glowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,`rgba(140,210,255,0.95)`);gr.addColorStop(0.4,`rgba(60,150,255,0.5)`);gr.addColorStop(1,`rgba(20,80,255,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);let t=new ra(c);t.colorSpace=Fe;return t;})();
   let glowM=new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2});
   let beamM=new oi({color:0x6fc0ff,transparent:!0,opacity:0.07,blending:2,depthWrite:!1,side:2});
@@ -13644,57 +13635,73 @@ function createFlyCarModel(){
   let wheels=[];
   let floorGlow=new J(new ko(2.3,4.3),glowM);floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=0.1;root.add(floorGlow);
   flyCarSource().then(src=>{
-    let car=new K;car.rotation.y=Math.PI;body.add(car);
-    let G0=src.gltf,wheelNodes=[];
+    let G0=src.gltf,outer=new K,car=new K;outer.add(car);
     let build=(ni,parent)=>{
       let n=G0.nodes[ni],g=new K;g.name=n.name||``;
+      if(n.matrix){let m=new src.M4().fromArray(n.matrix);m.decompose(g.position,g.quaternion,g.scale);}
       if(n.translation)g.position.fromArray(n.translation);if(n.rotation)g.quaternion.fromArray(n.rotation);if(n.scale)g.scale.fromArray(n.scale);
       parent.add(g);
-      if(n.mesh!=null)for(let [pi,geo] of src.geos[n.mesh].entries()){let pm=G0.meshes[n.mesh].primitives[pi],mn=pm.material!=null?(G0.materials[pm.material].name||``):``;
-        let m=new J(geo,MAT[mn]||trim);m.castShadow=!0;g.add(m);}
-      if(/^Wheel(Front|Rear)[LR]$/.test(g.name))wheelNodes.push(g);
+      if(n.mesh!=null)G0.meshes[n.mesh].primitives.forEach((pm,pi)=>{let m=new J(src.geos[n.mesh][pi],src.mats[pm.material]||src.mats.fallback);m.castShadow=!0;g.add(m);});
       for(let c of n.children||[])build(c,g);
     };
     for(let ni of G0.scenes[G0.scene||0].nodes)build(ni,car);
-    // the car sits on its wheels at y=0; it floats a little higher, each wheel with its own hover glow
-    root.updateMatrixWorld(!0);
-    for(let w of wheelNodes){
-      let bb=new Xn().setFromObject(w),c=bb.getCenter(new G()),r=(bb.max.y-bb.min.y)/2;
-      root.worldToLocal(c);
-      let gg=new K;gg.position.set(c.x,c.y-r,c.z);root.add(gg);
+    // the model itself stays as it is; it is only sized to 4.6 m, centred, set on y=0 and turned so the front points to -Z
+    // (measured while it is not yet in the scene, so the boxes are in its own space)
+    let box=o=>{outer.updateMatrixWorld(!0);let b=new Xn();if(o.length!=null){for(let x of o)b.expandByObject(x);}else b.setFromObject(o);return b;};
+    let wheelParts=k=>{let a=[];car.traverse(o=>{if(o.name.includes(`:wheel`+k+`_`)&&o.name.includes(`tire`)&&!(o.parent&&o.parent.name.includes(`:wheel`+k+`_`)))a.push(o);});return a;};
+    let bb=box(car),sz=bb.getSize(new G()),ce=bb.getCenter(new G()),s=4.6/Math.max(sz.x,sz.z);
+    car.scale.multiplyScalar(s);car.position.set(-ce.x*s,-bb.min.y*s,-ce.z*s);
+    if(sz.x>sz.z)outer.rotation.y=Math.PI/2;
+    let fl=wheelParts(`FL`);if(fl.length&&box(fl).getCenter(new G()).z>0)outer.rotation.y+=Math.PI;
+    // hover glow under each wheel
+    for(let k of [`FL`,`FR`,`BL`,`BR`]){
+      let parts=wheelParts(k);if(!parts.length)continue;
+      let tb=box(parts),c=tb.getCenter(new G());
+      let gg=new K;gg.position.set(c.x,tb.min.y,c.z);root.add(gg);
       let gl=new J(new ko(1.0,1.0),glowM);gl.rotation.x=-Math.PI/2;gl.position.y=0.02;gg.add(gl);
       let beam=new J(new X(0.24,0.3,0.4,24,1,!0),beamM);beam.position.y=-0.2;gg.add(beam);
       let dc=new J(new Ao(0.22,0.3,40),ringM);dc.rotation.x=-Math.PI/2;dc.position.y=-0.03;gg.add(dc);
-      wheels.push({w,q0:w.quaternion.clone(),p0:w.position.clone(),gg,gy:gg.position.y,gl,ph:Math.random()*6});
+      wheels.push({gg,gy:gg.position.y,gl,ph:Math.random()*6});
     }
+    outer.updateMatrixWorld(!0);body.add(outer);
   }).catch(e=>console.warn(`flying car model`,e));
-  let roll=0,bodyY=0.08,_q=new Dt,_ax=new G(1,0,0);body.position.y=bodyY;
+  let bodyY=0.08;body.position.y=bodyY;
   root.userData.update=(t,dt,speed,thrust)=>{
-    body.position.y=bodyY+0.03*Math.sin(t*2.1);
-    roll+=speed*dt/0.36;
-    for(let w of wheels){
-      let b=0.04*Math.sin(t*2.6+w.ph);
-      // the wheel nodes live in the model's Z-up frame: up is +Z there, the axle is X
-      w.w.position.copy(w.p0);w.w.position.z+=b;
-      w.w.quaternion.copy(w.q0).multiply(_q.setFromAxisAngle(_ax,-roll));
-      w.gg.position.y=w.gy+bodyY+b;
-      let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;
-    }
+    let b=0.03*Math.sin(t*2.1);body.position.y=bodyY+b;
+    for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.scale.setScalar(0.85+0.2*thrust);
   };
   return root;
 }
-// one download for every copy of the car (bunker prop and the one you fly): geometry shared
+// one download for every copy of the car (bunker prop and the one you fly): geometry and materials shared; materials follow
+// the file (colour, textures, metal/roughness, normal and occlusion maps, glass from its alpha)
 let _flyCarSrc=null;
 function flyCarSource(){
   if(_flyCarSrc)return _flyCarSrc;
-  _flyCarSrc=loadGlbBinary(`./models/flycar.glb`).then(({gltf,readAcc})=>{
+  _flyCarSrc=loadGlbBinary(`./models/flycar.glb`).then(({gltf,readAcc,textures})=>{
     let geos=gltf.meshes.map(m=>m.primitives.map(p=>{
-      let g=new Or();g.setAttribute(`position`,new mr(readAcc(p.attributes.POSITION),3));
-      if(p.attributes.NORMAL!=null)g.setAttribute(`normal`,new mr(readAcc(p.attributes.NORMAL),3));else g.computeVertexNormals();
+      let g=new Or(),A=p.attributes;g.setAttribute(`position`,new mr(readAcc(A.POSITION),3));
+      if(A.NORMAL!=null)g.setAttribute(`normal`,new mr(readAcc(A.NORMAL),3));
+      if(A.TEXCOORD_0!=null)g.setAttribute(`uv`,new mr(readAcc(A.TEXCOORD_0),2));
       if(p.indices!=null)g.setIndex(new mr(readAcc(p.indices),1));
+      if(A.NORMAL==null)g.computeVertexNormals();
       return g;}));
-    return{gltf,geos};
+    let srgb=new Map(),tex=(ti,cs)=>{if(!ti)return null;let t=textures[gltf.textures[ti.index].source];if(!t)return null;
+      if(!cs)return t;if(!srgb.has(t)){let c=t.clone();c.colorSpace=Fe;c.needsUpdate=!0;srgb.set(t,c);}return srgb.get(t);};
+    let env=bkGlossEnv();
+    let mats=(gltf.materials||[]).map(m=>{
+      let p=m.pbrMetallicRoughness||{},f=p.baseColorFactor||[1,1,1,1],ext=m.extensions||{},glass=!!ext.KHR_materials_transmission;
+      let mr_=tex(p.metallicRoughnessTexture,!1);
+      let mat=new Z({color:new Mn(f[0],f[1],f[2]),map:tex(p.baseColorTexture,!0),normalMap:tex(m.normalTexture,!1),aoMap:tex(m.occlusionTexture,!1),
+        roughnessMap:mr_,metalnessMap:mr_,metalness:p.metallicFactor!=null?p.metallicFactor:1,roughness:p.roughnessFactor!=null?p.roughnessFactor:1,
+        envMap:env,envMapIntensity:glass?1.6:1.1,side:m.doubleSided?2:0});
+      if(glass){mat.transparent=!0;mat.opacity=Math.max(0.25,f[3]);mat.depthWrite=!1;}
+      else if(m.alphaMode===`BLEND`){mat.transparent=!0;mat.opacity=f[3];mat.alphaTest=0.02;}
+      else if(m.alphaMode===`MASK`){mat.alphaTest=m.alphaCutoff!=null?m.alphaCutoff:0.5;}
+      return mat;});
+    mats.fallback=new Z({color:0x888888,roughness:0.5,metalness:0.3});
+    let M4=new K().matrix.constructor;
+    return{gltf,geos,mats,M4};
   });
   return _flyCarSrc;
 }
@@ -14320,7 +14327,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       let f=document.createElement(`div`);f.style.cssText=`margin-top:8px;color:#9fb3c8;font-size:12px`;carMenu.appendChild(f);carMenu._f=f;
       // CC BY 4.0 attribution of the flying car model
       let cr=document.createElement(`div`);cr.style.cssText=`margin-top:6px;color:#6f8296;font-size:10px;line-height:1.35`;
-      cr.innerHTML=`Flying car: „Car Concept“ by Eric Chadwick / Darmstadt Graphics Group (Khronos glTF Sample Assets), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a>; logos removed, repainted, simplified`;
+      cr.innerHTML=`Flying car: „2013 Lamborghini Egoista Concept“ by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a>`;
       carMenu.appendChild(cr);
       document.body.appendChild(carMenu);
       window.addEventListener(`keydown`,ev=>{if(!carMenu||carMenu.style.display===`none`)return;
