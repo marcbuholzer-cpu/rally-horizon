@@ -122,3 +122,7 @@ In den Freifahrt-Welten zeigt unten links eine kleine Karte die Insel mit Straß
 ## Chat
 
 Der runde Knopf links in der Mitte öffnet in jedem Spielmodus und im Menü einen Chat für alle Spieler (etwa 8 cm breit). Lesen kann jeder, schreiben nur angemeldete Spieler (höchstens 200 Zeichen, eine Nachricht pro 1,5 Sekunden). Die Nachrichten liegen in der bestehenden Datenbank (Tabelle `rh_chat`, die letzten 500 bleiben erhalten), Endpunkt `api/chat.js`. Ein Punkt am Knopf zeigt ungelesene Nachrichten.
+
+## Fliegendes Auto (Modell und Lizenz)
+
+Das fliegende Auto (`models/flycar.glb`) beruht auf „Car Concept“ aus den Khronos glTF Sample Assets von Eric Chadwick / Darmstadt Graphics Group GmbH, lizenziert unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (Grundlage: CC0-Modell von Unity Fan). Geändert: Logos und Nummernschild entfernt, Texturen entfernt, Geometrie vereinfacht; das Spiel lackiert es weiss, dunkelblau und hellblau. Die Namensnennung steht auch im Automenü (Taste 1 oder Steuerkreuz rechts in der Freifahrt).

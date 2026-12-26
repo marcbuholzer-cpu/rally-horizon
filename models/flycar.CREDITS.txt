@@ -1,0 +1,6 @@
+flycar.glb is a modified version of "Car Concept" from the Khronos glTF Sample Assets
+(https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept)
+by Eric Chadwick, Darmstadt Graphics Group GmbH, 2024, licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Based on a CC0 model by Unity Fan.
+Changes: Khronos logos and license plate removed, textures and material extensions removed,
+some interior parts removed, front wheels straightened, geometry simplified.
