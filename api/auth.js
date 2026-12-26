@@ -73,6 +73,44 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    // play time is checked before the username: these requests carry only the session token
+    if (action === 'playtime') {
+      // adds the seconds the game counted, but never more than the real time since the last report
+      const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
+      if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      const want = Math.max(0, Math.min(3600, Math.floor(Number(body.seconds) || 0)));
+      const rows = await sql`
+        UPDATE rh_users
+        SET play_seconds = play_seconds + LEAST(
+              ${want}::int,
+              COALESCE(EXTRACT(EPOCH FROM (NOW() - play_updated_at))::int + 15, ${want}::int)
+            ),
+            play_updated_at = NOW()
+        WHERE user_key = ${claims.key}
+        RETURNING play_seconds
+      `;
+      if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      return sendJson(res, 200, { ok: true, playSeconds: Number(rows[0].play_seconds) || 0 });
+    }
+
+    if (action === 'playimport') {
+      // once per account: the play time a browser counted while the server did not store it yet (up to 500 h);
+      // a second browser gets imported:false and drops its old count, so time from two devices is not added up
+      const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
+      if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      const want = Math.max(0, Math.min(500 * 3600, Math.floor(Number(body.seconds) || 0)));
+      const done = await sql`
+        UPDATE rh_users
+        SET play_seconds = play_seconds + ${want}::int, play_imported = TRUE, play_updated_at = NOW()
+        WHERE user_key = ${claims.key} AND play_imported = FALSE
+        RETURNING play_seconds
+      `;
+      if (done.length) return sendJson(res, 200, { ok: true, imported: true, playSeconds: Number(done[0].play_seconds) || 0 });
+      const rows = await sql`SELECT play_seconds FROM rh_users WHERE user_key = ${claims.key} LIMIT 1`;
+      if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      return sendJson(res, 200, { ok: true, imported: false, playSeconds: Number(rows[0].play_seconds) || 0 });
+    }
+
     if (action === 'skiphour') {
       const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
       if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
@@ -94,25 +132,6 @@ module.exports = async function handler(req, res) {
     }
 
     const key = username.toLowerCase();
-
-    if (action === 'playtime') {
-      // adds the seconds the game counted, but never more than the real time since the last report
-      const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
-      if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
-      const want = Math.max(0, Math.min(3600, Math.floor(Number(body.seconds) || 0)));
-      const rows = await sql`
-        UPDATE rh_users
-        SET play_seconds = play_seconds + LEAST(
-              ${want}::int,
-              COALESCE(EXTRACT(EPOCH FROM (NOW() - play_updated_at))::int + 15, ${want}::int)
-            ),
-            play_updated_at = NOW()
-        WHERE user_key = ${claims.key}
-        RETURNING play_seconds
-      `;
-      if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
-      return sendJson(res, 200, { ok: true, playSeconds: Number(rows[0].play_seconds) || 0 });
-    }
 
     if (action === 'register') {
       if (password.length < 4 || password.length > 64) {

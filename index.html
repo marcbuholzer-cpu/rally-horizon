@@ -22192,8 +22192,27 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     let sec=playSeconds(),h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);
     el.textContent=`⏱ ${h} h ${String(m).padStart(2,`0`)} min`;
   }
+  // the server did not store play time before; the first report of each browser hands over what it counted locally
+  // (once per account on the server); until that is confirmed the local count stays as it is
+  const PLAY_MIGRATED=`rh_play_migrated_`;
+  let playMigrated=u=>{try{return localStorage.getItem(PLAY_MIGRATED+u)===`1`;}catch{return!0;}};
+  async function importPlay(s){
+    let key=s.user.key,st=0;try{st=Number(localStorage.getItem(PLAY_PENDING+key))||0;}catch{}
+    if(st>playPending)playPending=st;  // the stored count, in case this page has not loaded it yet
+    let n=Math.floor(playPending);playSending=!0;
+    let r=await apiFetch(`/api/auth`,{method:`POST`,headers:{Authorization:`Bearer ${s.token}`},body:{action:`playimport`,seconds:n}});
+    playSending=!1;
+    let s2=getSession();
+    if(r.ok&&r.data&&r.data.ok&&s2&&s2.user.key===key){
+      playPending=Math.max(0,playPending-n);storePlayPending();
+      try{localStorage.setItem(PLAY_MIGRATED+key,`1`);}catch{}
+      s2.user.playSeconds=Number(r.data.playSeconds)||0;saveSession(s2);syncPlayUI();
+    }
+  }
   async function sendPlay(){
-    let s=getSession();if(!s||playSending||playPending<1)return;
+    let s=getSession();if(!s||playSending)return;
+    if(!playMigrated(s.user.key))return importPlay(s);
+    if(playPending<1)return;
     let n=Math.floor(playPending),key=s.user.key;playSending=!0;
     let r=await apiFetch(`/api/auth`,{method:`POST`,headers:{Authorization:`Bearer ${s.token}`},body:{action:`playtime`,seconds:n}});
     playSending=!1;
@@ -22219,6 +22238,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     if(h!==playLastH){if(playLastH>=0&&h>playLastH&&window.__onPlayHour)window.__onPlayHour(h);playLastH=h;syncPlayUI();}
   }
   window.addEventListener(`pagehide`,()=>storePlayPending());
+  setTimeout(()=>{let s=getSession();if(s&&!playMigrated(s.user.key))sendPlay();},4000);
 
   function renderLb(){
     if(!lbTabs||!lbBody)return;

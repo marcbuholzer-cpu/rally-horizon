@@ -48,6 +48,7 @@ async function ensureSchema(sql) {
       // play time on the road (menu not counted), reported by the game in small steps
       await sql`ALTER TABLE rh_users ADD COLUMN IF NOT EXISTS play_seconds INTEGER NOT NULL DEFAULT 0`;
       await sql`ALTER TABLE rh_users ADD COLUMN IF NOT EXISTS play_updated_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE rh_users ADD COLUMN IF NOT EXISTS play_imported BOOLEAN NOT NULL DEFAULT FALSE`;
       await sql`
         CREATE TABLE IF NOT EXISTS rh_scores (
           track_id TEXT NOT NULL,
