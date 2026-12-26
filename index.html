@@ -13625,150 +13625,184 @@ function bkGlossEnv(){
   let t=new ra(c);t.mapping=303;t.colorSpace=Fe;t.needsUpdate=!0;_bkEnvTex=t;return t;
 }
 function createFlyCarModel(){
-  // low mid-engine supercar: wedge nose, raked screen, cab forward, shark fin and a tall rear wing; white with blue livery
+  // mid-engine super sports car after the reference picture: one arc from the nose over the cabin to the tail, a narrow
+  // tapered cabin, wide hips, angular wheel arches, side intakes, roof scoop, shark fin and a tall wing; smooth spline
+  // cross-sections, white with blue livery, no brand marks
   let root=new K,body=new K;root.add(body);
   let env=bkGlossEnv();
-  const L=4.55,Z0=-L/2,YB=0.24,IW=0.6,WY=0.45,ROOF=1.2;
-  const WHL=[{z:-1.33,r:0.34,w:0.27},{z:1.3,r:0.36,w:0.32}];
-  let lin=(pts,t)=>{for(let k=1;k<pts.length;k++)if(t<=pts[k][0]){let a=pts[k-1],b=pts[k],u=(t-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*u;}return pts[pts.length-1][1];};
-  let smo=(pts,t)=>{for(let k=1;k<pts.length;k++)if(t<=pts[k][0]){let a=pts[k-1],b=pts[k],u=(t-a[0])/(b[0]-a[0]);u=u*u*(3-2*u);return a[1]+(b[1]-a[1])*u;}return pts[pts.length-1][1];};
-  // side views (t: 0 nose, 1 tail)
-  const DECK=[[0,0.5],[0.05,0.56],[0.3,0.76],[0.6,0.93],[0.86,0.98],[1,0.96]];
-  const SHO=[[0,0.47],[0.08,0.66],[0.2,0.84],[0.33,0.79],[0.5,0.78],[0.66,0.87],[0.79,0.92],[1,0.91]];
-  const WID=[[0,0.7],[0.05,0.84],[0.19,0.97],[0.37,0.92],[0.53,0.94],[0.74,0.99],[0.94,0.97],[1,0.94]];
-  const CAB=[[0,0],[0.31,0],[0.47,1],[0.6,1],[0.9,0],[1,0]];
-  let arch=z=>{let y=YB+0.08;for(let w of WHL){let dz=z-w.z,R=w.r+0.07;if(Math.abs(dz)<R)y=Math.max(y,WY+Math.sqrt(R*R-dz*dz));}return y;};
-  // one half cross-section (x>=0), from the bottom centre round to the roof centre
-  const SEG=[3,2,3,2,10,10,3,4,5,4,5];
-  function sec(t){
-    let z=Z0+t*L,dk=smo(DECK,t),yw=smo(SHO,t),ww=smo(WID,t),c=lin(CAB,t);
-    let ya=Math.min(arch(z),yw-0.08),ch=dk+(ROOF-dk)*c;
-    let s5=(ya+0.06+yw)/2;
-    return [[0,YB],[IW,YB],[IW+0.02,ya],[ww-0.06,ya],[ww-0.005,ya+0.06],[ww,s5],[ww-0.02,yw],[ww-0.15,yw+0.05],
-      [0.7+0.06*c,dk+0.02+(yw+0.09-dk-0.02)*c],[0.45+0.18*c,dk+(ch-0.11-dk)*c],[0.3+0.25*c,dk+(ch-0.025-dk)*c],[0,ch]];
-  }
-  function ring(t){
-    let b=sec(t),out=[];
-    for(let i=0;i<SEG.length;i++){let a=b[i],c=b[i+1],n=SEG[i];for(let k=0;k<n;k++){let u=k/n;out.push([a[0]+(c[0]-a[0])*u,a[1]+(c[1]-a[1])*u,i+u]);}}
-    out.push([b[b.length-1][0],b[b.length-1][1],SEG.length]);
+  const L=4.55,Z0=-L/2,WY=0.36;
+  const WHL=[{t:0.215,r:0.345,w:0.27},{t:0.795,r:0.36,w:0.33}];
+  let zt=t=>Z0+t*L;
+  // smooth 1D curve through keys (Catmull-Rom, clamped)
+  let crv=K0=>t=>{let k=K0;if(t<=k[0][0])return k[0][1];if(t>=k[k.length-1][0])return k[k.length-1][1];let i=0;while(t>k[i+1][0])i++;
+    let p0=k[Math.max(0,i-1)],p1=k[i],p2=k[i+1],p3=k[Math.min(k.length-1,i+2)],u=(t-p1[0])/(p2[0]-p1[0]);
+    let m1=(p2[1]-p0[1])/Math.max(1e-6,p2[0]-p0[0])*(p2[0]-p1[0]),m2=(p3[1]-p1[1])/Math.max(1e-6,p3[0]-p1[0])*(p2[0]-p1[0]);
+    let u2=u*u,u3=u2*u;return(2*u3-3*u2+1)*p1[1]+(u3-2*u2+u)*m1+(-2*u3+3*u2)*p2[1]+(u3-u2)*m2;};
+  const HW=crv([[0,0.76],[0.04,0.88],[0.12,0.945],[0.215,0.968],[0.31,0.945],[0.45,0.915],[0.6,0.93],[0.72,0.975],[0.8,0.978],[0.92,0.965],[1,0.93]]);
+  const SH=crv([[0,0.47],[0.05,0.6],[0.13,0.72],[0.215,0.785],[0.3,0.75],[0.45,0.71],[0.6,0.78],[0.72,0.89],[0.82,0.92],[0.93,0.915],[1,0.89]]);
+  const TOP=crv([[0,0.5],[0.04,0.58],[0.12,0.68],[0.22,0.745],[0.31,0.8],[0.36,0.845],[0.5,0.88],[0.65,0.9],[0.8,0.95],[0.92,0.97],[1,0.95]]);
+  const YB=crv([[0,0.17],[0.08,0.14],[0.9,0.14],[1,0.2]]);
+  // angular (hexagon-like) wheel arches
+  let arch=t=>{let z=zt(t),y=0;for(let w of WHL){let dz=Math.abs(z-zt(w.t)),R=w.r+0.045,Rw=R+0.1;if(dz<Rw){let k=Math.min(1,(Rw-dz)/(Rw-0.3));k=Math.sqrt(k);y=Math.max(y,WY+R*k+0.02);}}return y;};
+  // centripetal Catmull-Rom through 2D control points, n samples
+  function spline2(P,n){
+    let out=[],seg=P.length-1,tot=[0];for(let i=0;i<seg;i++)tot.push(tot[i]+Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]));
+    let per=Math.max(2,Math.round(n/seg));
+    for(let s=0;s<=seg*per;s++){let i=Math.min(seg-1,Math.floor(s/per)),u=s/per-i;
+      let a=P[Math.max(0,i-1)],b=P[i],c=P[i+1],e=P[Math.min(P.length-1,i+2)];
+      let f=(q0,q1,q2,q3)=>0.5*(2*q1+(-q0+q2)*u+(2*q0-5*q1+4*q2-q3)*u*u+(-q0+3*q1-3*q2+q3)*u*u*u);
+      out.push([f(a[0],b[0],c[0],e[0]),f(a[1],b[1],c[1],e[1]),i+u]);}
     return out;
   }
-  const NS=170;
-  let pos=[],col=[],idx=[],half=ring(0).length,RW=half*2-2;
-  let WHITE=new Mn(0xf4f6f9),GLASS=new Mn(0x0a0d12),BLUE=new Mn(0x1f86ea),NAVY=new Mn(0x0b2a6e),CARB=new Mn(0x15181c);
-  let paintOf=(t,x,y,f,c)=>{
-    let ax=Math.abs(x);
-    if(f<=2)return CARB;
-    if(f<3.6)return t>0.2&&t<0.84?NAVY:CARB;
-    if(f>=8&&f<=10.2&&c>0.55&&t>0.395&&t<0.715)return GLASS;
-    if(f>=9.6&&t>0.312&&t<0.462)return GLASS;
-    if(f>=10.4&&t>0.61&&t<0.68)return GLASS;
-    if(f<7){
-      // side: a navy wedge low behind the front wheel and the blue sweep rising to the rear
-      if(t>0.52&&t<0.6&&y>0.52&&y<0.74&&f>4.5)return CARB;
-      return WHITE;
+  // ---- body (below the cabin): the lower side steps up over the wheels to form the arches ----
+  function bodySec(t){
+    let w=HW(t),sh=SH(t),tp=TOP(t),yb=YB(t),ar=Math.min(arch(t),sh-0.1);
+    let low=Math.max(yb+0.06,ar),mid=(low+sh)/2;
+    // side intake ahead of the rear wheel: the flank pulls in under the shoulder
+    let inT=Math.max(0,1-Math.abs(t-0.635)/0.07),intake=inT*inT*(3-2*inT)*0.07;
+    let fendX=w-0.18,hood=Math.min(tp,sh+0.07);
+    return[[0,yb],[w*0.72,yb],[w-0.06,low],[w-0.01,low+0.05],[w-intake,mid],[w-0.015,sh-0.03],[w-0.07,sh+0.02],[fendX,sh+0.035],[fendX*0.62,hood-0.005+(tp-hood)*0.5],[0,tp]];
+  }
+  const NS=260,NH=54;
+  let pos=[],col=[],idx=[];
+  let WHITE=new Mn(0xf5f7fa),GLASS=new Mn(0x0a0e14),BLUE=new Mn(0x1f86ea),NAVY=new Mn(0x0b2a6e),CARB=new Mn(0x111317);
+  function loft(secFn,t0,t1,ns,nh,paint){
+    let base=pos.length/3,RW=0;
+    for(let s=0;s<=ns;s++){
+      let t=t0+(t1-t0)*s/ns,h=spline2(secFn(t),nh),ring=[];
+      for(let p of h)ring.push(p);for(let i=h.length-2;i>=1;i--)ring.push([-h[i][0],h[i][1],h[i][2],1]);
+      RW=ring.length;
+      for(let p of ring){pos.push(p[0],p[1],zt(t));let c=paint(t,p[0],p[1],p[2]);col.push(c.r,c.g,c.b);}
     }
-    // top: twin navy stripes with a blue edge over hood, roof and engine cover
-    if(t<0.985){if(ax>0.07&&ax<0.18)return NAVY;if(ax>=0.18&&ax<0.215)return BLUE;}
-    if(t<0.1&&ax>0.34&&ax<0.62&&f>7)return BLUE;
+    for(let s=0;s<ns;s++)for(let i=0;i<RW;i++){let a=base+s*RW+i,b=base+s*RW+(i+1)%RW,c2=a+RW,d=b+RW;idx.push(a,b,c2,b,d,c2);}
+    return{base,RW};
+  }
+  let bodyPaint=(t,x,y,f)=>{
+    let ax=Math.abs(x);
+    if(f<1.6)return CARB;
+    if(f<3.4)return t>0.27&&t<0.75&&arch(t)<YB(t)+0.08?NAVY:CARB;
+    if(f>=3.4&&f<5.2&&t>0.585&&t<0.69&&Math.abs(t-0.635)<0.06)return CARB;
+    if(f>=7.4){if(t<0.985&&ax>0.06&&ax<0.17)return NAVY;if(t<0.985&&ax>=0.17&&ax<0.2)return BLUE;}
     return WHITE;
   };
-  for(let s=0;s<=NS;s++){
-    let t=s/NS,r=ring(t),z=Z0+t*L,c=lin(CAB,t);
-    // the nose: the lower lip reaches forward, the top tucks back
-    let pts=[];for(let i=0;i<half;i++)pts.push(r[i]);for(let i=half-2;i>=1;i--)pts.push([-r[i][0],r[i][1],r[i][2]]);
-    for(let p of pts){let zz=z;if(t<0.03)zz+=(0.03-t)*L*0.6*Math.max(0,(p[1]-0.32)/0.3);pos.push(p[0],p[1],zz);let cc=paintOf(t,p[0],p[1],p[2],c);col.push(cc.r,cc.g,cc.b);}
-  }
-  for(let s=0;s<NS;s++)for(let i=0;i<RW;i++){let a=s*RW+i,b=s*RW+(i+1)%RW,c2=a+RW,d=b+RW;idx.push(a,b,c2,b,d,c2);}
-  // end caps
-  for(let [s,flip,cc] of [[0,!1,CARB],[NS,!0,CARB]]){let c0=pos.length/3,cx=0,cy=0,cz=0;for(let i=0;i<RW;i++){cx+=pos[(s*RW+i)*3];cy+=pos[(s*RW+i)*3+1];cz+=pos[(s*RW+i)*3+2];}
-    pos.push(cx/RW,cy/RW,cz/RW);col.push(cc.r,cc.g,cc.b);
-    let base=pos.length/3;for(let i=0;i<RW;i++){pos.push(pos[(s*RW+i)*3],pos[(s*RW+i)*3+1],pos[(s*RW+i)*3+2]);col.push(cc.r,cc.g,cc.b);}
-    for(let i=0;i<RW;i++){let a=base+i,b=base+(i+1)%RW;flip?idx.push(c0,b,a):idx.push(c0,a,b);}}
+  let B=loft(bodySec,0,1,NS,NH,bodyPaint);
+  // nose and tail caps
+  for(let [s,flip] of [[0,!1],[NS,!0]]){let c0=pos.length/3,cx=0,cy=0,cz=0,o=B.base+s*B.RW;for(let i=0;i<B.RW;i++){cy+=pos[(o+i)*3+1];cz+=pos[(o+i)*3+2];}
+    let cc=s?CARB:WHITE;pos.push(0,cy/B.RW,cz/B.RW);col.push(cc.r,cc.g,cc.b);
+    for(let i=0;i<B.RW;i++){let a=o+i,b=o+(i+1)%B.RW;flip?idx.push(c0,b,a):idx.push(c0,a,b);}}
+  // ---- cabin: windscreen, side glass and a fastback roof that runs into the engine cover ----
+  const C0=0.335,C1=0.88;
+  const ROOFA=crv([[C0,0.835],[0.38,0.97],[0.43,1.1],[0.48,1.18],[0.53,1.215],[0.6,1.205],[0.7,1.14],[0.8,1.06],[0.86,0.995],[C1,0.965]]);
+  const WB=crv([[C0,0.74],[0.42,0.84],[0.55,0.86],[0.68,0.84],[0.8,0.7],[C1,0.52]]);
+  const WR=crv([[C0,0.64],[0.42,0.61],[0.52,0.58],[0.62,0.54],[0.75,0.44],[C1,0.32]]);
+  let cabSec=t=>{let yb=SH(t)+0.01,yR=ROOFA(t),wb=Math.min(WB(t),HW(t)-0.08),wr=WR(t),ym=Math.max(yb+0.07,yR-0.1);
+    return[[wb,yb],[wb-0.02,yb+0.05],[wr+(wb-wr)*0.3,ym],[wr*0.8,Math.max(ym+0.01,yR-0.01)],[0,yR]];};
+  let cabPaint=(t,x,y,f)=>{
+    let ax=Math.abs(x);
+    if(f<0.9)return WHITE;
+    if(t<0.455&&f>=0.9)return GLASS;
+    if(f>=1.0&&f<2.75&&t>0.42&&t<0.705)return GLASS;
+    if(f>=2.9&&t>=0.455&&t<0.86){if(ax>0.06&&ax<0.17)return NAVY;if(ax>=0.17&&ax<0.2)return BLUE;}
+    if(f>=2.6&&t>0.66&&t<0.72&&ax<0.4)return GLASS;
+    return WHITE;
+  };
+  loft(cabSec,C0,C1,90,24,cabPaint);
   let sg=new Or();sg.setAttribute(`position`,new mr(new Float32Array(pos),3));sg.setAttribute(`color`,new mr(new Float32Array(col),3));sg.setIndex(idx);sg.computeVertexNormals();
-  let paint=new Z({vertexColors:!0,roughness:0.13,metalness:0.2,envMap:env,envMapIntensity:1.3});
+  let paint=new Z({vertexColors:!0,roughness:0.1,metalness:0.15,envMap:env,envMapIntensity:1.35});
   let shell=new J(sg,paint);shell.castShadow=!0;shell.receiveShadow=!0;body.add(shell);
-  // side livery as thin ribbons on the flank: a navy wedge and the blue sweep rising to the rear
-  let sideX=(t,y)=>{let b=sec(t),P=[b[4],b[5],b[6]];for(let k=0;k<2;k++){let a=P[k],c=P[k+1];if(y<=c[1]||k===1){let u=Math.max(0,Math.min(1,(y-a[1])/(c[1]-a[1])));return a[0]+(c[0]-a[0])*u;}}return P[2][0];};
-  function ribbon(t0,t1,lo,hi,c){
-    let P=[],I=[],C=[],n=60;
-    for(let sx of [-1,1])for(let k=0;k<=n;k++){let t=t0+(t1-t0)*k/n,b=sec(t),ymin=b[4][1]+0.005,ymax=b[6][1]-0.01;
-      let y0=Math.max(ymin,Math.min(ymax,lo(t))),y1=Math.max(ymin,Math.min(ymax,hi(t))),z=Z0+t*L;
-      P.push(sx*(sideX(t,y0)+0.006),y0,z,sx*(sideX(t,y1)+0.006),y1,z);}
-    for(let si=0;si<2;si++)for(let k=0;k<n;k++){let a=(si*(n+1)+k)*2;si?I.push(a,a+2,a+1,a+1,a+2,a+3):I.push(a,a+1,a+2,a+1,a+3,a+2);}
-    let g=new Or();g.setAttribute(`position`,new mr(new Float32Array(P),3));g.setIndex(I);g.computeVertexNormals();
-    body.add(new J(g,new Z({color:c,roughness:0.16,metalness:0.22,envMap:env,envMapIntensity:1.1,side:2})));
-  }
-  let sw=t=>0.38+0.5*(t-0.2);
-  ribbon(0.27,0.74,t=>sw(t)-0.14+Math.max(0,0.33-t)*1.2,t=>sw(t)-0.035,0x0b2a6e);
-  ribbon(0.24,0.77,t=>sw(t)-0.03+Math.max(0,0.29-t)*0.6,t=>sw(t)+0.03-Math.max(0,t-0.72)*1.1,0x1f86ea);
-  let blk=new Z({color:0x101215,roughness:0.4,metalness:0.35,envMap:env,envMapIntensity:0.5});
-  let whiteM=new Z({color:0xf4f6f9,roughness:0.13,metalness:0.2,envMap:env,envMapIntensity:1.3});
-  let navyM=new Z({color:0x0b2a6e,roughness:0.2,metalness:0.25,envMap:env,envMapIntensity:1});
-  let blueM=new Z({color:0x1f86ea,roughness:0.18,metalness:0.25,envMap:env,envMapIntensity:1});
-  let glowB=new oi({color:0x8fd0ff}),glowW=new oi({color:0xf2f8ff}),glowR=new oi({color:0xff3326});
+
+  let blk=new Z({color:0x0e1013,roughness:0.42,metalness:0.3,envMap:env,envMapIntensity:0.5});
+  let carb=new Z({color:0x16191d,roughness:0.3,metalness:0.4,envMap:env,envMapIntensity:0.8});
+  let whiteM=new Z({color:0xf5f7fa,roughness:0.1,metalness:0.15,envMap:env,envMapIntensity:1.35});
+  let navyM=new Z({color:0x0b2a6e,roughness:0.18,metalness:0.25,envMap:env,envMapIntensity:1});
+  let blueM=new Z({color:0x1f86ea,roughness:0.16,metalness:0.25,envMap:env,envMapIntensity:1});
+  let glowB=new oi({color:0x8fd0ff}),glowW=new oi({color:0xf2f8ff}),glowR=new oi({color:0xff2a1e});
   let add=(geo,mat,x,y,z,rx=0,ry=0,rz=0,par=body)=>{let m=new J(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=!0;par.add(m);return m;};
-  let zt=t=>Z0+t*L;
-  // front: thin light blades, dark hood vents, the splitter
-  for(let s of [-1,1]){
-    add(new Y(0.42,0.035,0.05),glowW,s*0.52,0.555,zt(0.035),0.25,s*0.42,s*0.08);
-    add(new Y(0.16,0.025,0.04),glowW,s*0.36,0.53,zt(0.03),0.25,-s*0.5,0);
-    add(new Y(0.34,0.02,0.36),blk,s*0.3,smo(DECK,0.15)+0.003,zt(0.15),-0.24,s*0.32,0);
-    add(new Y(0.3,0.16,0.04),blk,s*0.45,0.36,zt(0.0)+0.02,0,0,0);
+  // a flat shape (outline in x/y) extruded thin, for lights and vents
+  function plate(P,th,mat){let g=new Or(),v=[],ix=[],n=P.length;for(let s of [0,1])for(let p of P)v.push(p[0],p[1],s?-th:0);
+    for(let i=1;i<n-1;i++){ix.push(0,i,i+1,n,n+i+1,n+i);}for(let i=0;i<n;i++){let j=(i+1)%n;ix.push(i,j,n+i,j,n+j,n+i);}
+    g.setAttribute(`position`,new mr(new Float32Array(v),3));g.setIndex(ix);g.computeVertexNormals();let m=new J(g,mat);m.material.side=2;return m;}
+  // side ribbons: navy wedge and the blue sweep rising to the rear
+  let sideX=(t,y)=>{let h=spline2(bodySec(t),NH),best=h[4];for(let p of h)if(p[2]>=3&&p[2]<=7&&Math.abs(p[1]-y)<Math.abs(best[1]-y))best=p;return best[0];};
+  function ribbon(t0,t1,lo,hi,c){
+    let P=[],I=[],n=70;
+    for(let sx of [-1,1])for(let k=0;k<=n;k++){let t=t0+(t1-t0)*k/n,z=zt(t),y0=lo(t),y1=hi(t);P.push(sx*(sideX(t,y0)+0.006),y0,z,sx*(sideX(t,y1)+0.006),y1,z);}
+    for(let si=0;si<2;si++)for(let k=0;k<n;k++){let a=(si*(n+1)+k)*2;I.push(a,a+1,a+2,a+1,a+3,a+2);}
+    let g=new Or();g.setAttribute(`position`,new mr(new Float32Array(P),3));g.setIndex(I);g.computeVertexNormals();
+    body.add(new J(g,new Z({color:c,roughness:0.14,metalness:0.22,envMap:env,envMapIntensity:1.1,side:2})));
   }
-  add(new Y(1.62,0.035,0.34),navyM,0,0.26,zt(0.02),0,0,0);
-  add(new Y(0.5,0.12,0.04),blk,0,0.35,zt(0.0)+0.01);
-  // mirrors
-  for(let s of [-1,1]){let mm=add(new No(0.1,16,10),whiteM,s*0.98,0.92,zt(0.42));mm.scale.set(0.9,0.6,1.3);add(new Y(0.14,0.03,0.05),blk,s*0.9,0.89,zt(0.425));}
-  // roof scoop and shark fin
-  add(new Y(0.26,0.09,0.5),whiteM,0,ROOF+0.035,zt(0.56),0.04,0,0);add(new Y(0.22,0.07,0.02),blk,0,ROOF+0.04,zt(0.505));
-  add(new Y(0.26,0.015,0.48),blueM,0,ROOF+0.081,zt(0.56),0.04,0,0);
-  {let fin=new Or(),z1=zt(0.6),z2=zt(0.93),y1=ROOF+0.02,y2=1.0,h=0.24;
-    let P=[0,y1,z1, 0,y2,z2, 0,y2+h,z2, 0,y1+0.05,z1];fin.setAttribute(`position`,new mr(new Float32Array(P),3));fin.setIndex([0,1,2,0,2,3]);fin.computeVertexNormals();
-    let fm=new J(fin,new Z({color:0xf4f6f9,roughness:0.13,metalness:0.2,envMap:env,envMapIntensity:1.3,side:2}));body.add(fm);}
+  let sw=t=>0.3+0.42*(t-0.25);
+  ribbon(0.29,0.56,t=>sw(t)-0.12+Math.max(0,0.34-t)*1.1,t=>sw(t)-0.03,0x0b2a6e);
+  ribbon(0.26,0.585,t=>sw(t)-0.025+Math.max(0,0.3-t)*0.6,t=>sw(t)+0.03,0x1f86ea);
+  ribbon(0.69,0.76,t=>SH(t)-0.2,t=>SH(t)-0.12,0x1f86ea);
+  // front: splitter, intakes, Y-shaped light blades, hood vents
+  add(new Y(1.45,0.025,0.26),navyM,0,0.15,zt(0.06));
+  for(let s of [-1,1]){
+    let hl=plate([[0,0],[0.44,0.08],[0.46,0.11],[0.26,0.08],[0.12,0.13],[0.08,0.1],[0.2,0.05]],0.02,glowW);hl.position.set(s*0.34,0.5,zt(0.045));hl.scale.x=s;hl.rotation.set(-0.5,s*0.42,0);body.add(hl);
+    add(new Y(0.3,0.012,0.34),carb,s*0.3,TOP(0.165)-0.012+0.02,zt(0.165),-0.16,s*0.12,0);
+  }
+  // mirrors on stalks
+  for(let s of [-1,1]){let mm=add(new No(0.075,20,12),whiteM,s*0.95,SH(0.375)+0.16,zt(0.375));mm.scale.set(1.05,0.62,1.35);add(new Y(0.16,0.025,0.05),carb,s*0.89,SH(0.375)+0.13,zt(0.38),0,0,s*-0.25);}
+  // roof scoop and shark fin into the wing
+  let rTop=t=>ROOFA(t);
+  {let g=add(new No(0.15,24,12),whiteM,0,rTop(0.56)+0.02,zt(0.565));g.scale.set(0.9,0.5,2.2);add(new Y(0.2,0.06,0.02),blk,0,rTop(0.53)+0.035,zt(0.528));
+   add(new Y(0.24,0.012,0.6),blueM,0,rTop(0.565)+0.093,zt(0.565),-0.03,0,0);}
+  {let fin=new Or(),z1=zt(0.6),z2=zt(0.955),y1=rTop(0.6),y2=TOP(0.955),h=0.32;
+    fin.setAttribute(`position`,new mr(new Float32Array([0,y1,z1, 0,y2,z2, 0,y2+h,z2, 0,y1+0.06,z1]),3));fin.setIndex([0,1,2,0,2,3]);fin.computeVertexNormals();
+    body.add(new J(fin,new Z({color:0xf5f7fa,roughness:0.1,metalness:0.15,envMap:env,envMapIntensity:1.3,side:2})));}
   // engine cover louvres
-  for(let k=0;k<5;k++){let t=0.7+k*0.04;add(new Y(0.5,0.012,0.05),blk,0,smo(DECK,t)+(ROOF-smo(DECK,t))*lin(CAB,t)+0.005,zt(t),-0.22,0,0);}
-  // rear: tall wing on swan necks, light strip, high exhausts, diffuser and grille
-  let wingY=1.3,wingZ=zt(0.955);
-  add(new Y(1.96,0.045,0.42),navyM,0,wingY,wingZ,-0.12,0,0);
-  add(new Y(1.96,0.02,0.12),blk,0,wingY+0.06,wingZ+0.2,-0.5,0,0);
-  for(let s of [-1,1]){add(new Y(0.025,0.2,0.55),blk,s*0.99,wingY-0.03,wingZ+0.02);add(new Y(0.035,0.34,0.06),blk,s*0.32,wingY-0.18,wingZ+0.06,-0.35,0,0);}
-  add(new Y(1.7,0.18,0.03),blk,0,0.68,zt(1)+0.012);
-  for(let s of [-1,1]){add(new Y(0.42,0.05,0.03),glowR,s*0.62,0.84,zt(1)+0.02,0,0,s*0.12);add(new Y(0.18,0.05,0.03),glowR,s*0.86,0.78,zt(1)+0.02,0,0,-s*0.6);}
-  add(new Y(1.4,0.03,0.5),blk,0,0.27,zt(1)-0.2,-0.22,0,0);
+  for(let k=0;k<6;k++){let t=0.71+k*0.026;add(new Y(0.46-k*0.03,0.01,0.05),carb,0,rTop(t)+0.004,zt(t),-0.28,0,0);}
+  // rear wing on swan necks
+  let wingY=TOP(0.955)+0.36,wingZ=zt(0.955);
+  {let prof=[[-0.22,0],[-0.1,0.035],[0.1,0.03],[0.22,0.005],[0.2,-0.01],[-0.1,-0.012]],g=new Or(),v=[],ix=[],n=prof.length,span=1.0;
+    for(let sx of [-1,1])for(let p of prof)v.push(sx*span,p[1],p[0]);
+    for(let i=0;i<n;i++){let j=(i+1)%n;ix.push(i,j,n+i,j,n+j,n+i);}for(let i=1;i<n-1;i++){ix.push(0,i+1,i,n,n+i,n+i+1);}
+    g.setAttribute(`position`,new mr(new Float32Array(v),3));g.setIndex(ix);g.computeVertexNormals();
+    let w=new J(g,new Z({color:0x14171b,roughness:0.3,metalness:0.4,envMap:env,envMapIntensity:0.9,side:2}));w.position.set(0,wingY,wingZ);w.rotation.x=0.08;w.castShadow=!0;body.add(w);
+    add(new Y(2.0,0.012,0.08),blueM,0,wingY+0.035,wingZ-0.14,0.08,0,0);}
+  for(let s of [-1,1]){let ep=plate([[-0.3,-0.12],[0.25,-0.08],[0.28,0.1],[-0.2,0.08]],0.015,carb);ep.rotation.y=Math.PI/2;ep.position.set(s*1.0+(s>0?0.015:0),wingY,wingZ);body.add(ep);
+    add(new Y(0.03,0.36,0.07),carb,s*0.36,wingY-0.17,wingZ+0.05,-0.3,0,0);}
+  // rear: dark grille, hexagonal lights, high twin exhaust, diffuser
+  add(new Y(1.6,0.3,0.03),blk,0,0.58,zt(1)+0.012);
+  for(let s of [-1,1]){let tl=plate([[0,0],[0.3,0.02],[0.36,0.08],[0.3,0.13],[0.04,0.11]],0.02,glowR);tl.position.set(s*0.5,0.74,zt(1)+0.03);tl.scale.x=s;body.add(tl);}
+  add(new Y(1.45,0.03,0.42),carb,0,0.19,zt(1)-0.26,-0.18,0,0);
+  for(let k=-3;k<=3;k++)add(new Y(0.015,0.1,0.36),carb,k*0.2,0.22,zt(1)-0.25,-0.18,0,0);
   let nozM=new Z({color:0x2a2e33,roughness:0.25,metalness:0.85,envMap:env});
   let flames=[];
-  for(let x of [-0.17,0.17]){add(new X(0.075,0.085,0.18,20,1,!0),nozM,x,0.9,zt(1)+0.02,Math.PI/2,0,0);
-    let core=add(new No(0.065,14,8),glowB,x,0.9,zt(1)+0.06);core.scale.set(1,1,0.4);flames.push(core);}
+  for(let x of [-0.13,0.13]){add(new X(0.07,0.08,0.2,20,1,!0),nozM,x,0.86,zt(1)+0.02,Math.PI/2,0,0);
+    let core=add(new No(0.06,14,8),glowB,x,0.86,zt(1)+0.07);core.scale.set(1,1,0.4);flames.push(core);}
   // floating wheels on exposed uprights, with a hover glow under each
-  let tireM=new Z({color:0x0f1012,roughness:0.6,metalness:0.05,envMap:env,envMapIntensity:0.3});
-  let rimM=new Z({color:0x2a2f35,roughness:0.25,metalness:0.85,envMap:env});
+  let tireM=new Z({color:0x0f1012,roughness:0.62,metalness:0.05,envMap:env,envMapIntensity:0.3});
+  let rimM=new Z({color:0x4c535c,roughness:0.2,metalness:0.9,envMap:env,envMapIntensity:1.2});
   let ringM=new oi({color:0x5fb8ff,transparent:!0,opacity:0.95,blending:2,depthWrite:!1});
   let glowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,`rgba(140,210,255,0.95)`);gr.addColorStop(0.4,`rgba(60,150,255,0.5)`);gr.addColorStop(1,`rgba(20,80,255,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);let t=new ra(c);t.colorSpace=Fe;return t;})();
   let glowM=new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2});
   let beamM=new oi({color:0x6fc0ff,transparent:!0,opacity:0.07,blending:2,depthWrite:!1,side:2});
   let wheels=[];
   for(let W of WHL)for(let sx of [-1,1]){
-    let x=sx*0.86,wg=new K;wg.position.set(x,WY,W.z);root.add(wg);
+    let x=sx*(HW(W.t)-0.13),wg=new K;wg.position.set(x,WY,zt(W.t));root.add(wg);
     let spin=new K;wg.add(spin);
-    let tire=new J(new X(W.r,W.r,W.w,40,1),tireM);tire.rotation.z=Math.PI/2;tire.castShadow=!0;spin.add(tire);
-    let side=new J(new Po(W.r-0.05,0.05,10,40),tireM);side.rotation.y=Math.PI/2;side.position.x=sx*W.w/2;spin.add(side);
-    let rim=new J(new X(W.r-0.1,W.r-0.1,W.w+0.01,32),rimM);rim.rotation.z=Math.PI/2;spin.add(rim);
-    for(let k=0;k<5;k++){let sp=new J(new Y(0.05,(W.r-0.1)*2,0.06),blk);sp.rotation.x=k/5*Math.PI;sp.position.x=sx*(W.w/2+0.008);spin.add(sp);}
-    // upright and wishbones up into the arch
-    add(new Y(0.05,0.34,0.08),blk,sx*0.66,WY+0.15,W.z,0,0,sx*0.25,root);
-    add(new Y(0.3,0.035,0.05),blk,sx*0.55,WY+0.28,W.z-0.08,0,0.3*sx,0,root);add(new Y(0.3,0.035,0.05),blk,sx*0.55,WY+0.28,W.z+0.08,0,-0.3*sx,0,root);
+    let tire=new J(new X(W.r,W.r,W.w,48,1),tireM);tire.rotation.z=Math.PI/2;tire.castShadow=!0;spin.add(tire);
+    for(let e of [-1,1]){let sd=new J(new Po(W.r-0.035,0.035,12,48),tireM);sd.rotation.y=Math.PI/2;sd.position.x=e*W.w/2;spin.add(sd);}
+    let rim=new J(new X(W.r-0.1,W.r-0.1,W.w+0.012,40),rimM);rim.rotation.z=Math.PI/2;spin.add(rim);
+    for(let k=0;k<10;k++){let sp=new J(new Y(0.03,(W.r-0.12),0.045),rimM);sp.position.set(sx*(W.w/2+0.01),0,0);sp.rotation.x=k/10*Math.PI*2;sp.translateY((W.r-0.12)/2);spin.add(sp);}
+    let hub=new J(new X(0.05,0.05,W.w+0.03,16),blk);hub.rotation.z=Math.PI/2;spin.add(hub);
+    let disk=new J(new X(W.r-0.13,W.r-0.13,0.03,32),new Z({color:0x8a8f96,roughness:0.35,metalness:0.8}));disk.rotation.z=Math.PI/2;disk.position.x=sx*(W.w/2-0.07);spin.add(disk);
+    add(new Y(0.06,0.14,0.2),blueM,x+sx*(W.w/2-0.11),WY+0.17,zt(W.t)+0.05,0,0,0,wg.parent===root?root:root).position.y+=0;
+    add(new Y(0.05,0.3,0.08),carb,x-sx*0.2,WY+0.14,zt(W.t),0,0,sx*0.25,root);
+    add(new Y(0.28,0.03,0.05),carb,x-sx*0.32,WY+0.25,zt(W.t)-0.08,0,0.3*sx,0,root);add(new Y(0.28,0.03,0.05),carb,x-sx*0.32,WY+0.25,zt(W.t)+0.08,0,-0.3*sx,0,root);
     let gl=new J(new ko(1.0,1.0),glowM);gl.rotation.x=-Math.PI/2;gl.position.y=-W.r+0.02;wg.add(gl);
-    let beam=new J(new X(0.24,0.3,0.5,24,1,!0),beamM);beam.position.y=-W.r-0.3;wg.add(beam);
-    let disc=new J(new Ao(0.22,0.3,40),ringM);disc.rotation.x=-Math.PI/2;disc.position.y=-W.r-0.04;wg.add(disc);
+    let beam=new J(new X(0.24,0.3,0.4,24,1,!0),beamM);beam.position.y=-W.r-0.22;wg.add(beam);
+    let disc=new J(new Ao(0.22,0.3,40),ringM);disc.rotation.x=-Math.PI/2;disc.position.y=-W.r-0.03;wg.add(disc);
     wheels.push({wg,spin,gl,y0:WY,ph:Math.random()*6});
   }
-  let floorGlow=new J(new ko(2.4,4.4),glowM);floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=0.2;root.add(floorGlow);
-  let roll=0;
+  let floorGlow=new J(new ko(2.3,4.3),glowM);floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=0.1;root.add(floorGlow);
+  // the whole car floats a little higher than a car on its wheels would sit
+  let roll=0;root.children.forEach(c=>c.position.y+=0.08);let bodyY=body.position.y;
   root.userData.update=(t,dt,speed,thrust)=>{
-    body.position.y=0.03*Math.sin(t*2.1);
+    body.position.y=bodyY+0.03*Math.sin(t*2.1);
     roll+=speed*dt/0.35;
-    for(let w of wheels){w.spin.rotation.x=-roll;w.wg.position.y=w.y0+0.04*Math.sin(t*2.6+w.ph);let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
+    for(let w of wheels){w.spin.rotation.x=-roll;w.wg.position.y=w.y0+0.08+0.04*Math.sin(t*2.6+w.ph);let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.scale.setScalar(0.85+0.2*thrust);
     for(let f of flames){f.scale.set(1+0.3*thrust,1+0.3*thrust,0.4+2.4*thrust);}
   };
