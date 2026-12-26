@@ -21701,7 +21701,19 @@ var Bf=document.getElementById(`viewport`),Vf=new _d({antialias:!0,powerPreferen
 // 12 to 15 D-pad), so every controller gets the same layout whatever letters are printed on it. ----
 var FRP={slots:[null,null],prev:{},hold:{},act:{},known:{},daStick:{},lastV:[null,null],navK:`0,0`,navT:0,focus:null};
 function frAx(v){return typeof v===`number`?(v>0?(v<1?v:1):0):(v?1:0)}
-function frPadDz(v,d){let a=Math.abs(v||0);return a<d?0:Math.sign(v)*Math.min(1,(a-d)/(1-d))}
+// A stick at rest seldom reads exactly 0 (worn sticks drift): its rest point is taken when the controller is first
+// seen and again whenever the stick has stayed still for a few seconds; what is read is measured from there, with a
+// round dead zone (a small lean in any direction does nothing)
+var FRP_REST={};
+function frStick(g,ia,ib,dz,dt){
+  let x=g.axes[ia]||0,y=g.axes[ib]||0,k=g.index+`:`+ia,r=FRP_REST[k];
+  if(!r)r=FRP_REST[k]={cx:Math.hypot(x,y)<0.45?x:0,cy:Math.hypot(x,y)<0.45?y:0,lx:x,ly:y,still:0};
+  if(Math.abs(x-r.lx)<0.015&&Math.abs(y-r.ly)<0.015)r.still+=dt;else{r.still=0;r.lx=x;r.ly=y;}
+  if(r.still>3.5&&Math.hypot(x-r.cx,y-r.cy)<0.45){r.cx=x;r.cy=y;}
+  let dx=x-r.cx,dy=y-r.cy,m=Math.hypot(dx,dy);
+  if(m<dz)return[0,0];
+  let f=Math.min(1,(m-dz)/(1-dz))/m;return[dx*f,dy*f];
+}
 function frPadPoll(dt){
   let list=[];try{list=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected&&g.buttons&&g.buttons.length>=12);}catch{}
   let now=performance.now();
@@ -21717,7 +21729,7 @@ function frPadPoll(dt){
     if(!g){FRP.slots[s]=null;continue;}
     let prev=FRP.prev[g.index]||[],h=FRP.hold[g.index]||(FRP.hold[g.index]=[]);
     let b=g.buttons.map(x=>!!x&&(x.pressed||x.value>.5)),tv=i=>{let v=g.buttons[i]?g.buttons[i].value:0;return v<.06?0:Math.min(1,(v-.06)/.9)};
-    let ax0=g.axes[0]||0,ax1=g.axes[1]||0,lx=frPadDz(ax0,.15),ly=frPadDz(ax1,.15);
+    let ax0=g.axes[0]||0,ax1=g.axes[1]||0,[lx,ly]=frStick(g,0,1,.2,dt),[rx,ry]=frStick(g,2,3,.17,dt);
     // Logitech Dual Action (046d:c216): on some revisions the browser reports the left stick as the D-pad and the
     // D-pad as the left stick axes. A D-pad on the axes only ever gives full values; once an in-between value shows
     // up the axes are a real stick and nothing is swapped for that controller any more.
@@ -21730,7 +21742,7 @@ function frPadPoll(dt){
       }
     }
     let ht=b.map((on,i)=>on?(h[i]||0)+dt:0);
-    FRP.slots[s]={g,b,lx,ly,rx:frPadDz(g.axes[2],.13),ry:frPadDz(g.axes[3],.13),lt:tv(6),rt:tv(7),
+    FRP.slots[s]={g,b,lx,ly,rx,ry,lt:tv(6),rt:tv(7),
       steer:Math.sign(lx)*Math.pow(Math.abs(lx),1.35),
       down:i=>b[i]&&!prev[i],up:i=>!b[i]&&!!prev[i],held:(i,sec)=>b[i]&&ht[i]>=sec&&ht[i]-dt<sec};
     FRP.prev[g.index]=b;FRP.hold[g.index]=ht;
