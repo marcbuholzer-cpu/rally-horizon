@@ -115,8 +115,10 @@ module.exports = async function handler(req, res) {
       const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
       if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
       if (!teamPasswordOk(body.password)) return sendJson(res, 403, { ok: false, errKey: 'skipErrPass' });
+      // dir -1 winds the play time back by an hour (never below zero), anything else forward
+      const delta = Number(body.dir) === -1 ? -3600 : 3600;
       const rows = await sql`
-        UPDATE rh_users SET play_seconds = play_seconds + 3600
+        UPDATE rh_users SET play_seconds = GREATEST(0, play_seconds + ${delta}::int)
         WHERE user_key = ${claims.key}
         RETURNING play_seconds
       `;

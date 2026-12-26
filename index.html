@@ -13571,19 +13571,23 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
     if(d.y>1e-6){let c=ceilAt(o.x,o.z);if(c<1e8){let t=(c-o.y)/d.y;if(t>0.05&&t<best){let hx=o.x+d.x*t,hz=o.z+d.z*t;if(ceilAt(hx,hz)<1e8)best=t;}}}
     return best;
   }
-  function freeAt(p){
+  // is the point clear of walls, floor, ceiling and pillars by at least m?
+  function freeAt(p,m=0.15){
+    let mb=m+0.02;
     if(p.y<S-0.3){
       if(!underground(p))return!1;
-      if(p.y<M+0.15||p.y>ceilAt(p.x,p.z)-0.15)return!1;
-      if(!inPlan(p.x,p.z,0.15)&&!inShaft(p.x,p.z,0.15))return!1;
+      if(p.y<M+m||p.y>ceilAt(p.x,p.z)-m)return!1;
+      if(!inPlan(p.x,p.z,m)&&!inShaft(p.x,p.z,m))return!1;
     }
-    for(let b of boxes){if(p.x>b.x0-0.17&&p.x<b.x1+0.17&&p.z>b.z0-0.17&&p.z<b.z1+0.17&&p.y>b.y0-0.17&&p.y<b.y1+0.17)return!1;}
+    for(let b of boxes){if(p.x>b.x0-mb&&p.x<b.x1+mb&&p.z>b.z0-mb&&p.z<b.z1+mb&&p.y>b.y0-mb&&p.y<b.y1+mb)return!1;}
     return!0;
   }
   function clampCamera(from,to){
     if(!underground(from)||!freeAt(from))return to;
     let d=new G().subVectors(to,from),L=d.length(),n=Math.max(1,Math.ceil(L/0.08)),q=new G(),last=from.clone();
-    for(let k=1;k<=n;k++){q.copy(from).addScaledVector(d,k/n);if(!freeAt(q))break;last.copy(q);}
+    // the camera keeps 0.32 m from every surface: its near plane reaches about 0.2 m to the side at the widest
+    // field of view, so a smaller gap lets it look through the wall
+    for(let k=1;k<=n;k++){q.copy(from).addScaledVector(d,k/n);if(!freeAt(q,0.32))break;last.copy(q);}
     return last;
   }
   function darkAt(p){
@@ -13606,7 +13610,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
   }
   return{
     group:bg,below:ug,S,M,CY,CH,RX,RZ,GW,cx,cz,A,B,SPAWN,CARP,FLY,marker:mk,PIL,CRATES,
-    groundAt,collide,clampCamera,rayBoxes,darkAt,underground,ceilAt,inShaft,inHall:(x,z)=>inR(x,z),inPlan,
+    groundAt,collide,clampCamera,rayBoxes,darkAt,underground,ceilAt,freeAt,inShaft,inHall:(x,z)=>inR(x,z),inPlan,
     losClear:(a,b)=>{let d=new G().subVectors(b,a),L=d.length();if(L<1e-3)return!0;d.divideScalar(L);return rayBoxes(a,d,L)>=L-0.05;},
     setPropSolid,routeFrom,
     openGate:()=>{gateWant=1;},closeGate:()=>{gateWant=0;},gateAmount:()=>gate,
@@ -13666,10 +13670,11 @@ function createFlyCarModel(){
     outer.updateMatrixWorld(!0);body.add(outer);
   }).catch(e=>console.warn(`flying car model`,e));
   let bodyY=0.08;body.position.y=bodyY;
-  root.userData.update=(t,dt,speed,thrust)=>{
-    let b=0.03*Math.sin(t*2.1);body.position.y=bodyY+b;
-    for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
-    floorGlow.scale.setScalar(0.85+0.2*thrust);
+  root.userData.update=(t,dt,speed,thrust,drive)=>{
+    // driving on its wheels: no hovering, the glow under the wheels turned down
+    let b=drive?0:0.03*Math.sin(t*2.1);body.position.y=bodyY+b;
+    for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=drive?0.12:0.55+0.4*thrust*k;}
+    floorGlow.visible=!drive;floorGlow.scale.setScalar(0.85+0.2*thrust);
   };
   return root;
 }
@@ -13779,7 +13784,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       scene.add(g);
       let gun=makeGun();g.add(gun);
       let start=0;
-      let gd={g,rig,gun,R,wp:start%R.pts.length,dir:1,wait:R.wait*Math.random(),pos:new G(bk.cx+R.pts[start%R.pts.length][0],bk.M,bk.cz+R.pts[start%R.pts.length][1]),vel:new G,yaw:k*1.3,hp:2,dead:0,
+      let gd={g,rig,gun,R,wp:start%R.pts.length,dir:1,wait:R.wait*Math.random(),pos:new G(bk.cx+R.pts[start%R.pts.length][0],bk.M,bk.cz+R.pts[start%R.pts.length][1]),vel:new G,yaw:k*1.3,hp:250,dead:0,burst:0,flinchCd:0,
         role:[`cover`,`flank`,`push`][k%3],side:k%2?1:-1,tac:null,tacT:0,peekT:Math.random()*2,checks:null,
         t:Math.random()*10,walk:Math.random(),moveB:0,runB:0,mode:`patrol`,sus:0,seenT:0,lostT:0,last:new G,fireCd:0.8,aimB:0,flinch:0,lookT:Math.random()*6,headYaw:0,react:0,searchT:0,radioT:-1,fallDir:1};
       guards.push(gd);
@@ -13796,7 +13801,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       else if(gd.mode===`patrol`){gd.mode=`search`;gd.last.copy(lastPos);gd.searchT=7;gd.sus=Math.max(gd.sus,0.45);}}}
   }
 
-  // shots of the player: the bunker's walls stop them, guards take two
+  // shots of the player: the bunker's walls stop them, guards have 250 health, 10 a hit
   window.__bunkerShot=(o,d,maxT,track)=>{
     let b=track&&track.bunker;if(!b)return null;
     let near=Math.abs(o.x-b.cx)<70&&Math.abs(o.z-b.cz)<70&&o.y<b.S+3;if(!near)return null;
@@ -13813,10 +13818,10 @@ function createBunkerGameplay(scene,humSys,audioFx){
     // the shot is heard by the guards close to the player
     if(b.underground(o))alertNear(o,13,`search`,o);
     if(best&&best.kind===`zombie`){
-      let gd=best.gd,hp=o.clone().addScaledVector(d,best.dist);gd.hp--;
+      let gd=best.gd,hp=o.clone().addScaledVector(d,best.dist);gd.hp=Math.max(0,gd.hp-10);  // 250 health, 10 a hit (25 hits)
       humSys.bloodFx&&humSys.bloodFx(hp,d,gd.hp<=0,track);
       if(gd.hp<=0){gd.dead=0.0001;gd.fallDir=(d.x*Math.sin(gd.yaw)+d.z*Math.cos(gd.yaw))>0?1:-1;alertNear(gd.pos,10,`search`,o);}
-      else{gd.flinch=0.35;gd.mode=`combat`;gd.last.copy(o);gd.react=Math.min(gd.react,0.25);gd.sus=1;}
+      else{if(gd.flinchCd<=0){gd.flinch=0.35;gd.flinchCd=0.9;}gd.mode=`combat`;gd.last.copy(o);gd.react=Math.min(gd.react,0.25);gd.sus=1;}
     }
     return best?{dist:best.dist,kind:best.kind}:null;
   };
@@ -13855,7 +13860,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
   }
   function pickTactic(gd,P){
     let dx=gd.pos.x-P.x,dz=gd.pos.z-P.z,d=Math.hypot(dx,dz)||1;
-    if(gd.role===`cover`||gd.hp===1){let c=coverSpot(gd,P);if(c)return c;}
+    if(gd.role===`cover`||gd.hp<=100){let c=coverSpot(gd,P);if(c)return c;}
     if(gd.role===`flank`){
       let a=Math.atan2(dz,dx)+gd.side*0.95,r=Et.clamp(d,6,9),[x,z]=inHallBox(P.x+Math.cos(a)*r,P.z+Math.sin(a)*r);
       if(Math.hypot(x-P.x,z-P.z)<4.5)gd.side*=-1;
@@ -13955,18 +13960,20 @@ function createBunkerGameplay(scene,humSys,audioFx){
         gd.react-=dt;
         if(gd.react<=0&&gd.flinch<=0){
           gd.fireCd-=dt;
-          if(gd.fireCd<=0&&friendInLine(gd,s.pos)){gd.fireCd=0.3;gd.tac=null;}
+          if(gd.fireCd<=0&&friendInLine(gd,s.pos)){gd.fireCd=0.3;gd.burst=0;gd.tac=null;}
           else if(gd.fireCd<=0&&Math.abs(wrap(faceYaw-gd.yaw))<0.35&&spd<2.5){
-            gd.fireCd=0.7+Math.random()*0.5;
+            // full auto like the player's upgraded rifle (about 13 rounds a second), in bursts of 6 to 12 with a short pause
+            if(gd.burst<=0)gd.burst=6+Math.floor(Math.random()*7);
+            gd.burst--;gd.fireCd=gd.burst>0?0.075:0.55+Math.random()*0.5;
             let muz=gd.gun.userData.flash.getWorldPosition(new G);
             gd.gun.userData.flash.material.opacity=1;
             sfx(`shot`,Math.max(0.15,spatialVol(muz,cam)));
-            let hitP=Et.clamp(0.72-dist*0.017-(crouch?0.12:0)-(pSpd>3.2?0.16:0),0.15,0.8);
+            let hitP=Et.clamp(0.72-dist*0.017-(crouch?0.12:0)-(pSpd>3.2?0.16:0),0.15,0.8)*0.75;
             let aimPt=tgt.clone();
             if(Math.random()<hitP&&s.mode===`foot`){
               aimPt.y-=0.15+Math.random()*0.3;
               tracer(muz,aimPt);
-              humSys.takeBulletHit(20,aimPt,aimPt.clone().sub(muz).normalize(),track,window.__t(`bkGuard`));
+              humSys.takeBulletHit(10,aimPt,aimPt.clone().sub(muz).normalize(),track,window.__t(`bkGuard`));
             }else{
               let miss=aimPt.clone().add(new G((Math.random()-0.5)*1.6,(Math.random()-0.3)*1.0,(Math.random()-0.5)*1.6));
               let dir=miss.clone().sub(muz).normalize(),hit=bk.rayBoxes(muz,dir,40);
@@ -14005,7 +14012,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     gd.runB+=((hs>2.6?1:0)-gd.runB)*Math.min(1,dt*4);
     gd.walk+=dt*hs*(hs>2.6?0.17:0.26);
     gd.aimB+=((aim?1:0)-gd.aimB)*Math.min(1,dt*5);
-    gd.flinch=Math.max(0,gd.flinch-dt);
+    gd.flinch=Math.max(0,gd.flinch-dt);gd.flinchCd=Math.max(0,gd.flinchCd-dt);
     // ---- pose: both hands on the gun, raised when aiming, low ready on patrol ----
     let pitch=0;
     if(gd.mode===`combat`&&dist>0.5){pitch=Et.clamp(Math.atan2(tgt.y-(bk.M+1.45),dist),-0.6,0.6);}
@@ -14044,6 +14051,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     // at low speed the hover thrusters lift it straight up or down
     want.y+=I.pit*Math.max(0,1-Math.abs(sp)/14)*5.5;
     e.vel.lerp(want,Math.min(1,dt*3.2));
+    let bot0=e.pos.y-HOV;
     e.pos.addScaledVector(e.vel,dt);
     let b=trk.bunker;
     // shaft: keep inside its walls between the hall ceiling and the hatch
@@ -14053,6 +14061,9 @@ function createBunkerGameplay(scene,humSys,audioFx){
       if(Math.abs(e.pos.z-b.cz)>lim){e.pos.z=b.cz+Math.sign(e.pos.z-b.cz)*lim;e.vel.z*=0.2;}
     }
     let g=trk.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y+0.5),floor=g.height+HOV;
+    // a building roof under the car (it was above the roof a moment ago) carries it like the ground
+    let rf=trk.roofAt?trk.roofAt(e.pos.x,e.pos.z,Math.max(bot0,e.pos.y-HOV)+0.05):-Infinity;
+    e.onRoof=rf>g.height+0.3;if(e.onRoof)floor=rf+HOV;
     if(e.pos.y<floor){if(e.vel.y<-9)e.joltPitchVel+=1.2;e.pos.y=floor;if(e.vel.y<0)e.vel.y=0;if(e.flyPitch<-0.05)e.flyPitch*=0.85;}
     if(b&&b.underground(new G(e.pos.x,e.pos.y+0.7,e.pos.z))){
       let ce=b.ceilAt(e.pos.x,e.pos.z)-1.5;
@@ -14060,11 +14071,11 @@ function createBunkerGameplay(scene,humSys,audioFx){
     }
     if(e.pos.y>480){e.pos.y=480;if(e.vel.y>0)e.vel.y=0;}
     trk.collideFreeride&&trk.collideFreeride(e);
-    let alt=e.pos.y-g.height;
+    let alt=e.pos.y-(floor-HOV);
     e.flySpeed=sp;
     e.useQuat=!0;e.airQuat.setFromEuler(new cn(e.flyPitch,e.heading,e.flyRoll,`YXZ`));
     e.pitch=e.flyPitch;e.roll=e.flyRoll;e.steerAngle=I.yaw*0.3;e.speed=sp;e.forwardSpeed=sp;e.speedKmh=e.vel.length()*3.6;e.gear=`✈`;
-    e.grounded=alt<0.9;e.airborne=!(alt<2.4&&Math.abs(sp)<5);e.wheelSpinDelta=sp*dt/0.4;e.prevGroundY=g.height;
+    e.grounded=alt<0.9;e.airborne=!(alt<2.4&&Math.abs(sp)<5);e.wheelSpinDelta=sp*dt/0.4;e.prevGroundY=floor-HOV;e.flyAlt=alt;
     e.isAbyssFall=!1;e.fallTimer=0;e.offTrackTimer=0;e.inLoop=!1;e.inCorkscrew=!1;e.flipped=!1;
     e.justLandedIntensity=0;e.justFinishedJumpMeters=0;e.didRespawn=!1;e.justEjectedReason=``;e.justHitHazard=null;e.slipAmount=0;e.braking=I.brk>0;
     e.flyThrust=Math.max(I.thr,Math.abs(I.pit)*0.5);
@@ -14107,11 +14118,42 @@ function createBunkerGameplay(scene,humSys,audioFx){
     st.heave=0;st.heaveVel=0;st.joltPitch=0;st.joltPitchVel=0;st.joltRoll=0;st.joltRollVel=0;st.prevGroundY=y;st.isAbyssFall=!1;st.fallTimer=0;st.offTrackTimer=0;
     st.speedKmh=0;st.forwardSpeed=0;st.speed=0;st.flipped=!1;st.flipTimer=0;st.ejectReason=``;st.justEjectedReason=``;st.slipAmount=0;st.wheelSpinDelta=0;
   }
+  // the rally car on the ground at (x,z); a building there (its roof does not carry the rally car) sends it back to
+  // the last safe place on the ground, as the reset key does
+  function groundCar(e,trk,x,z,h,y){
+    let gy=trk.sampleGround(x,z,e.sampleIndex,y+2).height;
+    if(trk.roofAt&&trk.roofAt(x,z,1e5)>gy+0.3&&ep.placeOnTrack){ep.placeOnTrack(trk,e.lastSafeS,!0,0);return;}
+    placeCar(e,x,gy+0.05,z,h);
+  }
   function endFlying(){
-    let e=ep.state;if(!e.flying)return;
-    e.flying=!1;e.useQuat=!1;e.airQuat.identity();e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
+    let e=ep.state;if(!e.flying&&!e.flyDrive)return;
+    e.flyDrive=!1;e.flying=!1;e.onRoof=!1;e.useQuat=!1;e.airQuat.identity();e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
     showFlyModel(!1);
   }
+  // D-pad left: the flying car lands and drives on its wheels, or lifts off again (only on the ground, not on a roof)
+  function toggleFlyDrive(){
+    let e=ep.state,trk=lastTrack;if(!trk||(!e.flying&&!e.flyDrive))return!1;
+    if(humSys.state.mode===`foot`)return!1;
+    if(e.flying){
+      if(e.onRoof||!(e.flyAlt<1.2)||Math.abs(e.vel.y)>3){humSys.banner&&humSys.banner(window.__t(`flyDriveGround`),2,!0);return!0;}
+      let vx=e.vel.x,vz=e.vel.z,gy=trk.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y+0.5).height;
+      e.flying=!1;e.useQuat=!1;e.airQuat.identity();e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
+      placeCar(e,e.pos.x,gy+0.05,e.pos.z,e.heading);e.vel.set(vx,0,vz);
+      e.flyDrive=!0;showFlyModel(!0);
+      humSys.banner&&humSys.banner(window.__t(`flyDriveOn`),2,!1);
+    }else{
+      let sp=e.forwardSpeed||0;
+      e.flyDrive=!1;placeCar(e,e.pos.x,e.pos.y+HOV,e.pos.z,e.heading);
+      e.flying=!0;e.flyPitch=0;e.flyRoll=0;e.flySpeed=Math.max(0,sp);camInit=!1;showFlyModel(!0);
+      humSys.banner&&humSys.banner(window.__t(`flyDriveOff`),2,!1);
+    }
+    return!0;
+  }
+  window.__flyDriveKey=()=>{
+    let trk=lastTrack;
+    if(mm||hm===`finished`||!trk||!dm||dm!==trk||intro||humSys.state.held||humSys.state.dead||menuOpen())return!1;
+    return toggleFlyDrive();
+  };
   // getting in: the player's own car is left behind and the flying car becomes the car
   window.__bunkerPreEnter=st=>{
     if(!bk||taken||st.mode!==`foot`||st.dead)return;
@@ -14158,6 +14200,21 @@ function createBunkerGameplay(scene,humSys,audioFx){
   window.__onPlayHour=h=>{
     if(h===2)Om(window.__t(`bkRifleUp`),4.5,!1);
     if(h===4)Om(window.__t(`bkPathOpen`),5,!1);
+  };
+  // play time wound back below 4 h: the flying car (and the arrest seen) go, as for a player who never got there;
+  // below 2 h the rifle is the bolt rifle again (autoRifle() reads the hours)
+  window.__onPlayHourDown=(h,was)=>{
+    if(was>=4&&h<4){
+      try{localStorage.removeItem(`rh_flyOwned_`+introUser());localStorage.removeItem(`rh_bkIntro_`+introUser());}catch{}
+      let e=ep.state;
+      if(e.flying||e.flyDrive){
+        endFlying();
+        if(lastTrack)groundCar(e,lastTrack,e.pos.x,e.pos.z,e.heading,e.pos.y);
+      }
+      if(menuOpen())renderMenu();
+      Om(window.__t(`bkFlyLost`),4,!0);
+    }
+    if(was>=2&&h<2)setTimeout(()=>Om(window.__t(`bkRifleLost`),4,!0),was>=4?4100:0);
   };
 
   // ---- the arrest at 4 hours: two officers come up out of the ground, one holds the player at gunpoint, the other
@@ -14232,8 +14289,27 @@ function createBunkerGameplay(scene,humSys,audioFx){
     sfx(`rumble`,0.7);
     return!0;
   }
+  // waking up in the corridor: eyelids that open, close again and open, the picture blurred at first
+  let lids=null;
+  function lidsEl(){
+    if(lids)return lids;
+    lids=document.createElement(`div`);lids.style.cssText=`position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;display:none`;
+    let lid=top=>{let d=document.createElement(`div`);d.style.cssText=`position:absolute;left:-25vw;width:150vw;height:100vh;top:0;background:#000;box-shadow:0 0 9vh 6vh #000;`+(top?`border-radius:0 0 50% 50%/0 0 28% 28%`:`border-radius:50% 50% 0 0/28% 28% 0 0`);lids.appendChild(d);return d;};
+    lids._t=lid(!0);lids._b=lid(!1);document.body.appendChild(lids);return lids;
+  }
+  function setLids(open,blur){
+    let L=lidsEl();
+    if(open==null){L.style.display=`none`;Vf.domElement.style.filter=``;return;}
+    L.style.display=`block`;
+    L._t.style.transform=`translateY(${-52-open*62}vh)`;L._b.style.transform=`translateY(${52+open*62}vh)`;
+    Vf.domElement.style.filter=blur>0.05?`blur(${blur.toFixed(1)}px) saturate(${(1-blur/16).toFixed(2)})`:``;
+  }
+  // how far the eyes are open while waking up (seconds, 0 shut to 1 open)
+  const WAKE=[[0,0],[0.8,0.32],[1.1,0.04],[1.8,0.5],[2.05,0.12],[2.9,0.78],[3.1,0.6],[3.9,1]];
+  let wakeOpen=t=>{for(let i=1;i<WAKE.length;i++)if(t<=WAKE[i][0]){let a=WAKE[i-1],b=WAKE[i],u=(t-a[0])/(b[0]-a[0]);u=u*u*(3-2*u);return a[1]+(b[1]-a[1])*u;}return 1;};
   function endIntro(keepState){
     if(!intro)return;
+    setLids(null);if(fade)fade.style.transition=`opacity .45s`;
     dropCop(intro.A);dropCop(intro.B);
     if(!keepState){let s=humSys.state;s.held=null;if(cuffs){scene.remove(cuffs);cuffs=null;}fadeEl().style.opacity=`0`;}
     promptEl(!1);intro=null;
@@ -14271,8 +14347,9 @@ function createBunkerGameplay(scene,humSys,audioFx){
       poseCop(B,dt,0,0,reach);
       if(cross(5.6)){sfx(`click`,1);cuffs=cuffs||makeCuffs();}
       if(cross(6.0))humSys.banner&&humSys.banner(window.__t(`bkCuffed`),2.4,!0);
-      if(cross(7.0))fadeEl().style.opacity=`1`;
-      if(cross(7.6)){
+      // slowly going black, the picture blurring a little as it goes
+      if(t>6.3){let f=fadeEl(),k=ss((t-6.3)/2.1);f.style.transition=`none`;f.style.opacity=String(k);Vf.domElement.style.filter=k>0.02?`blur(${(k*5).toFixed(1)}px)`:``;}
+      if(cross(8.6)){
         // black: down into the corridor, still cuffed
         dropCop(A);dropCop(B);it.A=it.B=null;
         placeCar(e,bk.CARP.x,bk.M,bk.CARP.z,bk.CARP.heading);
@@ -14281,7 +14358,12 @@ function createBunkerGameplay(scene,humSys,audioFx){
         resetGuardsAlive();inside=!0;it.phase=`black`;it.t=0;
       }
     }else if(it.phase===`black`){
-      if(t>=2.0){fadeEl().style.opacity=`0`;it.phase=`cuffed`;it.t=0;promptEl(!0);it.prevKey=!0;}
+      if(t>=2.0){setLids(0,12);fadeEl().style.opacity=`0`;it.phase=`wake`;it.t=0;}
+    }else if(it.phase===`wake`){
+      // coming to: the eyes open a crack, fall shut, open again, the picture sharpens
+      s.held.yaw=void 0;s.held.cuff=1;s.held.struggle=0;
+      setLids(wakeOpen(t),12*(1-ss(t/4.2)));
+      if(t>=4.3){setLids(null);fadeEl().style.transition=`opacity .45s`;it.phase=`cuffed`;it.t=0;promptEl(!0);it.prevKey=!0;}
     }else if(it.phase===`cuffed`){
       s.held.yaw=void 0;s.held.cuff=1;s.held.struggle=0.25;
       let kNow=Am.has(`KeyX`)||Am.has(`KeyE`)||Am.has(`Space`),pd=FRP.slots[0];
@@ -14310,7 +14392,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
   let carMenu=null,menuSel=0;
   function menuItems(){return[{id:`rally`,ok:!0,label:window.__t(`carMenuRally`)},{id:`fly`,ok:owned(),label:owned()?window.__t(`carMenuFly`):window.__t(`carMenuFlyLocked`)}];}
   function renderMenu(){
-    if(!carMenu)return;let it=menuItems(),cur=ep.state.flying?`fly`:`rally`;
+    if(!carMenu)return;let it=menuItems(),cur=ep.state.flying||ep.state.flyDrive?`fly`:`rally`;
     carMenu._list.innerHTML=``;
     it.forEach((m,i)=>{let b=document.createElement(`button`);b.type=`button`;
       b.style.cssText=`display:flex;align-items:center;gap:12px;width:100%;margin:6px 0;padding:12px 16px;border-radius:10px;border:2px solid ${i===menuSel?`#5fb8ff`:`rgba(255,255,255,0.15)`};background:${i===menuSel?`rgba(95,184,255,0.18)`:`rgba(255,255,255,0.05)`};color:${m.ok?`#fff`:`#8a93a3`};font:700 17px system-ui,sans-serif;text-align:left;cursor:${m.ok?`pointer`:`not-allowed`}`;
@@ -14337,7 +14419,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
         else if(ev.code===`Escape`){openCarMenu(!1);ev.preventDefault();ev.stopImmediatePropagation();}},!0);}
     if(!carMenu)return;
     carMenu.style.display=on?`block`:`none`;
-    if(on){carMenu._h.textContent=window.__t(`carMenuTitle`);carMenu._f.textContent=window.__t(`carMenuHint`);menuSel=ep.state.flying?1:0;renderMenu();}
+    if(on){carMenu._h.textContent=window.__t(`carMenuTitle`);carMenu._f.textContent=window.__t(`carMenuHint`);menuSel=ep.state.flying||ep.state.flyDrive?1:0;renderMenu();}
   }
   let menuOpen=()=>!!carMenu&&carMenu.style.display!==`none`;
   window.__carMenuOpen=menuOpen;
@@ -14350,64 +14432,81 @@ function createBunkerGameplay(scene,humSys,audioFx){
     if(p.down(0))pickCar();
     else if(p.down(1)||p.down(15))openCarMenu(!1);
   };
+  // where a car called from the menu appears next to the player on foot: 4 m ahead, and down in the bunker only
+  // where the whole car fits (not in the rock of a narrow corridor, which also left the camera outside the walls)
+  function carSpot(s,trk){
+    let b=trk.bunker,Y=s.bodyYaw,down=!!b&&b.underground(new G(s.pos.x,s.pos.y+0.9,s.pos.z));
+    let fits=(x,z)=>{if(!down)return!0;let y=b.M+0.8;if(!b.freeAt(new G(x,y,z)))return!1;
+      for(let k=0;k<8;k++){let a=k*Math.PI/4;if(!b.freeAt(new G(x+Math.cos(a)*1.35,y,z+Math.sin(a)*1.35)))return!1;}return!0;};
+    for(let d of [4,3,5,2])for(let a of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+      // the car points away from the player, so along the corridor when it stands beside them
+      let x=s.pos.x-Math.sin(Y+a)*d,z=s.pos.z-Math.cos(Y+a)*d;if(fits(x,z))return{x,z,h:Y+a};}
+    // nowhere free around: along the corridor, where the player stands
+    return{x:s.pos.x,z:s.pos.z,h:Y};
+  }
   function pickCar(){
     let m=menuItems()[menuSel],trk=lastTrack;if(!m||!m.ok||!trk){return;}
     openCarMenu(!1);
     let e=ep.state,s=humSys.state,onFoot=s.mode===`foot`;
     if(m.id===`fly`){
       if(e.flying)return;
+      if(e.flyDrive){toggleFlyDrive();return;}
       if(onFoot){
         // the flying car comes down next to the player, hovering, ready to get in
-        let fx=-Math.sin(s.bodyYaw),fz=-Math.cos(s.bodyYaw),x=s.pos.x+fx*4,z=s.pos.z+fz*4;
+        let sp=carSpot(s,trk),x=sp.x,z=sp.z;
         let gy=trk.sampleGround(x,z,e.sampleIndex,s.pos.y+2).height;
-        placeCar(e,x,gy+HOV,z,s.bodyYaw);
+        placeCar(e,x,gy+HOV,z,sp.h);
       }else{let y=e.pos.y+HOV,sp=e.forwardSpeed||0,h=e.heading;placeCar(e,e.pos.x,y,e.pos.z,h);e.flySpeed=Math.max(0,sp);}
       e.flying=!0;e.flyPitch=0;e.flyRoll=0;e.flySpeed=e.flySpeed||0;camInit=!1;
       showFlyModel(!0);sfx(`warp`,0.8);
       humSys.banner&&humSys.banner(window.__t(`carMenuFlySpawned`),2.4,!1);
     }else{
       let x,z,h;
-      if(onFoot){let fx=-Math.sin(s.bodyYaw),fz=-Math.cos(s.bodyYaw);x=s.pos.x+fx*4;z=s.pos.z+fz*4;h=s.bodyYaw;}
+      if(onFoot){let sp=carSpot(s,trk);x=sp.x;z=sp.z;h=sp.h;}
       else{x=e.pos.x;z=e.pos.z;h=e.heading;}
-      if(e.flying)endFlying();
-      let gy=trk.sampleGround(x,z,e.sampleIndex,(onFoot?s.pos.y:e.pos.y)+2).height;
-      placeCar(e,x,gy+0.05,z,h);sfx(`warp`,0.6);
+      if(e.flying||e.flyDrive)endFlying();
+      groundCar(e,trk,x,z,h,onFoot?s.pos.y:e.pos.y);sfx(`warp`,0.6);
       humSys.banner&&humSys.banner(window.__t(`carMenuRallySpawned`),2.4,!1);
     }
   }
   // ---- time skip (+1 h play time) in a free ride world, behind the team password (checked by the server; the
   // password is kept in memory for this page only, so the button can be pressed again without typing it) ----
-  let skipBtn=document.getElementById(`btn-timeskip`),skipPw=``,skipBusy=!1,skipDlg=null;
-  function skipDialog(){
+  let skipBtn=document.getElementById(`btn-timeskip`),backBtn=document.getElementById(`btn-timeback`),skipPw=``,skipBusy=!1,skipDlg=null,skipDir=1;
+  function skipDialog(dir){
+    skipDir=dir;
     if(!skipDlg){skipDlg=document.createElement(`div`);
       skipDlg.style.cssText=`position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45)`;
       skipDlg.innerHTML=`<form style="min-width:300px;padding:18px 20px;border-radius:14px;background:rgba(8,12,24,0.95);border:2px solid #5fb8ff;color:#fff;font:600 14px system-ui,sans-serif"><div data-t style="font:800 18px system-ui,sans-serif;margin-bottom:10px"></div><input id="skip-pw" type="password" autocomplete="off" style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid #4a5d78;background:#0f1726;color:#fff;font:600 15px system-ui,sans-serif"><div data-e style="min-height:18px;margin-top:6px;color:#ff8a7a;font-size:12px"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" data-c style="padding:8px 14px;border-radius:8px;border:1px solid #4a5d78;background:transparent;color:#fff;cursor:pointer"></button><button type="submit" style="padding:8px 14px;border-radius:8px;border:0;background:#2e8cff;color:#fff;font-weight:800;cursor:pointer">OK</button></div></form>`;
       document.body.appendChild(skipDlg);
       let f=skipDlg.querySelector(`form`),inp=skipDlg.querySelector(`input`);
       skipDlg.querySelector(`[data-c]`).addEventListener(`click`,()=>{skipDlg.style.display=`none`;});
-      f.addEventListener(`submit`,ev=>{ev.preventDefault();let pw=inp.value;if(!pw)return;doSkip(pw);});
+      f.addEventListener(`submit`,ev=>{ev.preventDefault();let pw=inp.value;if(!pw)return;doSkip(pw,skipDir);});
       inp.addEventListener(`keydown`,ev=>{if(ev.code===`Escape`)skipDlg.style.display=`none`;ev.stopPropagation();});}
-    skipDlg.querySelector(`[data-t]`).textContent=window.__t(`skipTitle`);
+    skipDlg.querySelector(`[data-t]`).textContent=window.__t(dir<0?`backTitle`:`skipTitle`);
     skipDlg.querySelector(`[data-c]`).textContent=window.__t(`skipCancel`);
     skipDlg.querySelector(`[data-e]`).textContent=``;
     let inp=skipDlg.querySelector(`input`);inp.value=``;skipDlg.style.display=`flex`;setTimeout(()=>inp.focus(),30);
   }
-  async function doSkip(pw){
+  async function doSkip(pw,dir){
     if(skipBusy||!window.__auth||!window.__auth.skipHour)return;
-    skipBusy=!0;skipBtn&&(skipBtn.disabled=!0);
-    let r=await window.__auth.skipHour(pw);
-    skipBusy=!1;skipBtn&&(skipBtn.disabled=!1);
+    let dis=v=>{for(let b of [skipBtn,backBtn])if(b)b.disabled=v;};
+    skipBusy=!0;dis(!0);
+    let r=await window.__auth.skipHour(pw,dir);
+    skipBusy=!1;dis(!1);
     if(r.ok){skipPw=pw;if(skipDlg)skipDlg.style.display=`none`;
-      Om(window.__t(`skipDone`).replace(`{h}`,(Math.floor(r.hours*10)/10).toLocaleString()),2.6,!1);return;}
+      // the play hours are counted again right away, so the unlocks follow (or are taken back) at once
+      window.__auth.addPlay&&window.__auth.addPlay(1e-6);
+      Om(window.__t(dir<0?`backDone`:`skipDone`).replace(`{h}`,(Math.floor(r.hours*10)/10).toLocaleString()),2.6,!1);return;}
     skipPw=``;
-    if(r.errKey===`skipErrPass`){if(!skipDlg||skipDlg.style.display===`none`)skipDialog();skipDlg.querySelector(`[data-e]`).textContent=window.__t(`skipErrPass`);}
+    if(r.errKey===`skipErrPass`){if(!skipDlg||skipDlg.style.display===`none`)skipDialog(dir);skipDlg.querySelector(`[data-e]`).textContent=window.__t(`skipErrPass`);}
     else Om(window.__t(r.errKey)||window.__t(`skipErrServer`),2.6,!0);
   }
-  if(skipBtn)skipBtn.addEventListener(`click`,ev=>{skipBtn.blur();if(skipPw)doSkip(skipPw);else skipDialog();});
+  if(skipBtn)skipBtn.addEventListener(`click`,ev=>{skipBtn.blur();if(skipPw)doSkip(skipPw,1);else skipDialog(1);});
+  if(backBtn)backBtn.addEventListener(`click`,ev=>{backBtn.blur();if(skipPw)doSkip(skipPw,-1);else skipDialog(-1);});
   function syncSkipBtn(track){
     if(!skipBtn)return;
     let on=!mm&&!!track&&!!track.definition&&!!track.definition.isFreeride&&!!(window.__auth&&window.__auth.currentUser&&window.__auth.currentUser());
-    if(skipBtn.classList.contains(`hidden`)===on)skipBtn.classList.toggle(`hidden`,!on);
+    for(let b of [skipBtn,backBtn])if(b&&b.classList.contains(`hidden`)===on)b.classList.toggle(`hidden`,!on);
   }
 
   // key 1: only in a freeride world while driving or walking (not in the menus, not in a cut scene)
@@ -14430,7 +14529,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     }
     globalThis.__bkUnlocked=!!bk&&ready();
     if(mm&&menuOpen())openCarMenu(!1);
-    if(!bk){if(ep.state.flying&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,ep.state.flySpeed||0,humOn?0.15:(ep.state.flyThrust||0));}return;}
+    if(!bk){if((ep.state.flying||ep.state.flyDrive)&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,ep.state.flySpeed||0,humOn?0.15:(ep.state.flyThrust||0),!!ep.state.flyDrive);}return;}
     if(!guards.length&&humSys.isAssetsReady&&humSys.isAssetsReady())spawnGuards();
     let e=ep.state,tNow=performance.now()*0.001;
     trackT+=dt;
@@ -14439,7 +14538,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     else if(trackT>3&&unlocked()&&!introSeen()&&teleT<0&&!e.flying&&!s.dead&&!inside&&humSys.isAssetsReady&&humSys.isAssetsReady()&&
       ((humOn&&s.mode===`foot`&&s.grounded&&!s.ladder)||(!humOn&&s.mode===`car`&&e.speedKmh<40&&!e.airborne)))startIntro(track);
     bk.update(tNow,cam?cam.position:null,dt);
-    if(e.flying&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,e.flySpeed||0,humOn?0.15:(e.flyThrust||0));}
+    if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,e.flySpeed||0,humOn?0.15:(e.flyThrust||0),!!e.flyDrive);}
     if(prop&&prop.visible)prop.userData.update(tNow,dt,0,0.15);
     detBanner=Math.max(0,detBanner-dt);
     let footOn=!!(humOn&&s.mode===`foot`);
@@ -14962,7 +15061,7 @@ function buildFreerideFreeWorldGlb(e,t){
         let cl=arr[k];if(seen.has(cl))continue;seen.add(cl);
         if(py<cl.yMin||py>cl.yMax)continue;
         // A person on a roof (within a step of its top) stands on it: its sides do not push them off
-        if(st.isHuman&&cl.kind===`building`&&py>=cl.yMax-ROOF_STEP)continue;
+        if((st.isHuman||st.flying)&&cl.kind===`building`&&py>=cl.yMax-ROOF_STEP)continue;
         if(cl.type===`obb`){
           let dx=px-cl.cx,dz=pz-cl.cz,lx=dx*cl.c-dz*cl.s,lz=dx*cl.s+dz*cl.c;
           let qx=Et.clamp(lx,-cl.hx,cl.hx),qz=Et.clamp(lz,-cl.hz,cl.hz),ex=lx-qx,ez=lz-qz,d=Math.hypot(ex,ez);
@@ -20893,6 +20992,7 @@ function frPadTick(dt){
     if(p.down(9)){zm();return;}
     if(s===0&&window.__carMenuOpen&&window.__carMenuOpen()){window.__carMenuPad(p);continue;}
     if(s===0&&p.down(15)&&window.__carMenuKey&&window.__carMenuKey())continue;
+    if(s===0&&p.down(14)&&window.__flyDriveKey&&window.__flyDriveKey())continue;
     if(p.down(13)&&!((s?humSys2:humSys)&&(s?humSys2:humSys).isActive()))Jm();
     if(p.held(8,.8)){Vm();return;}
     if(p.down(4))Pm(s+1);
@@ -20930,7 +21030,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Snow Peak`,trkSnowSub:`Alpine snow & black ice pass · Mountain peaks, glacier bridge, loop, 4× corkscrews & steep cliffs`,
       trkMagma:`Magma Rift`,trkMagmaSub:`Fire & Plasma Rift · Orange lava left, blue plasma right · Loop, 4× corkscrews, steep cliffs & tight hairpins`,
       trkAquarium:`Ocean Aquarium`,trkAquariumSub:`Glass road inside a 360° glass tube · Sharks, manta rays, tropical fish & coral reefs · Banked curves & 3× glass loops`,
-      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRallySpawned:`🏁 Rally car is here`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
+      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,p_dleft:`D-pad left`,f_flydrive:`Flying car: drive on the wheels or fly (only on the ground)`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,backTitle:`⏪ Wind back 1 h: team password`,backDone:`⏪ -1 h · play time now {h} h`,flyDriveOn:`🚗 Drive mode: the flying car is on its wheels (D-pad left: fly)`,flyDriveOff:`✈️ Flight mode`,flyDriveGround:`Drive mode only on the ground`,bkFlyLost:`⏪ Under 4 h: the flying car is gone again`,bkRifleLost:`⏪ Under 2 h: the rifle upgrade is gone again`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRallySpawned:`🏁 Rally car is here`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
       controls:`CONTROLS`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> or <kbd>Space</kbd>`,
@@ -20970,7 +21070,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Schneeberg`,trkSnowSub:`Alpenpass aus Schnee & etwas Eis · Bergpanorama, Gletscherbrücke, Looping, 4× Schrauben & Steilhang`,
       trkMagma:`Magma-Rift`,trkMagmaSub:`Feuer- & Plasma-Schlucht · Links orange Lava, rechts blaues Plasma · Looping, 4× Schrauben, Abgrund & enge Kurven`,
       trkAquarium:`Riesen-Aquarium`,trkAquariumSub:`Glasbahn in einer 360°-Glasröhre · Haie, Rochen, Fische & Korallenriffe · Steilwandkurven & 3× Glas-Loopings`,
-      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
+      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,p_dleft:`Steuerkreuz links`,f_flydrive:`Fliegendes Auto: auf den Rädern fahren oder fliegen (nur am Boden)`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,backTitle:`⏪ 1 h zurückspulen: Team-Passwort`,backDone:`⏪ -1 h · Spielzeit jetzt {h} h`,flyDriveOn:`🚗 Fahrmodus: das fliegende Auto fährt auf den Rädern (Steuerkreuz links: fliegen)`,flyDriveOff:`✈️ Flugmodus`,flyDriveGround:`Fahrmodus nur am Boden`,bkFlyLost:`⏪ Unter 4 h: das fliegende Auto ist wieder weg`,bkRifleLost:`⏪ Unter 2 h: das Waffen-Upgrade ist wieder weg`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
       controls:`STEUERUNG`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> oder <kbd>Space</kbd>`,
@@ -21168,7 +21268,15 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
   })();
 })();
 
-window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerHeight)});var Ym=new G,Xm=new G,Zm=new G,Qm=new G,$m=new G,eh=new cn(0,0,0,`YXZ`),th=new Dt,nh=new G(0,1,0);function rh(e,t,n,r,i,a){if(r.flying&&window.__bunkerFlyCam){window.__bunkerFlyCam(e,t,r,i,a,dm);return;}
+window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerHeight)});var Ym=new G,Xm=new G,Zm=new G,Qm=new G,$m=new G,eh=new cn(0,0,0,`YXZ`),th=new Dt,nh=new G(0,1,0);// a car down in the bunker or the crypt: the chase camera stays inside the walls (as the camera on foot does)
+function carCamInside(pos,r){
+  let q=pos.clone();if(!dm)return q;
+  let from=r.pos.clone().add(new G(0,0.95,0));
+  if(dm.crypt)q=dm.crypt.clampCamera(from,q);
+  if(dm.bunker)q=dm.bunker.clampCamera(from,q);
+  return q;
+}
+function rh(e,t,n,r,i,a){if(r.flying&&window.__bunkerFlyCam){window.__bunkerFlyCam(e,t,r,i,a,dm);return;}
   let o=r.inLoop||r.inCorkscrew,s=Math.min(1,r.speedKmh/155),c=(t.view===`first`?74:66)+s*10+(o?5:0);
   e.fov+=(c-e.fov)*Math.min(1,i*6),Math.abs(e.aspect-a)>.002&&(e.aspect=a),e.updateProjectionMatrix();
   let l=r.ramImpactShake*.14+(r.rockRattle||0)*.055,u=l>.002?(Math.random()-.5)*l:0,d=l>.002?(Math.random()-.5)*l:0;
@@ -21211,9 +21319,9 @@ window.addEventListener(`resize`,()=>{Vf.setSize(window.innerWidth,window.innerH
     t.chasePos.copy(f);
     t.chaseLook.lerp(m,t.orbitDragging?1:1-Math.exp(-16*i));
     t.chaseUp.lerp(nh,1-Math.exp(-12*i)).normalize();
-    e.position.copy(t.chasePos),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
+    e.position.copy(carCamInside(t.chasePos,r)),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
   }else{
-    let _vh=r.useQuat&&Math.hypot(r.vel.x,r.vel.z)>3.2?Math.atan2(-r.vel.x,-r.vel.z):r.heading;let n=new G(-Math.sin(_vh),0,-Math.cos(_vh)),a=new G(Math.cos(_vh),0,-Math.sin(_vh)),gNow=dm.sampleGround(r.pos.x,r.pos.z,r.sampleIndex,r.pos.y),alt=r.airborne?Math.max(0,r.pos.y-gNow.height):0,o=7.4+s*1.8+(r.airborne?1.6+Math.min(3.2,alt*.22):0),c=2.95+(r.flipped?.75:0)+(r.airborne?.85+Math.min(1.6,alt*.1):0)-Math.sin(r.pitch)*(r.useQuat?.20:1.1),l=Et.clamp(r.steerAngle*-1.4,-.9,.9),f=r.pos.clone().addScaledVector(n,-o).addScaledVector(a,l).add(new G(u,c+d,0)),p=dm.sampleGround(f.x,f.z,r.sampleIndex,r.pos.y+1);f.y<p.height+1.1&&(f.y=p.height+1.1);let m=r.pos.clone().addScaledVector(n,12.2+(r.airborne?Math.min(5,alt*.25):0)).add(new G(0,1.35+Math.sin(r.pitch)*(r.airborne?1.15:2.2)-(r.airborne?Math.min(2.2,alt*.16):0),0));t.chasePos.lerp(f,1-Math.exp(-8.5*i)),t.chaseLook.lerp(m,1-Math.exp(-12*i)),t.chaseUp.lerp(nh,1-Math.exp(-8*i)).normalize(),e.position.copy(t.chasePos),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
+    let _vh=r.useQuat&&Math.hypot(r.vel.x,r.vel.z)>3.2?Math.atan2(-r.vel.x,-r.vel.z):r.heading;let n=new G(-Math.sin(_vh),0,-Math.cos(_vh)),a=new G(Math.cos(_vh),0,-Math.sin(_vh)),gNow=dm.sampleGround(r.pos.x,r.pos.z,r.sampleIndex,r.pos.y),alt=r.airborne?Math.max(0,r.pos.y-gNow.height):0,o=7.4+s*1.8+(r.airborne?1.6+Math.min(3.2,alt*.22):0),c=2.95+(r.flipped?.75:0)+(r.airborne?.85+Math.min(1.6,alt*.1):0)-Math.sin(r.pitch)*(r.useQuat?.20:1.1),l=Et.clamp(r.steerAngle*-1.4,-.9,.9),f=r.pos.clone().addScaledVector(n,-o).addScaledVector(a,l).add(new G(u,c+d,0)),p=dm.sampleGround(f.x,f.z,r.sampleIndex,r.pos.y+1);f.y<p.height+1.1&&(f.y=p.height+1.1);let m=r.pos.clone().addScaledVector(n,12.2+(r.airborne?Math.min(5,alt*.25):0)).add(new G(0,1.35+Math.sin(r.pitch)*(r.airborne?1.15:2.2)-(r.airborne?Math.min(2.2,alt*.16):0),0));t.chasePos.lerp(f,1-Math.exp(-8.5*i)),t.chaseLook.lerp(m,1-Math.exp(-12*i)),t.chaseUp.lerp(nh,1-Math.exp(-8*i)).normalize(),e.position.copy(carCamInside(t.chasePos,r)),e.up.copy(t.chaseUp),e.lookAt(t.chaseLook);
   }
 }var sessEl=null,sessT=0,sessShown=``,sessLast=0;
 // small clock at the top: time spent in the game this session (menu not counted)
@@ -22223,9 +22331,9 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     }
   }
   // +1 h play time (time skip button in free ride, team password checked by the server)
-  async function skipHour(password){
+  async function skipHour(password,dir=1){
     let s=getSession();if(!s)return{ok:!1,errKey:`authErrSession`};
-    let r=await apiFetch(`/api/auth`,{method:`POST`,headers:{Authorization:`Bearer ${s.token}`},body:{action:`skiphour`,password}});
+    let r=await apiFetch(`/api/auth`,{method:`POST`,headers:{Authorization:`Bearer ${s.token}`},body:{action:`skiphour`,password,dir:dir<0?-1:1}});
     if(!(r.ok&&r.data&&r.data.ok))return{ok:!1,errKey:(r.data&&r.data.errKey)||`authErrServer`};
     let s2=getSession();if(s2&&s2.user.key===s.user.key){s2.user.playSeconds=Number(r.data.playSeconds)||0;saveSession(s2);}
     syncPlayUI();return{ok:!0,hours:playSeconds()/3600};
@@ -22235,7 +22343,8 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     playPending+=dt;playSendT+=dt;
     if(playSendT>=60){playSendT=0;storePlayPending();sendPlay();}
     let h=Math.floor(playSeconds()/3600);
-    if(h!==playLastH){if(playLastH>=0&&h>playLastH&&window.__onPlayHour)window.__onPlayHour(h);playLastH=h;syncPlayUI();}
+    if(h!==playLastH){if(playLastH>=0&&h>playLastH&&window.__onPlayHour)window.__onPlayHour(h);
+      if(playLastH>=0&&h<playLastH&&window.__onPlayHourDown)window.__onPlayHourDown(h,playLastH);playLastH=h;syncPlayUI();}
   }
   window.addEventListener(`pagehide`,()=>storePlayPending());
   setTimeout(()=>{let s=getSession();if(s&&!playMigrated(s.user.key))sendPlay();},4000);
@@ -24311,6 +24420,7 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
     <section class="hud-top-right" aria-label="Camera and Map">
       <div class="action-bar">
         <span id="session-clock" class="mono" title="Zeit im Spiel" style="align-self:center;padding:3px 9px;margin-right:2px;border-radius:999px;background:rgba(20,16,10,.55);border:1px solid rgba(255,190,80,.4);color:#ffd58a;font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none">⏱ 0:00</span>
+        <button id="btn-timeback" class="action-btn hidden" title="-1 h" aria-label="Time back -1 h">⏪ -1h</button>
         <button id="btn-timeskip" class="action-btn hidden" title="+1 h" aria-label="Time skip +1 h">⏩ +1h</button>
         <button id="btn-menu-1p" class="action-btn" title="Open Menu (Esc)" aria-label="Menu">☰</button>
         <button id="btn-camera" class="action-btn primary" title="Switch Camera (C)" aria-label="Switch Camera">🎥 <span id="camera-label">3rd</span></button>
@@ -24639,7 +24749,7 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
         </div>
         <button id="btn-close-pad-help" class="finish-btn" type="button" data-i18n="ph_close">Close</button>
       </div>
-      <div class="padh-grid"><section class="padh-group"><h3 data-i18n="ph_car">🚗 In the car</h3><table><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_gas">Accelerate (analog)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_brake">Brake / reverse (analog)</td></tr><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_steer">Steer (analog)</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_hb">Handbrake</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_exit">Get out</td></tr><tr><td data-i18n="p_left">Left button</td><td data-i18n="f_repair">Repair</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_reset">Hold: back on the road</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_look">Look around, click: camera straight</td></tr><tr><td data-i18n="p_lb">Left shoulder</td><td data-i18n="f_cam">Camera 1st / 3rd person</td></tr><tr><td data-i18n="p_ddown">D-pad down</td><td data-i18n="f_sound">Sound on / off</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_foot">🚶 On foot</h3><table><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_walk">Walk, click: sprint</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_jump">Jump</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_enter">Get in (next to the car)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_aim">Hold: draw rifle and aim</td></tr><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_fire2">Shoot (while aiming); after 2 h of play: full auto</td></tr><tr><td data-i18n="p_rb">Right shoulder</td><td data-i18n="f_zoom">Scope zoom (while aiming)</td></tr><tr><td data-i18n="p_left">Left button</td><td data-i18n="f_reload">Reload</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_holster">Rifle on the back</td></tr><tr><td data-i18n="p_dup">D-pad up</td><td data-i18n="f_lamp">Flashlight on / off</td></tr><tr><td data-i18n="p_ddown">D-pad down</td><td data-i18n="f_sneak">Crouch / stand up (sneak)</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_lookf">Look around / aim</td></tr><tr><td data-i18n="p_lb">Left shoulder</td><td data-i18n="f_cam">Camera 1st / 3rd person</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_both">⚙️ Always</h3><table><tr><td data-i18n="p_sr">Small button right</td><td data-i18n="f_pause">Pause / menu</td></tr><tr><td data-i18n="p_sl">Small button left</td><td data-i18n="f_restart">Hold: restart race</td></tr><tr><td data-i18n="p_dright">D-pad right</td><td data-i18n="f_carmenu">Car menu (free ride): rally car or flying car</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_fly">🛸 Flying car</h3><table><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_flythr">Speed up (up to 200 km/h)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_flybrk">Slow down / back</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_flystick">Up / down: nose up or down, the car climbs or dives; sideways: turn</td></tr><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_flyturn">Turn</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_flyexit">Get out (slow and low)</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_menu">📋 Menu</h3><table><tr><td data-i18n="p_nav">Stick or D-pad</td><td data-i18n="f_nav">Move the highlight</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_ok">Select</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_back">Back / close</td></tr><tr><td data-i18n="p_sr">Small button right</td><td data-i18n="f_start">Start race</td></tr></table></section></div>
+      <div class="padh-grid"><section class="padh-group"><h3 data-i18n="ph_car">🚗 In the car</h3><table><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_gas">Accelerate (analog)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_brake">Brake / reverse (analog)</td></tr><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_steer">Steer (analog)</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_hb">Handbrake</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_exit">Get out</td></tr><tr><td data-i18n="p_left">Left button</td><td data-i18n="f_repair">Repair</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_reset">Hold: back on the road</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_look">Look around, click: camera straight</td></tr><tr><td data-i18n="p_lb">Left shoulder</td><td data-i18n="f_cam">Camera 1st / 3rd person</td></tr><tr><td data-i18n="p_ddown">D-pad down</td><td data-i18n="f_sound">Sound on / off</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_foot">🚶 On foot</h3><table><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_walk">Walk, click: sprint</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_jump">Jump</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_enter">Get in (next to the car)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_aim">Hold: draw rifle and aim</td></tr><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_fire2">Shoot (while aiming); after 2 h of play: full auto</td></tr><tr><td data-i18n="p_rb">Right shoulder</td><td data-i18n="f_zoom">Scope zoom (while aiming)</td></tr><tr><td data-i18n="p_left">Left button</td><td data-i18n="f_reload">Reload</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_holster">Rifle on the back</td></tr><tr><td data-i18n="p_dup">D-pad up</td><td data-i18n="f_lamp">Flashlight on / off</td></tr><tr><td data-i18n="p_ddown">D-pad down</td><td data-i18n="f_sneak">Crouch / stand up (sneak)</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_lookf">Look around / aim</td></tr><tr><td data-i18n="p_lb">Left shoulder</td><td data-i18n="f_cam">Camera 1st / 3rd person</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_both">⚙️ Always</h3><table><tr><td data-i18n="p_sr">Small button right</td><td data-i18n="f_pause">Pause / menu</td></tr><tr><td data-i18n="p_sl">Small button left</td><td data-i18n="f_restart">Hold: restart race</td></tr><tr><td data-i18n="p_dright">D-pad right</td><td data-i18n="f_carmenu">Car menu (free ride): rally car or flying car</td></tr><tr><td data-i18n="p_dleft">D-pad left</td><td data-i18n="f_flydrive">Flying car: drive on the wheels or fly (only on the ground)</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_fly">🛸 Flying car</h3><table><tr><td data-i18n="p_rt">Right trigger</td><td data-i18n="f_flythr">Speed up (up to 200 km/h)</td></tr><tr><td data-i18n="p_lt">Left trigger</td><td data-i18n="f_flybrk">Slow down / back</td></tr><tr><td data-i18n="p_rs">Right stick</td><td data-i18n="f_flystick">Up / down: nose up or down, the car climbs or dives; sideways: turn</td></tr><tr><td data-i18n="p_ls">Left stick</td><td data-i18n="f_flyturn">Turn</td></tr><tr><td data-i18n="p_top">Top button</td><td data-i18n="f_flyexit">Get out (slow and low)</td></tr></table></section><section class="padh-group"><h3 data-i18n="ph_menu">📋 Menu</h3><table><tr><td data-i18n="p_nav">Stick or D-pad</td><td data-i18n="f_nav">Move the highlight</td></tr><tr><td data-i18n="p_bot">Bottom button</td><td data-i18n="f_ok">Select</td></tr><tr><td data-i18n="p_right">Right button</td><td data-i18n="f_back">Back / close</td></tr><tr><td data-i18n="p_sr">Small button right</td><td data-i18n="f_start">Start race</td></tr></table></section></div>
     </div>
   </div>
   <script>
