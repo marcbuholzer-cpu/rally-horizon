@@ -13675,11 +13675,11 @@ function createFlyCarModel(){
     if(canopy){
       canopyPivot=new K;canopyPivot.position.copy(canopy.hinge);body.add(canopyPivot);
       root.updateMatrixWorld(!0);for(let m of canopy.parts)canopyPivot.attach(m);
-      canopyPivot.rotation.x=-0.62*doorF;
+      canopyPivot.rotation.x=-1.0*doorF;
     }
   }).catch(e=>console.warn(`flying car model`,e));
   let canopyPivot=null,doorF=0;
-  root.userData.setDoor=f=>{doorF=f;if(canopyPivot)canopyPivot.rotation.x=-0.62*f;};
+  root.userData.setDoor=f=>{doorF=f;if(canopyPivot)canopyPivot.rotation.x=-1.0*f;};
   let bodyY=0.08;body.position.y=bodyY;
   root.userData.update=(t,dt,speed,thrust,drive)=>{
     // driving on its wheels: no hovering, the glow under the wheels turned down
@@ -13884,11 +13884,21 @@ function createRaptorModel(){
     // (measured while it is not yet in the scene, so the boxes are in its own space)
     car.scale.setScalar(S);car.position.set(0,0,-ZC*S);outer.rotation.y=Math.PI;
     outer.updateMatrixWorld(!0);
-    // the wheels turn round their axle (the front ones also steer): each in a pivot at its middle
+    // the wheels turn round their axle (the front ones also steer): each in a pivot at its middle. The file has the
+    // front wheels turned about 40 degrees: each wheel is first set straight, its axle (the direction the tyre is
+    // thinnest in, found from its points) along the car's x
     for(let[nm,front]of [[`DEF-Wheel.Ft.L_38`,1],[`DEF-Wheel.Ft.R_40`,1],[`DEF-Wheel.Bk.L_42`,0],[`DEF-Wheel.Bk.R_44`,0]]){
       let w=byName(nm);if(!w)continue;
       let c=new Xn().setFromObject(w).getCenter(new G());car.worldToLocal(c);
-      let pv=new K;pv.position.copy(c);car.add(pv);car.updateMatrixWorld(!0);pv.attach(w);wheels.push({pv,front:!!front});
+      let inv=new Zt().copy(car.matrixWorld).invert(),v=new G(),sxx=0,szz=0,sxz=0,n=0;
+      w.traverse(o=>{if(!o.isMesh)return;let pa=o.geometry.attributes.position,m=new Zt().multiplyMatrices(inv,o.matrixWorld);
+        for(let i=0;i<pa.count;i+=3){v.fromBufferAttribute(pa,i).applyMatrix4(m);let dx=v.x-c.x,dz=v.z-c.z;sxx+=dx*dx;szz+=dz*dz;sxz+=dx*dz;n++;}});
+      // smallest spread in the xz plane: the axle; its angle from x
+      let ang=n?0.5*Math.atan2(2*sxz,sxx-szz)+Math.PI/2:0;ang=Math.atan2(Math.sin(2*ang),Math.cos(2*ang))/2;
+      let pv=new K,fix=new K;pv.position.copy(c);car.add(pv);pv.add(fix);car.updateMatrixWorld(!0);fix.attach(w);
+      // the axle at angle ang from x (towards z) is turned back onto x
+      fix.rotation.y=ang;
+      wheels.push({pv,front:!!front});
     }
     body.add(outer);
   });
@@ -14735,6 +14745,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let A=makeCop(424242,ax,gAt(ax,az),az,yawTo(ax,az,P.x,P.z)),B=makeCop(131313,bx,gAt(bx,bz),bz,yawTo(bx,bz,P.x,P.z));
     if(!A||!B){dropCop(A);dropCop(B);return!1;}
     s.held={up:0,cuff:0,yaw:Y,cam:null};
+    // seen from its start: leaving the game during it does not bring the officers back
+    try{localStorage.setItem(`rh_bkIntro_`+introUser(),`1`);}catch{}
     intro={phase:`street`,t:0,track,P,Y,A,B,bA0:Math.atan2(bz-P.z,bx-P.x),said:0,center:new G((P.x+ax)/2,P.y,(P.z+az)/2),camA:Math.atan2(rz,rx)+0.7,press:!1,prevKey:!0};
     s.held.cam=(cam,dt,aspect)=>{
       let it=intro;if(!it||it.phase!==`street`)return;
@@ -20049,7 +20061,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       if(!isP2&&!isAiNow&&window.__bunkerPreEnter)window.__bunkerPreEnter(st);
       // NEAR OWN CAR (<= 4.3m) -> REALISTIC 5-PHASE ENTER CAR! (Auto-slings rifle onto back!)
       if(distToCar()<=4.3){
-        st.mode=`entering_car`;st.animT=0;st.animDur=1.52;
+        st.mode=`entering_car`;st.animT=0;st.animDur=!isP2&&window.__flySeat&&window.__flySeat(carPhys.state)?3.1:1.52;
         st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;st.boltCycling=!1;st.reloading=!1;
         st.enterStartPos.copy(st.pos);st.enterStartYaw=st.bodyYaw;
         ban(window.__t(`humEnterCar`),1.5,!1);
@@ -20700,6 +20712,54 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let gSl=carSideGround(track,sp.sillPos.x,sp.sillPos.z);
       sp.standPos.y=gSt.height;sp.sillPos.y=gSl.height+0.06;
 
+      if(sp.fly){
+        // the flying car: a touch on its side opens the canopy wide, both hands on the cockpit's edge the player steps up
+        // onto the body, over into the cockpit, sits down and pulls the canopy shut from inside
+        let C=carPhys.state.pos,h=sp.carYaw,face=h-Math.PI/2,UPv=new G(0,1,0);
+        let at=(r,f,y)=>C.clone().addScaledVector(sp.right,r).addScaledVector(sp.fwd,f).add(new G(0,y,0));
+        let stand=at(-1.35,0.02,0);stand.y=carSideGround(track,stand.x,stand.z).height;
+        // seated a little higher than when driving (the legs then stay inside the body), the head bent under the canopy
+        let seat=sp.seatPos.clone();seat.y+=0.16;
+        let win=(a,b)=>ss(Et.clamp((u-a)/(b-a),0,1)),bell=(a,b)=>Math.sin(Et.clamp((u-a)/(b-a),0,1)*Math.PI);
+        let doorF=u<0.3?0:(u<0.46?win(0.3,0.46):(u<0.86?1:1-win(0.86,0.97)));
+        carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
+        if(u>=0.31&&prevU<0.31)audioFx.playCarDoor&&audioFx.playCarDoor(!0);
+        if(u>=0.96&&prevU<0.96)audioFx.playCarDoor&&audioFx.playCarDoor(!1);
+        st.moveBlend=0;st.runBlend=0;
+        let limbs=[],hand=(L,w,tgt,pole)=>{if(w>0.01)limbs.push(L?[11,12,13,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]:[35,36,37,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]);};
+        // turned the whole way: facing the car, round with the back to it (to sit on its side), then the legs swung in
+        let sill=at(-1.0,0.02,0.36),turn=0,rimW=0;
+        if(u<0.26){
+          let f=ss(u/0.26),dxW=stand.x-st.enterStartPos.x,dzW=stand.z-st.enterStartPos.z,walkDist=Math.hypot(dxW,dzW);
+          st.pos.lerpVectors(st.enterStartPos,stand,f);
+          let walkYaw=walkDist>0.25?Math.atan2(-dxW,-dzW):face;
+          st.bodyYaw=lerpAng(lerpAng(st.enterStartYaw,walkYaw,Math.min(1,f*2.2)),face,ss((f-0.7)/0.3));
+          st.moveBlend=walkDist>0.2?0.82*(1-ss((f-0.8)/0.2)):0.2;st.walkPhase+=dt*1.25;
+        }else if(u<0.4){
+          st.pos.copy(stand);st.bodyYaw=lerpAng(st.bodyYaw,face,Math.min(1,dt*10));
+          hand(!1,bell(0.27,0.4),at(-0.72,-0.3,0.9),new G(0.5,0.9,0.3));
+        }else if(u<0.54){
+          // round, a step back and down onto the side of the car
+          let f=ss((u-0.4)/0.14);turn=Math.PI*ss((u-0.4)/0.09);
+          st.pos.lerpVectors(stand,sill,ss((u-0.44)/0.1));sitBlend=ss((u-0.45)/0.09);duckBlend=0.3*Math.sin(f*Math.PI);
+          st.bodyYaw=face-turn;rimW=win(0.47,0.53);
+        }else if(u<0.72){
+          // the legs swung in over the side, sliding across and down into the seat
+          let f=ss((u-0.54)/0.18);turn=Math.PI+Math.PI/2*f;
+          // lifted first so the legs clear the side, then across and down
+          st.pos.lerpVectors(sill,seat,ss((f-0.3)/0.7));st.pos.y+=Math.sin(Math.min(1,f*1.3)*Math.PI)*0.2;sitBlend=1;duckBlend=0.25*Math.sin(f*Math.PI);
+          st.bodyYaw=face-turn;rimW=1-win(0.62,0.71);
+        }else if(u<0.82){
+          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;duckBlend=0.3*win(0.72,0.8);
+        }else{
+          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;duckBlend=0.3;
+          hand(!0,bell(0.82,1),at(-0.26,-0.12,1.12+0.42*doorF),new G(-0.6,1.0,0.1));
+        }
+        // seated on the side the hands lean on its edge beside the hips (right hand towards the front)
+        hand(!1,rimW,at(-0.86,0.32,0.9),new G(0.5,1.0,0.5));
+        hand(!0,rimW,at(-0.86,-0.28,0.9),new G(-0.5,1.0,0.5));
+        if(limbs.length)curPose={limbs};
+      }else{
       let doorF=u<0.32?0:(u<0.54?ss((u-0.32)/0.22):(u<0.82?1:1-ss(Et.clamp((u-0.82)/0.16,0,1))));
       carObj.setDoorOpen&&carObj.setDoorOpen(doorF);
       if(u>=0.34&&prevU<0.34)audioFx.playCarDoor&&audioFx.playCarDoor(!0);
@@ -20732,6 +20792,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         let f=ss((u-0.82)/0.18);
         st.pos.copy(sp.seatPos);sitBlend=1;duckBlend=0;st.moveBlend=0;st.runBlend=0;st.bodyYaw=sp.carYaw;
         doorReach=Math.sin(f*Math.PI);doorUseRight=!1;doorTarget=new G(-0.56+f*0.26,1.02,-0.22);
+      }
       }
       if(!st.mouseDragging)st.yaw=lerpAng(st.yaw,sp.carYaw,Math.min(1,dt*3.2));
       if(u>=1){
@@ -21029,7 +21090,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     }
 
     updateSling(spDel,slingShow);
-    let ikCfg={jump:st.mode===`foot`&&!st.dead?st.jmp||null:null,crouch:st.mode===`foot`&&!st.dead?(st.crouchB||0):0,sprint:st.mode===`foot`?(st.sprintAmt||0):0,pose:st.mode===`foot`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
+    let ikCfg={jump:st.mode===`foot`&&!st.dead?st.jmp||null:null,crouch:st.mode===`foot`&&!st.dead?(st.crouchB||0):0,sprint:st.mode===`foot`?(st.sprintAmt||0):0,pose:st.mode===`foot`||st.mode===`entering_car`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
       let rGripLoc=KSR_GRIP.clone();
       let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
@@ -22092,7 +22153,11 @@ function sessClock(inMenu){
   if(!sessEl)sessEl=document.getElementById(`session-clock`);
   if(inMenu||!sessEl)return;
   if(dt>0&&dt<=1)sessT+=dt;
-  let t=Math.floor(sessT),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;
+  // signed in: the account's play time (kept on the server, it goes on where it was); otherwise counted in this browser
+  let au=window.__auth,me=au&&au.currentUser&&au.currentUser();
+  if(!me){if(!sessClock.g){sessClock.g=1;try{sessT+=Number(localStorage.getItem(`rh_guest_clock`))||0;}catch{}}
+    if(now-(sessClock.st||0)>5e3){sessClock.st=now;try{localStorage.setItem(`rh_guest_clock`,String(Math.floor(sessT)));}catch{}}}
+  let t=Math.floor(me?au.playHours()*3600:sessT),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;
   let txt=`⏱ `+(h>0?h+`:`+String(m).padStart(2,`0`):String(m))+`:`+String(sec).padStart(2,`0`);
   if(txt!==sessShown){sessShown=txt;sessEl.textContent=txt;}
 }
@@ -23096,18 +23161,24 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
     let s=getSession();if(!s)return{ok:!1,errKey:`authErrSession`};
     let r=await apiFetch(`/api/auth`,{method:`POST`,headers:{Authorization:`Bearer ${s.token}`},body:{action:`skiphour`,password,dir:dir<0?-1:1}});
     if(!(r.ok&&r.data&&r.data.ok))return{ok:!1,errKey:(r.data&&r.data.errKey)||`authErrServer`};
+    let h0=Math.floor(playSeconds()/3600);
     let s2=getSession();if(s2&&s2.user.key===s.user.key){s2.user.playSeconds=Number(r.data.playSeconds)||0;saveSession(s2);}
-    syncPlayUI();return{ok:!0,hours:playSeconds()/3600};
+    // only winding back on purpose takes away what was unlocked (a count that drops a little after a sync does not)
+    let h1=Math.floor(playSeconds()/3600);if(dir<0&&h1<h0&&window.__onPlayHourDown)window.__onPlayHourDown(h1,h0);
+    playLastH=h1;syncPlayUI();return{ok:!0,hours:playSeconds()/3600};
   }
   function addPlay(dt){
     if(!currentUser()||!(dt>0)||dt>1||document.visibilityState!==`visible`)return;
-    playPending+=dt;playSendT+=dt;
+    playPending+=dt;playSendT+=dt;playStoreT+=dt;
+    // kept in the browser every few seconds, so closing the game (or the tab being dropped) loses nothing
+    if(playStoreT>=5){playStoreT=0;storePlayPending();}
     if(playSendT>=60){playSendT=0;storePlayPending();sendPlay();}
     let h=Math.floor(playSeconds()/3600);
-    if(h!==playLastH){if(playLastH>=0&&h>playLastH&&window.__onPlayHour)window.__onPlayHour(h);
-      if(playLastH>=0&&h<playLastH&&window.__onPlayHourDown)window.__onPlayHourDown(h,playLastH);playLastH=h;syncPlayUI();}
+    if(h!==playLastH){if(playLastH>=0&&h>playLastH&&window.__onPlayHour)window.__onPlayHour(h);playLastH=h;syncPlayUI();}
   }
+  let playStoreT=0;
   window.addEventListener(`pagehide`,()=>storePlayPending());
+  document.addEventListener(`visibilitychange`,()=>{if(document.visibilityState===`hidden`)storePlayPending();});
   setTimeout(()=>{let s=getSession();if(s&&!playMigrated(s.user.key))sendPlay();},4000);
 
   function renderLb(){
