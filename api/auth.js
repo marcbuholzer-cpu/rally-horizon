@@ -14,6 +14,19 @@ const {
   verifyToken,
   extractBearerToken,
 } = require('./_db');
+const crypto = require('crypto');
+
+// time skip in free ride (+1 h play time) for players who know the team password: TIMESKIP_PASSWORD (Vercel
+// environment) when set, otherwise the team password, kept here only as its SHA-256 because this repository is public
+const TEAM_PASSWORD_SHA256 = '1b445625312210b6b92f6482849142f401834145dd70780ce16a4aa0b0c5f337';
+const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest();
+function teamPasswordOk(given) {
+  given = String(given || '').trim();
+  if (!given || given.length > 128) return false;
+  const env = String(process.env.TIMESKIP_PASSWORD || '').trim();
+  const want = env ? sha256(env) : Buffer.from(TEAM_PASSWORD_SHA256, 'hex');
+  return crypto.timingSafeEqual(sha256(given), want);
+}
 
 module.exports = async function handler(req, res) {
   setCors(res);
@@ -58,6 +71,19 @@ module.exports = async function handler(req, res) {
         user: { key: u.user_key, username: u.username, races: Number(u.races) || 0, playSeconds: Number(u.play_seconds) || 0 },
         totalAccounts,
       });
+    }
+
+    if (action === 'skiphour') {
+      const claims = verifyToken(extractBearerToken(req) || String(body.token || ''));
+      if (!claims) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      if (!teamPasswordOk(body.password)) return sendJson(res, 403, { ok: false, errKey: 'skipErrPass' });
+      const rows = await sql`
+        UPDATE rh_users SET play_seconds = play_seconds + 3600
+        WHERE user_key = ${claims.key}
+        RETURNING play_seconds
+      `;
+      if (!rows.length) return sendJson(res, 401, { ok: false, errKey: 'authErrSession' });
+      return sendJson(res, 200, { ok: true, playSeconds: Number(rows[0].play_seconds) || 0 });
     }
 
     const username = normalizeUsername(body.username);
