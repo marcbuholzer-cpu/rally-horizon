@@ -19392,6 +19392,12 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     return{seatPos,sillPos,standPos,fwd,right,carYaw:ch,fly};
   }
 
+  // Ground beside the car for getting in and out: a roof the car stands on counts as ground there
+  function carSideGround(track,x,z){
+    let cs=carPhys.state,g=track.sampleGround(x,z,cs.sampleIndex,cs.pos.y);
+    if(track.roofAt){let rf=track.roofAt(x,z,cs.pos.y+0.5);if(rf>g.height)g={...g,height:rf,onRoad:!0};}
+    return g;
+  }
   function distToCar(){
     return Math.hypot(st.pos.x-carPhys.state.pos.x,st.pos.z-carPhys.state.pos.z);
   }
@@ -19546,7 +19552,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       st.mode=`exiting_car`;st.animT=0;st.animDur=1.48;
       st.rifleState=`back`;st.rifleT=0;st.scopeZoom=!1;
       let sp=getCarDoorSpot();
-      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,cSt.sampleIndex,cSt.pos.y);
+      let gSt=carSideGround(track,sp.standPos.x,sp.standPos.z);
       sp.standPos.y=gSt.height;
       st.pos.copy(sp.seatPos);st.vel.set(0,0,0);
       st.bodyYaw=sp.carYaw;
@@ -20152,7 +20158,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           st.dead=!1;st.deathT=0;st.hp=st.maxHp;st.ammo=st.maxAmmo;st.knock=null;
           st.reloading=!1;st.boltCycling=!1;st.rifleState=`back`;st.rifleT=0;
           let sp=getCarDoorSpot();
-          let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+          let gSt=carSideGround(track,sp.standPos.x,sp.standPos.z);
           st.pos.set(sp.standPos.x,gSt.height,sp.standPos.z);st.vel.set(0,0,0);st.grounded=!0;
           getMyBanner()(window.__t(`humRespawned`),1.5,!1);
         }
@@ -20163,8 +20169,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let prevU=st.animT/st.animDur;
       st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
       let sp=getCarDoorSpot();
-      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
-      let gSl=track.sampleGround(sp.sillPos.x,sp.sillPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      let gSt=carSideGround(track,sp.standPos.x,sp.standPos.z);
+      let gSl=carSideGround(track,sp.sillPos.x,sp.sillPos.z);
       sp.standPos.y=gSt.height;sp.sillPos.y=gSl.height+0.06;
 
       let doorF=u<0.24?ss(u/0.24):(u<0.76?1:1-ss(Et.clamp((u-0.76)/0.20,0,1)));
@@ -20208,8 +20214,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       let prevU=st.animT/st.animDur;
       st.animT+=dt;let u=Et.clamp(st.animT/st.animDur,0,1);
       let sp=getCarDoorSpot();
-      let gSt=track.sampleGround(sp.standPos.x,sp.standPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
-      let gSl=track.sampleGround(sp.sillPos.x,sp.sillPos.z,carPhys.state.sampleIndex,carPhys.state.pos.y);
+      let gSt=carSideGround(track,sp.standPos.x,sp.standPos.z);
+      let gSl=carSideGround(track,sp.sillPos.x,sp.sillPos.z);
       sp.standPos.y=gSt.height;sp.sillPos.y=gSl.height+0.06;
 
       let doorF=u<0.32?0:(u<0.54?ss((u-0.32)/0.22):(u<0.82?1:1-ss(Et.clamp((u-0.82)/0.16,0,1))));
