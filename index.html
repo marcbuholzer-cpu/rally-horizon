@@ -13675,10 +13675,16 @@ function createFlyCarModel(){
     if(canopy){
       canopyPivot=new K;canopyPivot.position.copy(canopy.hinge);body.add(canopyPivot);
       root.updateMatrixWorld(!0);for(let m of canopy.parts)canopyPivot.attach(m);
+      // where a hand takes the canopy from inside: its left lower edge, half way back (in the pivot's space)
+      let inv=new src.M4().copy(canopyPivot.matrixWorld).invert(),v=new G(),mn=new G(1e9,1e9,1e9),mx=new G(-1e9,-1e9,-1e9);
+      for(let m of canopy.parts){let pa=m.geometry.attributes.position,mm=new src.M4().multiplyMatrices(inv,m.matrixWorld);
+        for(let i=0;i<pa.count;i++){v.fromBufferAttribute(pa,i).applyMatrix4(mm);mn.min(v);mx.max(v);}}
+      canopyGrip=new G(mn.x+0.08*(mx.x-mn.x),mn.y+0.25*(mx.y-mn.y),mn.z+0.5*(mx.z-mn.z));
       canopyPivot.rotation.x=-1.0*doorF;
     }
   }).catch(e=>console.warn(`flying car model`,e));
-  let canopyPivot=null,doorF=0;
+  let canopyPivot=null,doorF=0,canopyGrip=null;
+  root.userData.canopyGrip=()=>canopyPivot&&canopyGrip?(canopyPivot.updateWorldMatrix(!0,!1),canopyPivot.localToWorld(canopyGrip.clone())):null;
   root.userData.setDoor=f=>{doorF=f;if(canopyPivot)canopyPivot.rotation.x=-1.0*f;};
   let bodyY=0.08;body.position.y=bodyY;
   root.userData.update=(t,dt,speed,thrust,drive)=>{
@@ -14617,6 +14623,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
   }
   // the flying car has one seat in the middle, low under the canopy (getCarDoorSpot asks)
   window.__flySeat=st=>st===ep.state&&!!(st.flying||st.flyDrive)&&!!flyModel&&flyModel.visible;
+  window.__flyCanopyGrip=()=>flyModel&&flyModel.visible&&flyModel.userData.canopyGrip?flyModel.userData.canopyGrip():null;
   window.__flyDriveKey=()=>{
     let trk=lastTrack;
     if(mm||hm===`finished`||!trk||!dm||dm!==trk||intro||humSys.state.held||humSys.state.dead||menuOpen())return!1;
@@ -19640,6 +19647,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           tmpQ.setFromEuler(tmpE.set(1.24*sitBlend,0,0));nodes[59].curR.multiply(tmpQ);
           tmpQ.setFromEuler(tmpE.set(-1.20*sitBlend,0,0));nodes[63].curR.multiply(tmpQ);
           tmpQ.setFromEuler(tmpE.set(1.24*sitBlend,0,0));nodes[64].curR.multiply(tmpQ);
+          // a low, lying seat (the flying car): the legs stretched forward into the footwell instead of hanging down
+          let lo=((ikCfg&&ikCfg.legsOut)||0)*sitBlend;
+          if(lo>0.01)for(let[th,kn]of[[58,59],[63,64]]){tmpQ.setFromEuler(tmpE.set(-0.38*lo,0,0));nodes[th].curR.multiply(tmpQ);tmpQ.setFromEuler(tmpE.set(-0.95*lo,0,0));nodes[kn].curR.multiply(tmpQ);}
         }
       }
 
@@ -20629,7 +20639,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     let is1P=(!isAiNow&&!!cam&&getMyCamState().view===`first`&&!(st.held&&st.held.cam));
     let grav=track.definition.gravity||9.81;
-    let sitBlend=0,drawBlend=0,aimBlend=0,duckBlend=0,doorReach=0,doorUseRight=!1,doorTarget=null,curPose=null;
+    let sitBlend=0,drawBlend=0,aimBlend=0,duckBlend=0,doorReach=0,doorUseRight=!1,doorTarget=null,curPose=null,legsOut=0;
     let ss=x=>x*x*(3-2*x);
     let lerpAng=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
@@ -20715,6 +20725,8 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
       if(sp.fly){
         // the flying car: a touch on its side opens the canopy wide, both hands on the cockpit's edge the player steps up
         // onto the body, over into the cockpit, sits down and pulls the canopy shut from inside
+        // eased steps clamped to 0..1, so a step that has not started yet stays at its start (no overshoot between phases)
+        let ss=x=>{x=Et.clamp(x,0,1);return x*x*(3-2*x);};
         let C=carPhys.state.pos,h=sp.carYaw,face=h-Math.PI/2,UPv=new G(0,1,0);
         let at=(r,f,y)=>C.clone().addScaledVector(sp.right,r).addScaledVector(sp.fwd,f).add(new G(0,y,0));
         let stand=at(-1.35,0.02,0);stand.y=carSideGround(track,stand.x,stand.z).height;
@@ -20728,7 +20740,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
         st.moveBlend=0;st.runBlend=0;
         let limbs=[],hand=(L,w,tgt,pole)=>{if(w>0.01)limbs.push(L?[11,12,13,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]:[35,36,37,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]);};
         // turned the whole way: facing the car, round with the back to it (to sit on its side), then the legs swung in
-        let sill=at(-1.0,0.02,0.36),turn=0,rimW=0;
+        let sill=at(-1.0,0.02,0.6),turn=0,rimW=0;
         if(u<0.26){
           let f=ss(u/0.26),dxW=stand.x-st.enterStartPos.x,dzW=stand.z-st.enterStartPos.z,walkDist=Math.hypot(dxW,dzW);
           st.pos.lerpVectors(st.enterStartPos,stand,f);
@@ -20740,20 +20752,26 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           hand(!1,bell(0.27,0.4),at(-0.72,-0.3,0.9),new G(0.5,0.9,0.3));
         }else if(u<0.54){
           // round, a step back and down onto the side of the car
-          let f=ss((u-0.4)/0.14);turn=Math.PI*ss((u-0.4)/0.09);
-          st.pos.lerpVectors(stand,sill,ss((u-0.44)/0.1));sitBlend=ss((u-0.45)/0.09);duckBlend=0.3*Math.sin(f*Math.PI);
+          // turning on the spot in small steps, then sitting back onto the edge of the side
+          let f=ss((u-0.4)/0.14);turn=Math.PI*ss((u-0.4)/0.1);
+          st.pos.lerpVectors(stand,sill,ss((u-0.46)/0.08));sitBlend=ss((u-0.46)/0.08);duckBlend=0.3*Math.sin(f*Math.PI);
           st.bodyYaw=face-turn;rimW=win(0.47,0.53);
         }else if(u<0.72){
           // the legs swung in over the side, sliding across and down into the seat
           let f=ss((u-0.54)/0.18);turn=Math.PI+Math.PI/2*f;
           // lifted first so the legs clear the side, then across and down
-          st.pos.lerpVectors(sill,seat,ss((f-0.3)/0.7));st.pos.y+=Math.sin(Math.min(1,f*1.3)*Math.PI)*0.2;sitBlend=1;duckBlend=0.25*Math.sin(f*Math.PI);
+          st.pos.lerpVectors(sill,seat,ss((f-0.3)/0.7));st.pos.y+=Math.sin(Math.min(1,f*1.3)*Math.PI)*0.12;sitBlend=1;duckBlend=0.25*Math.sin(f*Math.PI);
+          legsOut=ss((f-0.45)/0.55);
           st.bodyYaw=face-turn;rimW=1-win(0.62,0.71);
         }else if(u<0.82){
-          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;duckBlend=0.3*win(0.72,0.8);
+          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;legsOut=1;duckBlend=0.3*win(0.72,0.8);
+          // up to the canopy's edge
+          let gp=window.__flyCanopyGrip&&window.__flyCanopyGrip();hand(!0,win(0.76,0.82),gp||at(-0.3,-0.1,1.5),new G(-0.7,1.0,0.1));
         }else{
-          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;duckBlend=0.3;
-          hand(!0,bell(0.82,1),at(-0.26,-0.12,1.12+0.42*doorF),new G(-0.6,1.0,0.1));
+          // it is pulled down by its edge, the hand going with it, and let go once shut
+          st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;legsOut=1;duckBlend=0.3;
+          let gp=window.__flyCanopyGrip&&window.__flyCanopyGrip();
+          hand(!0,1-win(0.97,1),gp||at(-0.26,-0.12,1.12+0.42*doorF),new G(-0.7,1.0,0.1));
         }
         // seated on the side the hands lean on its edge beside the hips (right hand towards the front)
         hand(!1,rimW,at(-0.86,0.32,0.9),new G(0.5,1.0,0.5));
@@ -21090,7 +21108,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     }
 
     updateSling(spDel,slingShow);
-    let ikCfg={jump:st.mode===`foot`&&!st.dead?st.jmp||null:null,crouch:st.mode===`foot`&&!st.dead?(st.crouchB||0):0,sprint:st.mode===`foot`?(st.sprintAmt||0):0,pose:st.mode===`foot`||st.mode===`entering_car`?curPose:null,duckBlend,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
+    let ikCfg={jump:st.mode===`foot`&&!st.dead?st.jmp||null:null,crouch:st.mode===`foot`&&!st.dead?(st.crouchB||0):0,sprint:st.mode===`foot`?(st.sprintAmt||0):0,pose:st.mode===`foot`||st.mode===`entering_car`?curPose:null,duckBlend,legsOut,doorReach,doorUseRight,doorTarget,hitFlinch:st.hitFlinchT>0?Math.sin((st.hitFlinchT/0.28)*Math.PI):0,rHand:null,lHand:null,rPole:null,lPole:null};
     if(aimBlend>0.01&&!st.dead){
       let rGripLoc=KSR_GRIP.clone();
       let rBoltLoc=KSR_BOLT.clone();rBoltLoc.z+=boltPull*0.105;
