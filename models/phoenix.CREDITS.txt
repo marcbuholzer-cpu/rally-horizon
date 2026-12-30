@@ -1,0 +1,4 @@
+phoenix.glb is "Real-time Bones Demo: Phoenix Bird" by Sketchfab (https://sketchfab.com/sketchfab),
+https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0
+licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+The file is unchanged. In the game it is scaled down and its bones are posed by code (wing beat, pecking).

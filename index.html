@@ -14840,22 +14840,175 @@ function createBunkerGameplay(scene,humSys,audioFx){
       // coming to: the eyes open a crack, fall shut, open again, the picture sharpens
       s.held.yaw=void 0;s.held.cuff=1;s.held.struggle=0;
       setLids(wakeOpen(t),12*(1-ss(t/4.2)));
-      if(t>=4.3){setLids(null);fadeEl().style.transition=`opacity .45s`;it.phase=`cuffed`;it.t=0;promptEl(!0);it.prevKey=!0;}
+      // awake: the phoenix comes for the chain (only if it cannot be had does the player break free with a button)
+      if(t>=4.3){setLids(null);fadeEl().style.transition=`opacity .45s`;it.phase=`cuffed`;it.t=0;it.prevKey=!0;loadBird();
+        if(bird)humSys.banner&&humSys.banner(window.__t(`bkBird`),3.2,!1);}
     }else if(it.phase===`cuffed`){
       s.held.yaw=void 0;s.held.cuff=1;s.held.struggle=0.25;
+      if(!bird&&t>6&&!it.prompted){it.prompted=!0;promptEl(!0);}
       let kNow=Am.has(`KeyX`)||Am.has(`KeyE`)||Am.has(`Space`),pd=FRP.slots[0];
-      if((kNow&&!it.prevKey)||(pd&&(pd.down(3)||pd.down(0)))||it.press){it.phase=`free`;it.t=0;promptEl(!1);s.held.struggle=1;}
+      if(it.prompted&&((kNow&&!it.prevKey)||(pd&&(pd.down(3)||pd.down(0)))||it.press)){it.phase=`free`;it.t=0;promptEl(!1);s.held.struggle=1;}
       it.prevKey=kNow;
     }else if(it.phase===`free`){
-      if(t<0.6)s.held.struggle=1;
+      if(t<0.6)s.held.struggle=it.birdFree?0.25:1;
       if(cross(0.6)){sfx(`clank`,1);if(cuffs)cuffs.userData.fall={v:new G((Math.random()-0.5)*1.5,1.4,(Math.random()-0.5)*1.5),t:0};}
-      s.held.cuff=1-ss((t-0.6)/0.4);s.held.struggle=t<0.6?1:0;
+      s.held.cuff=1-ss((t-0.6)/0.4);s.held.struggle=t<0.6?(it.birdFree?0.25:1):0;
       if(t>=1.05){s.held=null;try{localStorage.setItem(`rh_bkIntro_`+introUser(),`1`);}catch{}
         humSys.banner&&humSys.banner(window.__t(`bkFreed`),4,!1);intro=null;return;}
     }
+    if(intro&&s.held)intro.chainAt=wristW(s,s.bodyYaw);
     // the cuffs sit on the wrists while held
     if(cuffs&&!cuffs.userData.fall&&s.held&&s.held.cuff>0.5){cuffs.visible=!0;cuffs.position.copy(wristW(s,s.bodyYaw));cuffs.rotation.set(0,s.bodyYaw,0);}
     else if(cuffs&&!cuffs.userData.fall)cuffs.visible=!1;
+  }
+  // ---- the phoenix ("Real-time Bones Demo: Phoenix Bird" by Sketchfab, CC BY 4.0): after the arrest it flies down the
+  // corridor, pecks through the chain of the cuffs and from then on follows the player in the air, for good ----
+  // The model has bones but no clips: wing beats, the pecking neck and the tail are made here, in its bind space
+  // (+X ahead, +Y up, +Z right), each bone turned about its joint, and skinned on the CPU like the player.
+  const BIRD_S=0.00105,BIRD_PIV=new G(-20,130,0);
+  let bird=null,birdLoad=!1;
+  function birdOwned(){return!!bk&&introSeen()&&(!intro||intro.birdDone);}
+  function loadBird(){
+    if(bird||birdLoad)return;birdLoad=!0;
+    loadGlbBinary(`./models/phoenix.glb`).then(p=>{bird=buildBird(p);}).catch(e=>{console.warn(`phoenix model`,e);});
+  }
+  function buildBird({gltf,readAcc,textures}){
+    let sk=gltf.skins[0],jn=sk.joints,ibm=readAcc(sk.inverseBindMatrices),nJ=jn.length;
+    let jIdx=new Map(jn.map((n,k)=>[n,k])),par=new Map();
+    gltf.nodes.forEach((nd,i)=>(nd.children||[]).forEach(c=>par.set(c,i)));
+    let pj=jn.map(n=>{let p=par.get(n);while(p!==void 0&&!jIdx.has(p))p=par.get(p);return p===void 0?-1:jIdx.get(p);});
+    let dep=k=>pj[k]<0?0:1+dep(pj[k]),order=[...Array(nJ).keys()].sort((a,b)=>dep(a)-dep(b));
+    let jp=jn.map((n,k)=>new G().setFromMatrixPosition(new Zt().fromArray(ibm,k*16).invert()));
+    let named=nm=>jn.findIndex(n=>(gltf.nodes[n].name||``).startsWith(nm));
+    // the bones that move, and their place in the chain
+    let B={lw0:named(`B_Left_Wing_0`),rw0:named(`B_Right_Wing_0`),lw2:named(`B_Left_Wing_2`),rw2:named(`B_Right_Wing_2`),lw3:named(`B_Left_Wing_3`),rw3:named(`B_Right_Wing_3`),
+      lw6:named(`B_Left_Wing_6`),rw6:named(`B_Right_Wing_6`),n0:named(`b_Neck_0`),n1:named(`b_Neck_1`),n2:named(`b_Neck_2`),hd:named(`b_Head`),jaw:named(`B_Jaw`),
+      t0:named(`B_Tail_0`),t2:named(`B_Tail_2`),t4:named(`B_Tail_4`),lt:named(`B_Left_Thigh`),rt:named(`B_Right_Thigh`),sp:named(`B_Spine`)};
+    let tex=i=>{let t=textures[i];if(!t)return null;let c=t.clone();c.colorSpace=Fe;c.needsUpdate=!0;return c;};
+    let root=new K,inner=new K;root.add(inner);
+    // bind space -> game: +X ahead becomes -Z, scaled to a wingspan of about a metre, the body's middle at the origin
+    inner.rotation.y=Math.PI/2;inner.scale.setScalar(BIRD_S);inner.position.copy(BIRD_PIV).multiplyScalar(-BIRD_S).applyAxisAngle(_UP,Math.PI/2);
+    let parts=[];
+    for(let nd of gltf.nodes){
+      if(nd.mesh===void 0||nd.skin===void 0)continue;
+      let pr=gltf.meshes[nd.mesh].primitives[0],md=gltf.materials[pr.material]||{},pbr=md.pbrMetallicRoughness||{};
+      let P=new Float32Array(readAcc(pr.attributes.POSITION)),N=new Float32Array(readAcc(pr.attributes.NORMAL)),U=new Float32Array(readAcc(pr.attributes.TEXCOORD_0));
+      let Jt=readAcc(pr.attributes.JOINTS_0),Wt=readAcc(pr.attributes.WEIGHTS_0),I=Array.from(readAcc(pr.indices));
+      let geo=new Or(),pa=new mr(new Float32Array(P),3),na=new mr(new Float32Array(N),3);pa.setUsage(Be);na.setUsage(Be);
+      geo.setAttribute(`position`,pa);geo.setAttribute(`normal`,na);geo.setAttribute(`uv`,new mr(U,2));geo.setIndex(I);
+      let mat=new Z({map:pbr.baseColorTexture?tex(gltf.textures[pbr.baseColorTexture.index].source):null,
+        emissiveMap:md.emissiveTexture?tex(gltf.textures[md.emissiveTexture.index].source):null,emissive:new Mn(0xffffff),emissiveIntensity:0.6,
+        alphaTest:0.35,side:2,roughness:0.75,metalness:0});
+      let m=new J(geo,mat);m.castShadow=!0;m.frustumCulled=!1;inner.add(m);
+      parts.push({pa,na,P,N,Jt,Wt,n:P.length/3});
+    }
+    scene.add(root);root.visible=!1;
+    let D=jn.map(()=>new Zt),R=new Zt,T1=new Zt,T2=new Zt,q=new Dt,ax=new G,ang=new Float32Array(nJ*3);
+    // pose: per bone an angle about +X (roll, the wing beat), +Z (pitch) and +Y (yaw), in bind space
+    function pose(p){
+      ang.fill(0);
+      let set=(b,x,y,z)=>{if(b<0)return;ang[b*3]+=x;ang[b*3+1]+=y;ang[b*3+2]+=z;};
+      // wings: up and down about the body's length, the outer part lagging behind, folded a little back on the downstroke
+      let w=p.wing,w2=p.wingOut;
+      set(B.lw0,w,0.12*p.fold,0);set(B.rw0,-w,-0.12*p.fold,0);
+      set(B.lw2,w2,0,0);set(B.rw2,-w2,0,0);set(B.lw3,w2*0.6,0,0);set(B.rw3,-w2*0.6,0,0);
+      set(B.lw6,w2*0.5,0,0);set(B.rw6,-w2*0.5,0,0);
+      // neck: pecking (forward and down), the head turning
+      set(B.n0,0,0,-p.peck*0.45);set(B.n1,0,p.look*0.3,-p.peck*0.4);set(B.n2,0,p.look*0.3,-p.peck*0.25);set(B.hd,0,0,-p.peck*0.2);set(B.jaw,0,0,-p.beak);
+      // tail: a slow sway, raised a little when hovering
+      set(B.t0,0,p.tail*0.12,p.tailUp*0.2);set(B.t2,0,p.tail*0.1,0);set(B.t4,0,p.tail*0.1,0);
+      // legs tucked back in flight, hanging when hovering
+      set(B.lt,0,0,p.legs);set(B.rt,0,0,p.legs);
+      for(let k of order){
+        let x=ang[k*3],y=ang[k*3+1],z=ang[k*3+2],pp=jp[k];
+        if(x||y||z){q.setFromEuler(new cn(x,y,z,`XYZ`));R.makeRotationFromQuaternion(q);T1.makeTranslation(pp.x,pp.y,pp.z);T2.makeTranslation(-pp.x,-pp.y,-pp.z);
+          D[k].multiplyMatrices(T1,R).multiply(T2);if(pj[k]>=0)D[k].premultiply(D[pj[k]]);}
+        else if(pj[k]>=0)D[k].copy(D[pj[k]]);else D[k].identity();
+      }
+      for(let pt of parts){
+        let pa=pt.pa.array,na=pt.na.array,P=pt.P,N=pt.N,Jt=pt.Jt,Wt=pt.Wt;
+        for(let v=0;v<pt.n;v++){
+          let v3=v*3,v4=v*4,rx=P[v3],ry=P[v3+1],rz=P[v3+2],nx=N[v3],ny=N[v3+1],nz=N[v3+2],px=0,py=0,pz=0,ox=0,oy=0,oz=0;
+          for(let k=0;k<4;k++){let ww=Wt[v4+k];if(ww<1e-4)continue;let e=D[Jt[v4+k]].elements;
+            px+=(e[0]*rx+e[4]*ry+e[8]*rz+e[12])*ww;py+=(e[1]*rx+e[5]*ry+e[9]*rz+e[13])*ww;pz+=(e[2]*rx+e[6]*ry+e[10]*rz+e[14])*ww;
+            ox+=(e[0]*nx+e[4]*ny+e[8]*nz)*ww;oy+=(e[1]*nx+e[5]*ny+e[9]*nz)*ww;oz+=(e[2]*nx+e[6]*ny+e[10]*nz)*ww;}
+          pa[v3]=px;pa[v3+1]=py;pa[v3+2]=pz;let l=Math.hypot(ox,oy,oz)||1;na[v3]=ox/l;na[v3+1]=oy/l;na[v3+2]=oz/l;}
+        pt.pa.needsUpdate=!0;pt.na.needsUpdate=!0;
+      }
+    }
+    // beak tip in bind space (for placing it on the chain)
+    let beak=new G(80,250,0);
+    return{root,pose,beak,pos:new G,vel:new G,yaw:0,pitch:0,roll:0,ph:0,t:0,mode:`off`,peckT:0,pk:0,cntPeck:0,
+      p:{wing:0,wingOut:0,fold:0,peck:0,look:0,beak:0,tail:0,tailUp:0,legs:0}};
+  }
+  // the bird's world point for a point of its bind space (with its current yaw and pitch)
+  function birdLocal(b,v){return v.clone().sub(BIRD_PIV).multiplyScalar(BIRD_S).applyAxisAngle(_UP,Math.PI/2).applyEuler(new cn(b.pitch,b.yaw,b.roll,`YXZ`));}
+  function birdTick(dt,track){
+    if(!bk||mm){if(bird)bird.root.visible=!1;return;}
+    if(intro||birdOwned())loadBird();
+    let b=bird;if(!b)return;
+    let s=humSys.state,e=ep.state,onFoot=s.mode!==`car`,P=onFoot?s.pos:e.pos;
+    let rescue=!!intro&&(intro.phase===`cuffed`||intro.phase===`free`)&&!intro.birdDone,show=birdOwned()||rescue;
+    b.root.visible=show;if(!show){b.mode=`off`;return;}
+    b.t+=dt;
+    let pp=b.p,target=new G,face=null,hover=!1;
+    if(rescue){
+      // the chain between the wrists, the bird hovering in front of it facing the player
+      let chain=intro.chainAt||new G(P.x,P.y+1,P.z),Y=s.bodyYaw,fw=new G(-Math.sin(Y),0,-Math.cos(Y));
+      if(b.mode!==`arrive`&&b.mode!==`peck`){
+        // in from down the corridor ahead of the player (or from above, out in the open)
+        b.mode=`arrive`;b.peckT=0;b.cntPeck=0;
+        let from=chain.clone().addScaledVector(fw,9).add(new G(0,1.4,0));
+        if(bk&&bk.freeAt&&!bk.freeAt(from))from=chain.clone().addScaledVector(fw,4).add(new G(0,1.0,0));
+        b.pos.copy(from);b.vel.set(0,0,0);b.yaw=Math.atan2(-(chain.x-from.x),-(chain.z-from.z));
+      }
+      b.yaw=lerpAng(b.yaw,Y+Math.PI,Math.min(1,dt*(b.mode===`peck`?6:2)));
+      b.pitch=-0.25;
+      // the beak tip onto the chain: the pivot is set off by where the beak sits
+      let bk2=birdLocal(b,b.beak);
+      target.copy(chain).sub(bk2).addScaledVector(fw,0.04).add(new G(0,0.02,0));
+      hover=!0;face=Y+Math.PI;
+      let d=b.pos.distanceTo(target);
+      if(b.mode===`arrive`){
+        b.pos.lerp(target,1-Math.exp(-dt*(d>2?1.6:3.2)));
+        if(d<0.06){b.mode=`peck`;b.peckT=0;}
+      }else{
+        b.pos.lerp(target,1-Math.exp(-dt*8));
+        b.peckT+=dt;
+        // quick pecks at the chain, a click at each one
+        let ph=b.peckT*5.2,pk=Math.max(0,Math.sin(ph*Math.PI*2));
+        pp.peck=0.35+0.55*Math.pow(pk,2);pp.beak=0.25*pk;
+        let n=Math.floor(ph+0.25);if(n>b.cntPeck&&b.peckT>0.3){b.cntPeck=n;sfx(`click`,0.55);}
+        if(b.peckT>2.6&&intro.phase===`cuffed`){intro.phase=`free`;intro.t=0.58;intro.birdFree=!0;promptEl(!1);}
+      }
+      pp.look=0;pp.legs=-0.3;pp.tailUp=0.6;
+    }else{
+      if(b.mode!==`follow`){b.mode=`follow`;}
+      // follow: above and behind the player (or the car), drifting slowly from side to side
+      let Y=onFoot?s.bodyYaw:e.heading,fw=new G(-Math.sin(Y),0,-Math.cos(Y)),rt=new G(Math.cos(Y),0,-Math.sin(Y));
+      let under=!!(bk&&bk.underground&&bk.underground(new G(P.x,P.y+0.9,P.z)));
+      let up=under?2.25:(onFoot?2.5:3.2),back=onFoot?1.4:3.5;
+      target.copy(P).add(new G(0,up+Math.sin(b.t*0.9)*0.18,0)).addScaledVector(fw,-back).addScaledVector(rt,1.1*Math.sin(b.t*0.35)+0.5);
+      if(under&&bk.freeAt&&!bk.freeAt(target))target.copy(P).add(new G(0,1.95,0)).addScaledVector(fw,-0.9);
+      if(b.pos.distanceTo(target)>30||b.mode===`off`){b.pos.copy(target).add(new G(0,3,0));b.vel.set(0,0,0);}
+      // a spring that keeps up with a fast car
+      let k=onFoot?7:14,c=2*Math.sqrt(k)*0.85;
+      b.vel.addScaledVector(target.clone().sub(b.pos),k*dt).multiplyScalar(Math.max(0,1-c*dt));
+      b.pos.addScaledVector(b.vel,dt);
+      let hs=Math.hypot(b.vel.x,b.vel.z);
+      face=hs>1.2?Math.atan2(-b.vel.x,-b.vel.z):Y;
+      b.yaw=lerpAng(b.yaw,face,Math.min(1,dt*3));
+      b.pitch+=((Et.clamp(-b.vel.y*0.05,-0.3,0.3))-b.pitch)*Math.min(1,dt*3);
+      hover=hs<4;pp.peck=0;pp.beak=0;pp.look=Math.sin(b.t*0.7)*0.5;pp.legs=hover?-0.2:0.9;pp.tailUp=hover?0.3:0;
+    }
+    // the wing beat: fast and deep while hovering or climbing, slow with long glides when on the move
+    let climb=Et.clamp(b.vel.y*0.3,0,1),rate=hover?5.2:3.2+climb*2,amp=hover?0.62:0.38+0.25*climb;
+    if(!hover&&!rescue){let g=0.5+0.5*Math.sin(b.t*0.45);amp*=g<0.35?0.25:1;}
+    b.ph+=dt*rate*Math.PI*2;
+    let sw=Math.sin(b.ph);pp.wing=0.1+amp*sw;pp.wingOut=0.08+amp*0.7*Math.sin(b.ph-0.8);pp.fold=Math.max(0,-sw)*0.5;
+    pp.tail=Math.sin(b.t*1.3);
+    b.root.position.copy(b.pos);b.root.rotation.set(b.pitch,b.yaw,b.roll,`YXZ`);
+    b.pose(pp);
   }
   function stepCuffsFall(dt){
     if(!cuffs||!cuffs.userData.fall)return;
@@ -14890,11 +15043,11 @@ function createBunkerGameplay(scene,humSys,audioFx){
       let f=document.createElement(`div`);f.style.cssText=`margin-top:8px;color:#9fb3c8;font-size:12px`;carMenu.appendChild(f);carMenu._f=f;
       // CC BY 4.0 attribution of the flying car model
       let cr=document.createElement(`div`);cr.style.cssText=`margin-top:6px;color:#6f8296;font-size:10px;line-height:1.35`;
-      cr.innerHTML=`Flying car: „2013 Lamborghini Egoista Concept“ by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a>`;
+      cr.innerHTML=`Flying car: 3D model by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a> (logos removed), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a> · Phoenix: <a href="https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0" target="_blank" rel="noopener" style="color:#8fb8e0">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a> · Player: Quaternius, CC0`;
       carMenu.appendChild(cr);
       // CC BY 4.0 attribution of the secret truck and its figures (shown once it is in the menu)
       let cr2=document.createElement(`div`);cr2.style.cssText=cr.style.cssText;
-      cr2.innerHTML=`Secret truck: „Ford Raptor-insomnia fully rigged(free)“ by <a href="https://sketchfab.com/3d-models/ford-raptor-insomnia-fully-riggedfree-f4597ae0d11e48f0b4aed842cba2ae57" target="_blank" rel="noopener" style="color:#8fb8e0">Eyasu Biyaylgn</a>, figures: „67 / steal a brainrot“ by <a href="https://sketchfab.com/3d-models/67-steal-a-brainrot-a7497f5f945646968e6e0584ad29f27b" target="_blank" rel="noopener" style="color:#8fb8e0">mimomo</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a>`;
+      cr2.innerHTML=`Secret truck: 3D model by <a href="https://sketchfab.com/3d-models/ford-raptor-insomnia-fully-riggedfree-f4597ae0d11e48f0b4aed842cba2ae57" target="_blank" rel="noopener" style="color:#8fb8e0">Eyasu Biyaylgn</a> (logos removed), figures: „67 / steal a brainrot“ by <a href="https://sketchfab.com/3d-models/67-steal-a-brainrot-a7497f5f945646968e6e0584ad29f27b" target="_blank" rel="noopener" style="color:#8fb8e0">mimomo</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a>`;
       carMenu.appendChild(cr2);carMenu._cr2=cr2;
       document.body.appendChild(carMenu);
       window.addEventListener(`keydown`,ev=>{if(!carMenu||carMenu.style.display===`none`)return;
@@ -15044,7 +15197,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     syncSkipBtn(track);
     let b=track&&track.bunker||null,s=humSys.state;
     if(track!==lastTrack){
-      endIntro(!1);trackT=0;openCarMenu(!1);
+      endIntro(!1);trackT=0;openCarMenu(!1);if(bird)bird.root.visible=!1;
       endFlying();showRaptor(!1);clearGuards();
       lastTrack=track;bk=b;taken=!1;inside=!1;teleT=-1;route=null;hintGate=!1;camInit=!1;
       if(prop){prop.parent&&prop.parent.remove(prop);prop=null;}
@@ -15065,6 +15218,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let e=ep.state,tNow=performance.now()*0.001;
     trackT+=dt;
     stepCuffsFall(dt);
+    birdTick(dt,track);
     if(intro)stepIntro(dt,track);
     else if(trackT>3&&unlocked()&&!introSeen()&&teleT<0&&!e.flying&&!s.dead&&!inside&&humSys.isAssetsReady&&humSys.isAssetsReady()&&
       ((humOn&&s.mode===`foot`&&s.grounded&&!s.ladder)||(!humOn&&s.mode===`car`&&e.speedKmh<40&&!e.airborne)))startIntro(track);
@@ -16131,7 +16285,7 @@ function xf(isRight=!1,t=bf.blue){
   sh.addColorStop(1,`rgba(0,0,0,0.14)`);
   c.fillStyle=sh;c.fillRect(0,95,1024,125);
 
-  // Vivid orange (or crimson) lower side skirt rocker stripe — iconic GT-R Gr.B accent
+  // Vivid orange (or crimson) lower side skirt rocker stripe — iconic RH-1 Gr.B accent
   c.fillStyle=t.accentCss;
   c.fillRect(0,412,1024,68);
   c.fillStyle=`#111318`;
@@ -16180,14 +16334,14 @@ function xf(isRight=!1,t=bf.blue){
   c.fillText(`TURBO 4WD`,610,277);
   c.fillStyle=isLight?`#334155`:`rgba(241,245,249,0.78)`;
   c.font=`700 18px monospace`;
-  c.fillText(`GT-R · SPEC B`,574,322);
+  c.fillText(`RH-1 · SPEC B`,574,322);
 
   // Small crisp sponsor badges near front & door sill
   c.fillStyle=`#ffffff`;c.font=`900 22px Inter, sans-serif`;c.textAlign=`center`;
   c.fillText(`APEX`,168,386);
   c.fillText(`KINETIC`,354,386);
   c.fillStyle=`#111318`;c.font=`900 20px monospace`;
-  c.fillText(`RALLY HORIZON · WRC SPEC`,520,446);
+  c.fillText(`RALLY HORIZON · GR.B SPEC`,520,446);
 
   // Subtle realistic door panel seam lines & flush door handle
   c.strokeStyle=`rgba(0,0,0,0.48)`;c.lineWidth=3;
@@ -18791,6 +18945,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   function applySuitColor(){
     let wantRed=(suitColor===`red`);
     for(let sm of suitMeshes){
+      if(sm.shirt){sm.shirt.value.setHex(wantRed?0xc62828:0xf3f1ea);continue;}
       if(sm.blueMap){
         if(wantRed&&!sm.redMap){
           sm.redMap=sm.blueMap.__rhCrimson||(sm.blueMap.__rhCrimson=makeP2CrimsonTexture(sm.blueMap));
@@ -19331,6 +19486,210 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     g.setAttribute(`position`,new mr(restPos,3));g.setIndex(idx);g.computeVertexNormals();
     return{restPos,restNorm:new Float32Array(g.getAttribute(`normal`).array),uvs:new Float32Array(uv),colors:new Float32Array(col),joints:new Uint16Array(jt),weights:new Float32Array(wt),indices:idx};
   }
+  // ---- The player: the CC0 "Universal Animation Library" mannequin (by Quaternius), moved onto the player's skeleton ----
+  // Each of its bones is mapped to the matching joint; a vertex is carried from the mannequin's bone (head to tail) onto
+  // the player's (same head, turned onto the new direction, stretched along it to the new length), so all clips, IK and
+  // poses drive it as before. Dressed by a shader working in the bind pose (crisp hems whatever the mesh): short T-shirt,
+  // shorts with a side stripe, trainers; a face (eyes, nose, ears, brows, lips) and a flat-brim cap in blue, orange and yellow.
+  function buildPlayerBody(ual,skin,invBind){
+    let ug=ual.gltf,ua=ual.readAcc;
+    let jIdx=new Map();skin.joints.forEach((n,j)=>jIdx.set(n,j));
+    let jOf=n=>jIdx.has(n)?jIdx.get(n):jIdx.get(n-1);
+    let mp=n=>new G().setFromMatrixPosition(new Zt().copy(invBind[jOf(n)]).invert());
+    let usk=ug.skins[0],uib=ua(usk.inverseBindMatrices),uN=usk.joints.map(n=>ug.nodes[n].name||``);
+    let cv=(x,y,z)=>new G(-x*100,z*100,y*100);
+    let up={};uN.forEach((nm,k)=>{let p=new G().setFromMatrixPosition(new Zt().fromArray(uib,k*16).invert());up[nm]=cv(p.x,p.y,p.z);});
+    // mannequin bone -> [player joint, segment bone (whose head..tail carries it), mannequin tail, player tail]
+    let MAP={root:[3,`pelvis`],pelvis:[3,`pelvis`,`spine_01`,4],spine_01:[4,`spine_01`,`spine_02`,5],spine_02:[5,`spine_02`,`spine_03`,6],
+      spine_03:[6,`spine_03`,`neck_01`,7],neck_01:[7,`neck_01`,`Head`,8],Head:[8,`neck_01`]};
+    for(let[s,o]of[[`l`,0],[`r`,24]]){
+      MAP[`clavicle_`+s]=[10+o,`clavicle_`+s,`upperarm_`+s,11+o];MAP[`upperarm_`+s]=[11+o,`upperarm_`+s,`lowerarm_`+s,12+o];
+      MAP[`lowerarm_`+s]=[12+o,`lowerarm_`+s,`hand_`+s,13+o];MAP[`hand_`+s]=[13+o,`hand_`+s,`middle_01_`+s,22+o];
+      for(let[f,b]of[[`thumb`,14],[`index`,18],[`middle`,22],[`ring`,26],[`pinky`,30]]){
+        MAP[f+`_01_`+s]=[b+o,f+`_01_`+s,f+`_02_`+s,b+1+o];MAP[f+`_02_`+s]=[b+1+o,f+`_02_`+s,f+`_03_`+s,b+2+o];
+        MAP[f+`_03_`+s]=[b+2+o,f+`_02_`+s];MAP[f+`_04_leaf_`+s]=[b+2+o,f+`_02_`+s];}
+    }
+    for(let[s,o]of[[`l`,0],[`r`,5]]){
+      MAP[`thigh_`+s]=[58+o,`thigh_`+s,`calf_`+s,59+o];MAP[`calf_`+s]=[59+o,`calf_`+s,`foot_`+s,60+o];
+      MAP[`foot_`+s]=[60+o,`foot_`+s,`ball_`+s,61+o];MAP[`ball_`+s]=[61+o,`foot_`+s];MAP[`ball_leaf_`+s]=[61+o,`foot_`+s];}
+    // each mannequin joint is moved onto its player joint; a vertex moves with its bones, each bone's move blended from
+    // its head to its tail along it (so a longer or shorter bone stretches its part of the body evenly, nothing turns)
+    let D={};for(let nm in MAP)D[nm]=mp(MAP[nm][0]).sub(up[nm]);
+    // the player's hip joint sits higher than the mannequin's pelvis: the pelvis follows the hip sockets, the shoulder
+    // girdle the shoulders, the head sits 3 cm higher on its joint (a neck of normal length)
+    let hipD=D.thigh_l.clone().add(D.thigh_r).multiplyScalar(0.5);hipD.x=0;D.pelvis=hipD.clone();D.root=hipD.clone();
+    D.Head.z+=3;D.clavicle_l=D.upperarm_l.clone();D.clavicle_r=D.upperarm_r.clone();
+    let TAIL={pelvis:`spine_01`,spine_01:`spine_02`,spine_02:`spine_03`,spine_03:`neck_01`,neck_01:`Head`};
+    for(let s of[`l`,`r`]){
+      Object.assign(TAIL,{[`clavicle_`+s]:`upperarm_`+s,[`upperarm_`+s]:`lowerarm_`+s,[`lowerarm_`+s]:`hand_`+s,[`hand_`+s]:`middle_01_`+s,[`thigh_`+s]:`calf_`+s,[`calf_`+s]:`foot_`+s,[`foot_`+s]:`ball_`+s});
+      for(let f of[`thumb`,`index`,`middle`,`ring`,`pinky`]){TAIL[f+`_01_`+s]=f+`_02_`+s;TAIL[f+`_02_`+s]=f+`_03_`+s;}}
+    let tv=new G(),tq=new G();
+    let dispOf=(nm,v,out)=>{let t=TAIL[nm];if(!t)return out.copy(D[nm]);tq.copy(up[t]).sub(up[nm]);let k=Et.clamp(tv.copy(v).sub(up[nm]).dot(tq)/tq.lengthSq(),0,1);return out.copy(D[nm]).lerp(D[t],k);};
+    let pos=[],nrm=[],uv=[],col=[],cloth=[],jt=[],wt=[],idx=[],isHead=[];
+    let pushW=w=>{let e=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4),s=e.reduce((a,b)=>a+b[1],0)||1;for(let k=0;k<4;k++){jt.push(e[k]?+e[k][0]:0);wt.push(e[k]?e[k][1]/s:0);}};
+    let mesh=ug.meshes[0],o1=new G(),acc=new G();
+    for(let pr of mesh.primitives){
+      let P=ua(pr.attributes.POSITION),N=ua(pr.attributes.NORMAL),T=ua(pr.attributes.TEXCOORD_0),JJ=ua(pr.attributes.JOINTS_0),WW=ua(pr.attributes.WEIGHTS_0),I=ua(pr.indices);
+      let base=pos.length/3,n=P.length/3;
+      for(let i=0;i<n;i++){
+        let v=cv(P[i*3],P[i*3+1],P[i*3+2]),nn=new G(-N[i*3],N[i*3+2],N[i*3+1]);
+        {let bw=0,bn=``;for(let k=0;k<4;k++)if(WW[i*4+k]>bw){bw=WW[i*4+k];bn=uN[JJ[i*4+k]];}isHead.push(bn===`Head`);}
+        acc.set(0,0,0);let w={},sw=0;
+        for(let k=0;k<4;k++){let ww=WW[i*4+k];if(ww<1e-4)continue;let nm=uN[JJ[i*4+k]],m=MAP[nm];if(!m)continue;
+          dispOf(nm,v,o1);acc.addScaledVector(o1,ww);sw+=ww;
+          let jj=jOf(m[0]);w[jj]=(w[jj]||0)+ww;}
+        acc.multiplyScalar(1/(sw||1)).add(v);
+        pos.push(acc.x,acc.y,acc.z);nrm.push(nn.x,nn.y,nn.z);uv.push(T[i*2],T[i*2+1]);col.push(1,1,1);cloth.push(1);pushW(w);
+      }
+      for(let k=0;k<I.length;k++)idx.push(I[k]+base);
+    }
+    let bodyN=pos.length/3;
+    // landmarks (bind pose, cm; +Y forward, +Z up, the player's left at -X)
+    let hips=mp(3),neck=mp(7),head=mp(8),arm=mp(11),fore=mp(12),knee=mp(59),foot=mp(60);
+    let hv=[];for(let i=0;i<bodyN;i++)if(isHead[i])hv.push(i);
+    let hMin=new G(1e9,1e9,1e9),hMax=new G(-1e9,-1e9,-1e9);for(let i of hv){hMin.min(tv.set(pos[i*3],pos[i*3+1],pos[i*3+2]));hMax.max(tv);}
+    let H=hMax.z-hMin.z,hcY=(hMin.y+hMax.y)/2;
+    // the face's surface (the head is low-poly: the front-most vertex of the front half near that height and side)
+    let faceY=(x,z,r=3)=>{let b=-1e9;for(let i of hv){if(pos[i*3+1]>hcY&&Math.abs(pos[i*3]-x)<r&&Math.abs(pos[i*3+2]-z)<r&&pos[i*3+1]>b)b=pos[i*3+1];}return b>-1e8?b:hMax.y;};
+    let K={W:hips.z-0.5,HEM:knee.z+8.5,SLV:Math.abs(arm.x)+0.46*Math.abs(fore.x-arm.x),ANK:foot.z+1.5,NECK:neck.z-0.5,
+      EYE:hMin.z+H*0.5,BROW:hMin.z+H*0.59,MOUTH:hMin.z+H*0.2,NOSE:hMin.z+H*0.33,CAP:hMin.z+H*0.7,HCY:hcY,FY:hMax.y};
+    // clothes stand a little off the skin (cuffs a little more)
+    for(let i=0;i<bodyN;i++){
+      let x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2],ax=Math.abs(x),off=0;
+      if(z>K.W&&z<K.NECK+3&&(ax<17.5||ax<K.SLV))off=0.45+(ax>17.5?0.5*Et.smoothstep(ax,K.SLV-4,K.SLV):0);
+      if(z<=K.W&&z>K.HEM&&ax<30)off=0.55+0.7*Et.smoothstep(-z,-(K.HEM+10),-K.HEM);
+      if(z<K.ANK)off=0.35;
+      pos[i*3]+=nrm[i*3]*off;pos[i*3+1]+=nrm[i*3+1]*off;pos[i*3+2]+=nrm[i*3+2]*off;
+    }
+    // extra pieces, all carried by the head joint
+    let HJ=jOf(8);
+    let addPart=(geo,mat4,colorFn)=>{
+      geo=geo.toNonIndexed?geo:geo;geo.applyMatrix4(mat4);geo.computeVertexNormals&&!geo.getAttribute(`normal`)&&geo.computeVertexNormals();
+      let p=geo.getAttribute(`position`),n=geo.getAttribute(`normal`),u=geo.getAttribute(`uv`),ix=geo.getIndex(),base=pos.length/3;
+      for(let i=0;i<p.count;i++){let px=p.getX(i),py=p.getY(i),pz=p.getZ(i),c=colorFn(px,py,pz,n.getX(i),n.getY(i),n.getZ(i));
+        pos.push(px,py,pz);nrm.push(n.getX(i),n.getY(i),n.getZ(i));uv.push(u?u.getX(i):0,u?u.getY(i):0);col.push(c.r,c.g,c.b);cloth.push(0);pushW({[HJ]:1});}
+      if(ix)for(let k=0;k<ix.count;k++)idx.push(ix.getX(k)+base);else for(let k=0;k<p.count;k++)idx.push(k+base);
+    };
+    let M=(x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0)=>new Zt().compose(new G(x,y,z),new Dt().setFromEuler(new cn(rx,ry,rz)),new G(sx,sy,sz));
+    let C=h=>new Mn(h),SKIN=0xd9a07c;
+    // eyes: white ball, iris and pupil by direction, looking straight ahead (+Y)
+    for(let sd of[-1,1]){
+      let ex=sd*3.05,fy=faceY(ex,K.EYE);
+      addPart(new No(1.15,18,14),M(ex,fy-0.8,K.EYE),(x,y,z,nx,ny,nz)=>ny>0.95?C(0x0c0c0c):ny>0.8?C(0x6b4423).lerp(C(0x3a2412),(0.95-ny)*6):C(0xf4f1ec));
+      // upper lid (skin) over the top of the ball
+      addPart(new No(1.24,16,8,0,Math.PI*2,0,Math.PI*0.38),M(ex,fy-0.8,K.EYE,1.08,1,1,0.3,0,0),()=>C(SKIN).multiplyScalar(0.9));
+      // ear
+      let ey=hcY-1.5;addPart(new No(1,14,10),M(sd*(hMax.x+0.3),ey,K.EYE-2.2,0.85,1.7,2.9,0,0,sd*0.3),()=>C(SKIN).multiplyScalar(0.93));
+    }
+    // nose: a soft wedge down the middle of the face
+    {let fy=faceY(0,K.NOSE+1.5);addPart(new No(1,16,12),M(0,fy-0.35,K.NOSE+1.6,0.8,0.95,2.1,-0.38,0,0),()=>C(SKIN).multiplyScalar(0.97));
+     addPart(new No(1,12,10),M(0,fy+0.35,K.NOSE,1.05,0.75,0.7),()=>C(SKIN).multiplyScalar(0.95));}
+    // flat-brim cap: six-panel crown in blue, orange brim with yellow dots and yellow underside, yellow button and eyelets
+    let capBase=K.CAP,crownH=hMax.z+1.2-capBase,cax=(hMax.x-hMin.x)/2+0.85,cay=(hMax.y-hMin.y)/2+0.85;
+    {
+      let crown=new No(1,36,18,0,Math.PI*2,0,Math.PI/2);
+      crown.rotateX(Math.PI/2);
+      addPart(crown,M(0,hcY,capBase-1.6,cax,cay,crownH+1.6,-0.08,0,0),(x,y,z,nx,ny,nz)=>{
+        let a=Math.atan2(x,y-hcY),pa=((a/(Math.PI/3))%1+1)%1,top=z>hMax.z-0.6;
+        if(!top&&(pa<0.03||pa>0.97))return C(0x123c7a);
+        let ez=hMax.z-3.0,ea=((a+Math.PI/6)/(Math.PI/3)%1+1)%1;if(Math.abs(z-ez)<0.45&&Math.abs(ea-0.5)<0.05)return C(0xffc52e);
+        if(z<capBase+0.9)return C(0xffc52e);
+        return C(0x1f7fd6);});
+      addPart(new No(0.9,10,6),M(0,hcY,hMax.z+1.15,1,1,0.55),()=>C(0xffc52e));
+      // brim: a flat shell from the crown's front out 7.5 cm, slightly cupped
+      let bg=new Or(),bp=[],bi=[],NA=24,NR=6,L=7.6,y0=capBase-0.9,th=0.55,dot=(x,y)=>{let gx=Math.round(x/1.8)*1.8,gy=Math.round(y/1.8)*1.8;return Math.hypot(x-gx,y-gy)<0.55;};
+      // a flat brim over the front only: rounded at its corners, about as wide as the head
+      let brimPt=(f,r)=>{let a=(f-0.5)*Math.PI*0.66,ix=Math.sin(a)*cax*0.99,iy=hcY+Math.cos(a)*cay*0.99,ca=Math.cos(a*1.5),ex=Math.sin(a)*cax*(1.0+0.12*ca),ey=hcY+cay+L*(0.35+0.65*Math.pow(Math.max(0,ca),0.5));return[ix+(ex-ix)*r,iy+(ey-iy)*r];};
+      let cols=[];
+      for(let side=0;side<2;side++)for(let i=0;i<=NA;i++)for(let k=0;k<=NR;k++){let[x,y]=brimPt(i/NA,k/NR),z=y0+(side?th:0)-0.25*Math.pow(Math.abs(i/NA-0.5)*2,2);bp.push(x,y,z);}
+      let S=(NA+1)*(NR+1),vi=(s,i,k)=>s*S+i*(NR+1)+k;
+      for(let i=0;i<NA;i++)for(let k=0;k<NR;k++){bi.push(vi(1,i,k),vi(1,i+1,k),vi(1,i,k+1),vi(1,i+1,k),vi(1,i+1,k+1),vi(1,i,k+1));bi.push(vi(0,i,k),vi(0,i,k+1),vi(0,i+1,k),vi(0,i+1,k),vi(0,i,k+1),vi(0,i+1,k+1));}
+      for(let i=0;i<NA;i++){bi.push(vi(0,i,NR),vi(1,i,NR),vi(0,i+1,NR),vi(0,i+1,NR),vi(1,i,NR),vi(1,i+1,NR));}
+      bg.setAttribute(`position`,new mr(new Float32Array(bp),3));bg.setIndex(bi);bg.computeVertexNormals();
+      addPart(bg,new Zt(),(x,y,z,nx,ny,nz)=>z>y0+th*0.5?(dot(x,y)?C(0xffc52e):C(0xf07a1a)):C(0xffc52e));
+    }
+    // a short strand of hair showing under the cap at the sides and back is painted by the shader
+    let restPos=new Float32Array(pos),g=new Or();
+    return{restPos,restNorm:new Float32Array(nrm),uvs:new Float32Array(uv),colors:new Float32Array(col),cloth:new Float32Array(cloth),joints:new Uint16Array(jt),weights:new Float32Array(wt),indices:idx,K,
+      // smooth the normals of the extra pieces only (the body keeps the mannequin's)
+    };
+  }
+  // The player's material: skin and clothes painted in the bind pose (vRest), the extra pieces by vertex colour
+  function playerBodyMaterial(K){
+    let mat=new Z({vertexColors:!0,roughness:0.62,metalness:0});
+    let uShirt={value:new Mn(0xf3f1ea)},uTrim={value:new Mn(0x1f7fd6)};
+    mat.userData.shirt=uShirt;mat.userData.trim=uTrim;
+    let f=v=>(+v).toFixed(3);
+    mat.onBeforeCompile=sh=>{
+      sh.uniforms.uShirt=uShirt;sh.uniforms.uTrim=uTrim;
+      sh.vertexShader=sh.vertexShader.replace(`#include <common>`,`attribute vec3 rest;attribute float cloth;varying vec3 vRest;varying float vCloth;
+#include <common>`).replace(`#include <begin_vertex>`,`#include <begin_vertex>
+vRest=rest;vCloth=cloth;`);
+      sh.fragmentShader=sh.fragmentShader.replace(`#include <common>`,`#include <common>
+varying vec3 vRest;varying float vCloth;uniform vec3 uShirt;uniform vec3 uTrim;
+float ph(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+float pn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(ph(i),ph(i+vec3(1,0,0)),f.x),mix(ph(i+vec3(0,1,0)),ph(i+vec3(1,1,0)),f.x),f.y),mix(mix(ph(i+vec3(0,0,1)),ph(i+vec3(1,0,1)),f.x),mix(ph(i+vec3(0,1,1)),ph(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace(`#include <color_fragment>`,`#include <color_fragment>
+if(vCloth>0.5){
+ vec3 r=vRest;float ax=abs(r.x);
+ float sn=pn(r*1.7)*0.5+pn(r*5.3)*0.3+pn(r*0.45)*0.2;
+ vec3 c=vec3(0.7012,0.3581,0.2045)*(0.94+0.1*sn);
+ // a little warmer on cheeks, nose, knuckles and knees
+ c=mix(c,vec3(0.7176,0.2176,0.1483),0.18*smoothstep(0.55,0.8,pn(r*0.6+3.0)));
+ float rough=0.55;
+ float W=${f(K.W)},HEM=${f(K.HEM)},SLV=${f(K.SLV)},ANK=${f(K.ANK)},NECK=${f(K.NECK)};
+ float HCY=${f(K.HCY)};
+ bool torso=ax<17.5&&r.z>W&&r.z<NECK+6.0&&r.z>W;
+ float collar=r.y>HCY-1.0?NECK-3.4+ax*ax*0.07:NECK+0.6+ax*ax*0.03;
+ bool shirt=(torso&&r.z<collar)||(ax>=17.5&&ax<SLV&&r.z>120.0);
+ if(shirt){
+  float weave=0.93+0.07*pn(r*4.0);
+  c=uShirt*weave;rough=0.85;
+  // ribbed collar and sleeve cuffs in the trim colour, a stitched hem at the waist
+  if((torso&&r.z>collar-1.3)||(ax>=17.5&&ax>SLV-1.4))c=uTrim*weave;
+  if(r.z<W+1.2&&ax<17.5)c*=0.82;
+ }
+ if(r.z<=W&&r.z>HEM&&ax<30.0){
+  float lc=ax-9.8;
+  c=vec3(0.0078,0.0358,0.1899)*(0.9+0.12*pn(r*3.0));rough=0.9;
+  if(lc>5.0&&abs(r.y)<1.6)c=vec3(0.9141,0.1989,0.0063);
+  if(lc>5.0&&abs(r.y)<0.5)c=vec3(1.0000,0.5627,0.0230);
+  if(r.z>W-2.6)c*=0.78;
+  if(r.z<HEM+1.1)c*=0.85;
+ }
+ if(r.z<ANK){
+  c=vec3(0.8933,0.8933,0.8524);rough=0.7;
+  if(r.z<2.4)c=vec3(0.9141,0.1989,0.0063);
+  if(r.z>ANK-1.6)c=vec3(0.0094,0.1483,0.6462);
+  if(r.z>3.5&&r.z<ANK-2.5&&abs(r.y-2.0)<1.2&&ax>11.5)c=vec3(1.0000,0.5627,0.0230);
+ }
+ // the face: brows, lips, a little colour; hair under the cap at the sides and back
+ float EYE=${f(K.EYE)},BROW=${f(K.BROW)},MOUTH=${f(K.MOUTH)},CAP=${f(K.CAP)};
+ if(r.z>NECK+3.0){
+  bool front=r.y>HCY+5.5;
+  float bz=BROW+0.55*sin(clamp((ax-1.2)/4.2,0.0,1.0)*3.1416)-0.25*clamp((ax-1.2)/4.2,0.0,1.0);
+  if(front&&ax>1.2&&ax<5.6&&abs(r.z-bz)<0.42+0.15*(1.0-ax/5.6))c=vec3(0.0290,0.0112,0.0039);
+  float lw=2.35;
+  if(front&&ax<lw){float k=1.0-pow(ax/lw,2.0);
+   if(r.z>MOUTH&&r.z<MOUTH+0.62*k)c=mix(c,vec3(0.4854,0.1056,0.0872),0.85);
+   if(r.z<MOUTH&&r.z>MOUTH-0.85*k)c=mix(c,vec3(0.5468,0.1332,0.1122),0.85);
+   if(abs(r.z-MOUTH)<0.09)c=vec3(0.0993,0.0154,0.0112);}
+  if(front&&ax>3.0&&ax<6.0&&r.z>MOUTH+1.5&&r.z<EYE-1.5)c=mix(c,vec3(0.7549,0.2373,0.1726),0.15);
+  // short hair under the cap: over the back and the sides behind the ears, down to the nape; small sideburns
+  float hairLow=r.y<HCY-6.0?CAP-10.0:CAP-5.5;
+  bool hair=(r.z>hairLow&&r.y<HCY-1.0)||(ax>7.0&&r.y<HCY+2.2&&r.z>EYE-0.8);
+  if(hair&&r.z<CAP+3.0){c=vec3(0.0284,0.0144,0.0058)*(0.8+0.4*pn(r*vec3(3.0,3.0,0.8)));rough=0.8;}
+ }
+ diffuseColor.rgb=c;
+ vRough=rough;
+}`).replace(`#include <roughnessmap_fragment>`,`#include <roughnessmap_fragment>
+if(vCloth>0.5)roughnessFactor=vRough;`).replace(`void main() {`,`float vRough=0.6;
+void main() {`);
+    };
+    mat.customProgramCacheKey=()=>`playerBody`;
+    return mat;
+  }
   let zombieGrimeTex=null;
   function zombieGrime(){
     if(zombieGrimeTex)return zombieGrimeTex;
@@ -19354,7 +19713,20 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
     // Build ALL skinned meshes in GLB (Mesh 0 = WRC Rally Suit & FIA Helmet, Mesh 1 = Glossy Reflective Visor!)
     let skinnedParts=[];
-    if(opts&&opts.zombie){
+    if(opts&&opts.player){
+      let sk=gltf.skins[0],ibmRaw=readAcc(sk.inverseBindMatrices),invBind=[];
+      for(let j=0;j<sk.joints.length;j++)invBind.push(new Zt().fromArray(ibmRaw,j*16));
+      let bd=buildPlayerBody(opts.player,sk,invBind);
+      let dynPos=new Float32Array(bd.restPos),dynNorm=new Float32Array(bd.restNorm),geo=new Or();
+      let posAttr=new mr(dynPos,3);posAttr.setUsage(Be);let normAttr=new mr(dynNorm,3);normAttr.setUsage(Be);
+      geo.setAttribute(`position`,posAttr);geo.setAttribute(`normal`,normAttr);geo.setAttribute(`uv`,new mr(bd.uvs,2));geo.setAttribute(`color`,new mr(bd.colors,3));
+      geo.setAttribute(`rest`,new mr(bd.restPos,3));geo.setAttribute(`cloth`,new mr(bd.cloth,1));geo.setIndex(bd.indices);
+      let mat=playerBodyMaterial(bd.K);suitMeshes.push({mat,shirt:mat.userData.shirt});
+      let mesh=new J(geo,mat);mesh.castShadow=!0;mesh.receiveShadow=!0;mesh.frustumCulled=!1;
+      alignGrp.add(mesh);
+      skinnedParts.push({name:`playerBody`,isVisor:!1,mesh,geo,posAttr,normAttr,restPos:bd.restPos,restNorm:bd.restNorm,joints:bd.joints,weights:bd.weights,vCount:bd.restPos.length/3,skinJoints:sk.joints,invBind,jointMats:sk.joints.map(()=>new Zt)});
+    }
+    else if(opts&&opts.zombie){
       let sk=gltf.skins[0],ibmRaw=readAcc(sk.inverseBindMatrices),invBind=[];
       for(let j=0;j<sk.joints.length;j++)invBind.push(new Zt().fromArray(ibmRaw,j*16));
       let bd=buildZombieBody(sk,invBind,opts.seed,!!opts.police);
@@ -19805,9 +20177,9 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
-  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/ksr29_rifle.glb`)])
-    .then(([drvParsed,rifParsed])=>{
-      drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed);
+  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/ksr29_rifle.glb`),loadGlbBinary(`./models/player_body.glb`)])
+    .then(([drvParsed,rifParsed,bodyParsed])=>{
+      drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed,null,{player:bodyParsed});
       applySuitColor();
       rifleModel3P=buildKsrRifleInstance(rifParsed);
       rifleModel1P=buildKsrRifleInstance(rifParsed);
@@ -21187,8 +21559,11 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
           wantLook=st.pos.clone().add(new G(0,1.0,0));
           wantPos=new G(Lc.climbX+0.4,st.pos.y+2.5,Lc.z+0.36);
         }
-        if(track.crypt)wantPos=track.crypt.clampCamera(wantLook,wantPos);
-        if(track.bunker)wantPos=track.bunker.clampCamera(wantLook,wantPos);
+        // walls are looked for from the player's head to the camera: the aim camera's look point lies 35 m ahead, and
+        // seen from there (through rock or out in another hall) the camera was put far ahead of the player
+        let camFrom=isAimCam?st.pos.clone().add(new G(0,1.58-(st.crouchDrop||0),0)):wantLook;
+        if(track.crypt)wantPos=track.crypt.clampCamera(camFrom,wantPos);
+        if(track.bunker)wantPos=track.bunker.clampCamera(camFrom,wantPos);
         cam.fov+=(targetFov-cam.fov)*Math.min(1,dt*10);
         if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;
         cam.updateProjectionMatrix();
@@ -21870,7 +22245,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
 (function initI18n(){
   const DICT={
     en:{
-      eyebrow:`WRC · PUMPTRACK · 360° LOOP & CORKSCREWS`,
+      eyebrow:`RALLY · PUMPTRACK · 360° LOOP & CORKSCREWS`,
       menuSub:`8 Worlds · Prehistoric Dino Volcano with lava mega-jump, glass-tube aquarium, magma rift, snow peak, 360° loops & corkscrews.`,
       gameMode:`GAME MODE`,mode1p:`1 Player`,mode1pSub:`Solo time attack & track records`,
       mode2p:`2 Players (Splitscreen)`,mode2pSub:`Splitscreen duel · Ramming & sparks`,
@@ -21882,7 +22257,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Snow Peak`,trkSnowSub:`Alpine snow & black ice pass · Mountain peaks, glacier bridge, loop, 4× corkscrews & steep cliffs`,
       trkMagma:`Magma Rift`,trkMagmaSub:`Fire & Plasma Rift · Orange lava left, blue plasma right · Loop, 4× corkscrews, steep cliffs & tight hairpins`,
       trkAquarium:`Ocean Aquarium`,trkAquariumSub:`Glass road inside a 360° glass tube · Sharks, manta rays, tropical fish & coral reefs · Banked curves & 3× glass loops`,
-      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,p_dleft:`D-pad left`,f_flydrive:`Flying car: drive on the wheels or fly (only on the ground)`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,backTitle:`⏪ Wind back 1 h: team password`,backDone:`⏪ -1 h · play time now {h} h`,flyDriveOn:`🚗 Drive mode: the flying car is on its wheels (D-pad left: fly)`,flyDriveOff:`✈️ Flight mode`,flyDriveGround:`Drive mode only on the ground`,bkFlyLost:`⏪ Under 4 h: the flying car is gone again`,bkRifleLost:`⏪ Under 2 h: the rifle upgrade is gone again`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRaptor:`🤲 Six Seven Raptor`,carMenuRaptorSpawned:`🤲 SIX SEVEN! The secret truck is here`,raptorSaved:`🤲 Six Seven Raptor saved in the car menu (1)`,carMenuRallySpawned:`🏁 Rally car is here`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
+      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,p_dleft:`D-pad left`,f_flydrive:`Flying car: drive on the wheels or fly (only on the ground)`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,bkBird:`🔥 A phoenix comes for the chain…`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,backTitle:`⏪ Wind back 1 h: team password`,backDone:`⏪ -1 h · play time now {h} h`,flyDriveOn:`🚗 Drive mode: the flying car is on its wheels (D-pad left: fly)`,flyDriveOff:`✈️ Flight mode`,flyDriveGround:`Drive mode only on the ground`,bkFlyLost:`⏪ Under 4 h: the flying car is gone again`,bkRifleLost:`⏪ Under 2 h: the rifle upgrade is gone again`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! The secret truck is here`,raptorSaved:`🤲 Six Seven Pickup saved in the car menu (1)`,carMenuRallySpawned:`🏁 Rally car is here`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
       controls:`CONTROLS`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> or <kbd>Space</kbd>`,
@@ -21907,10 +22282,10 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       hit_boulder:`BOULDER!`,hit_meteor:`METEORITE!`,hit_cane:`CANDY CANE!`,hit_log:`LOG!`,
       rst_loop:`LOOP EJECT — RESET...`,rst_cork:`CORKSCREW EJECT — RESET...`,rst_hole:`ROTTEN PLANK — RESET...`,rst_curve:`OFF THE CURVE — RESET...`,rst_fall:`FALL — RESET...`,
       ej_loop:`LOOP EJECT!`,ej_cork:`CORKSCREW EJECT!`,ej_hole:`ROTTEN PLANK!`,ej_curve:`OFF THE CURVE!`,
-      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgRadiator:`Radiator damaged`,dmgBumperHang:`Front bumper loose`,dmgHeadlight:`Headlight shattered`,dmgTaillight:`Taillight shattered`,dmgRearBumperHang:`Rear bumper loose`,dmgWindshield:`Windshield shattered`,dmgEngine:`Engine broken`,dmgSusp:`Front suspension damaged`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,humLoading:`Loading Rally Driver & 7.62 Rifle…`,humFreerideOnly:`🔒 Exiting car is only available in Freeride mode!`,humExitCar:`🚶 Exiting car`,humEnterCar:`🚗 Entering car`,humEquipRifle:`🎯 7.62mm Bolt-Action — Aim Mode`,humStowRifle:`🎒 Rifle slung on back`,humReloading:`🔄 Reloading 7.62mm…`,humReloadShort:`RELOAD`,humKilledBanner:`💀 ELIMINATED BY {who}!`,humKillConfirm:`🎯 ELIMINATED {who}!`,humRespawnIn:`Respawn in`,humRespawned:`🔄 Back in action!`,promptExitCar:`[X] Exit Car`,promptEnterCar:`[X] Enter Car`,promptDrawRifle:`[X] Draw 7.62 Rifle · [Shift] Sprint · [Space] Jump · [C] 1P/3P`,promptDrawRifle2P:`[X] Draw 7.62 Rifle · [Shift] Sprint · 2P Combat`,promptStowRifle:`[LMB] Shoot · [RMB] Scope · [R] Reload · [C] 1P/3P · [X] Sling Rifle`,promptStowRifle2P1:`[Space/LMB] Shoot · [Q/E] Aim · [R] Reload · [X] Sling`,promptStowRifleP2:`[Enter] Shoot · [←/→] Aim · [O] Reload · [P] Sling`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading GT-R Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · GT-R Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`,next_freeride:`Next: Grand Canyon`,aiSectionLabel:`FREERIDE AI RIVAL`,aiModeOff:`Solo Freeride`,aiModeOffSub:`Relaxed open-world driving & drifting`,aiModeOn:`AI Rival Duel`,aiModeOnSub:`Chases, drives & shoots · 50 hits or wrecked car = loss`,aiDuelBadge:`FREERIDE · AI DUEL`,aiDuelCardYou:`YOU · #5`,aiDuelCardAi:`AI RIVAL · #8`,aiDuelStartBanner:`⚔️ AI RIVAL ACTIVE — 10 HITS OR WRECKED CAR = DEFEAT!`,aiDuelWinTitle:`🏆 Victory! AI Rival defeated!`,aiDuelLoseTitle:`💀 Defeat! AI Rival won!`,aiWinKilled:`AI Driver eliminated (10 hits)!`,aiLoseKilled:`You were eliminated (10 hits)!`,aiWinCarDestroyed:`AI Rival's car destroyed!`,aiLoseCarDestroyed:`Your car was destroyed!`,aiNoRepair:`⚠️ Car repair disabled during AI Duel!`,aiStateDriving:`🚗 CHASING`,aiStateExiting:`🚪 EXITING`,aiStateEntering:`🚪 ENTERING`,aiStateFoot:`🚶 ON FOOT`,aiStateShooting:`🎯 SHOOTING`,aiStateReloading:`🔄 RELOAD`,aiStateDefeated:`💀 ELIMINATED`,aiHudYou:`♥ YOU · HP`,aiHudRival:`🤖 AI RIVAL`,aiHudYourCar:`🚗 YOUR CAR`,aiHudAiCar:`🚗 AI CAR`,olTitle:`PLAYERS & PROFILES`,olSummary:`🟢 {on} online · {tot} profiles`,olEmpty:`No profiles yet — sign in to appear here.`,olYou:`YOU`,olOnline:`Online`,olOffline:`Offline`,olPlaying:`Playing`,olInServer:`In server`,olInvite:`Invite`,olInvited:`Invited…`,olOnYourServer:`On your server`,olInviteSentBanner:`📨 Invite sent to {name}!`,olInviteCancelled:`Invite cancelled.`,olInviteTitle:`SERVER INVITE`,olInviteBody:`{name} invites you to join their server!`,olAccept:`Yes, Join`,olDecline:`No`,olPendingOut:`📨 Waiting for {name} to accept…`,olCancelBtn:`Cancel`,olHostBanner:`👑 Your Server · {name} joined! Pick a world & start.`,olGuestBanner:`🔒 On {name}'s server · Waiting for world choice ({track})…`,olKickBtn:`👢 Kick {name}`,olKickShort:`👢 Kick`,olCloseServer:`Close Server`,olLeaveServer:`🚪 Leave Server`,olLockedHint:`🔒 Only the host can select a world! Click "Leave Server" to play alone.`,olNoSplit:`🌐 Online server uses full-screen 1P view (no splitscreen).`,olJoinedHostBanner:`✅ {name} joined your server! Choose a world & start.`,olJoinedGuestBanner:`🔒 Joined {name}'s server — waiting for host to pick a world.`,olLeftBanner:`🚪 Left server — you are playing alone again.`,olPeerLeftBanner:`👋 {name} left your server.`,olKickedGuestBanner:`👢 You were kicked from {name}'s world!`,olKickedHostBanner:`👢 Kicked {name} from your world.`,olSpawningBanner:`🌐 Spawning in {track} with {name}!`,olHudHost:`👑 Server · {name}`,olHudGuest:`🔒 Server of {name}`,olOfflineErr:`Player is currently offline.`,olSignInHint:`Sign in to invite online players.`
+      next_grand_canyon:`Next: Moon`,next_moon:`Next: Jungle`,next_jungle:`Next: Candy Land`,next_candy:`Next: Snow Peak`,next_snow_peak:`Next: Magma Rift`,next_magma_rift:`Next: Ocean Aquarium`,next_aquarium:`Next: Dino Volcano`,next_dino_volcano:`Next: Grand Canyon`,leaderboardBtn:`LEADERBOARD`,lbTitle:`GLOBAL LEADERBOARD`,lbSub:`Worldwide track records & Top 1–3 across all drivers`,lbAllTracks:`All Tracks`,lbColRank:`#`,lbColDriver:`Driver`,lbColTime:`Best Time`,lbColSpeed:`Top Speed`,lbColJump:`Jump`,lbColTrack:`Track`,lbColHolder:`Record Holder`,lbEmpty:`No times recorded on this track yet — be the first to cross the finish line!`,lbNoRec:`No record yet`,lbYou:`YOU`,lbClose:`Close`,lbRefresh:`Refresh`,lbStatusOnline:`🌍 Live Global Leaderboard`,lbStatusSync:`🔄 Syncing global times…`,lbStatusOffline:`⚠️ Offline cache — reconnecting…`,accountsCountLabel:`Accounts created`,accountsCountSingular:`Account created`,accountsCountLoading:`Loading account count…`,dmgRepaired:`🔧 CAR REPAIRED!`,dmgHoodPop:`💨 HOOD LATCH BROKEN!`,dmgHoodOff:`💥 HOOD RIPPED OFF!`,dmgBumper:`💥 FRONT BUMPER DETACHED!`,dmgRearBumper:`💥 REAR BUMPER DETACHED!`,dmgLightBar:`💥 RALLY LIGHT BAR SNAPPED!`,dmgWing:`💥 REAR WING TORN OFF!`,dmgRadiator:`Radiator damaged`,dmgBumperHang:`Front bumper loose`,dmgHeadlight:`Headlight shattered`,dmgTaillight:`Taillight shattered`,dmgRearBumperHang:`Rear bumper loose`,dmgWindshield:`Windshield shattered`,dmgEngine:`Engine broken`,dmgSusp:`Front suspension damaged`,dmgLabel:`CHASSIS`,dmgRepairHint:`[F] Repair`,humLoading:`Loading Rally Driver & 7.62 Rifle…`,humFreerideOnly:`🔒 Exiting car is only available in Freeride mode!`,humExitCar:`🚶 Exiting car`,humEnterCar:`🚗 Entering car`,humEquipRifle:`🎯 7.62mm Bolt-Action — Aim Mode`,humStowRifle:`🎒 Rifle slung on back`,humReloading:`🔄 Reloading 7.62mm…`,humReloadShort:`RELOAD`,humKilledBanner:`💀 ELIMINATED BY {who}!`,humKillConfirm:`🎯 ELIMINATED {who}!`,humRespawnIn:`Respawn in`,humRespawned:`🔄 Back in action!`,promptExitCar:`[X] Exit Car`,promptEnterCar:`[X] Enter Car`,promptDrawRifle:`[X] Draw 7.62 Rifle · [Shift] Sprint · [Space] Jump · [C] 1P/3P`,promptDrawRifle2P:`[X] Draw 7.62 Rifle · [Shift] Sprint · 2P Combat`,promptStowRifle:`[LMB] Shoot · [RMB] Scope · [R] Reload · [C] 1P/3P · [X] Sling Rifle`,promptStowRifle2P1:`[Space/LMB] Shoot · [Q/E] Aim · [R] Reload · [X] Sling`,promptStowRifleP2:`[Enter] Shoot · [←/→] Aim · [O] Reload · [P] Sling`,ldEyebrow:`GR.B SHOWROOM · LOADING`,ldBootBadge:`SYSTEM BOOT`,ldTrackBadge:`LOADING STAGE`,ldEngine:`Initializing 3D engine & WebGL renderer…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Shadows`,ldCar:`Loading RH-1 Gr.B bodywork, clearcoat shaders & alloy wheels…`,ldCarSub:`Widebody mesh · 6-spoke silver alloys · Roll cage · V6 biturbo bay`,ldBeamng:`Preparing BeamNG soft-body crash physics & suspension…`,ldBeamngSub:`Realtime 3D vertex crumpling · Detachable panels · Wheel alignment`,ldClear:`Clearing previous stage geometry from GPU memory…`,ldClearSub:`Disposing terrain buffers & hazard meshes`,ldTex:`Generating high-resolution textures for {track}…`,ldTexSub:`Procedural asphalt, gravel, snow & terrain surface maps`,ldTrack:`Building 3D stage {track}, bridges, loops & hazards…`,ldTrackSub:`3D spline road · 360° corkscrews · Banked curves & scenery`,ldEnv:`Configuring sky, studio reflections, lighting & minimap…`,ldEnvSub:`Dynamic sun & fog · Car clearcoat environment · Stage radar`,ldOnline:`Connecting V6 audio synthesizer & global leaderboard…`,ldOnlineSub:`WebAudio engine & crash FX · Worldwide Top 1–3 records`,ldReady:`Ready! Launching Rally Horizon…`,ldReadySub:`All systems green · RH-1 Gr.B staged on the grid`,ldTrackReady:`{track} loaded — ready to race!`,ldTrackReadySub:`Vehicle placed on starting grid · Good luck!`,authEyebrow:`GLOBAL DRIVER PROFILE`,authTitleReg:`Create Driver Account`,authTitleLogin:`Driver Sign In`,authSubReg:`Choose a unique worldwide username & password to save your records and compete globally.`,authSubLogin:`Enter your username and password to sign in to your global driver profile.`,authTabReg:`Register`,authTabLogin:`Sign In`,authUserLabel:`Username`,authUserPh:`e.g. SpeedRacer`,authPassLabel:`Password`,authPassPh:`Min. 4 characters`,authSubmitReg:`CREATE ACCOUNT & PLAY`,authSubmitLogin:`SIGN IN & PLAY`,authLoading:`Connecting…`,authSwitchBtn:`Switch / Sign out`,authNotSignedIn:`Not signed in`,authErrShortUser:`Username must be 2–20 characters.`,authErrShortPass:`Password must be at least 4 characters.`,authErrTaken:`This username is already taken! Pick another one or sign in.`,authErrNotFound:`Username not found. Register a new account instead.`,authErrWrongPass:`Wrong password for this username!`,authErrServer:`Server unreachable right now. Please try again in a moment.`,authErrSession:`Session expired. Please sign in again.`,next_freeride:`Next: Grand Canyon`,aiSectionLabel:`FREERIDE AI RIVAL`,aiModeOff:`Solo Freeride`,aiModeOffSub:`Relaxed open-world driving & drifting`,aiModeOn:`AI Rival Duel`,aiModeOnSub:`Chases, drives & shoots · 50 hits or wrecked car = loss`,aiDuelBadge:`FREERIDE · AI DUEL`,aiDuelCardYou:`YOU · #5`,aiDuelCardAi:`AI RIVAL · #8`,aiDuelStartBanner:`⚔️ AI RIVAL ACTIVE — 10 HITS OR WRECKED CAR = DEFEAT!`,aiDuelWinTitle:`🏆 Victory! AI Rival defeated!`,aiDuelLoseTitle:`💀 Defeat! AI Rival won!`,aiWinKilled:`AI Driver eliminated (10 hits)!`,aiLoseKilled:`You were eliminated (10 hits)!`,aiWinCarDestroyed:`AI Rival's car destroyed!`,aiLoseCarDestroyed:`Your car was destroyed!`,aiNoRepair:`⚠️ Car repair disabled during AI Duel!`,aiStateDriving:`🚗 CHASING`,aiStateExiting:`🚪 EXITING`,aiStateEntering:`🚪 ENTERING`,aiStateFoot:`🚶 ON FOOT`,aiStateShooting:`🎯 SHOOTING`,aiStateReloading:`🔄 RELOAD`,aiStateDefeated:`💀 ELIMINATED`,aiHudYou:`♥ YOU · HP`,aiHudRival:`🤖 AI RIVAL`,aiHudYourCar:`🚗 YOUR CAR`,aiHudAiCar:`🚗 AI CAR`,olTitle:`PLAYERS & PROFILES`,olSummary:`🟢 {on} online · {tot} profiles`,olEmpty:`No profiles yet — sign in to appear here.`,olYou:`YOU`,olOnline:`Online`,olOffline:`Offline`,olPlaying:`Playing`,olInServer:`In server`,olInvite:`Invite`,olInvited:`Invited…`,olOnYourServer:`On your server`,olInviteSentBanner:`📨 Invite sent to {name}!`,olInviteCancelled:`Invite cancelled.`,olInviteTitle:`SERVER INVITE`,olInviteBody:`{name} invites you to join their server!`,olAccept:`Yes, Join`,olDecline:`No`,olPendingOut:`📨 Waiting for {name} to accept…`,olCancelBtn:`Cancel`,olHostBanner:`👑 Your Server · {name} joined! Pick a world & start.`,olGuestBanner:`🔒 On {name}'s server · Waiting for world choice ({track})…`,olKickBtn:`👢 Kick {name}`,olKickShort:`👢 Kick`,olCloseServer:`Close Server`,olLeaveServer:`🚪 Leave Server`,olLockedHint:`🔒 Only the host can select a world! Click "Leave Server" to play alone.`,olNoSplit:`🌐 Online server uses full-screen 1P view (no splitscreen).`,olJoinedHostBanner:`✅ {name} joined your server! Choose a world & start.`,olJoinedGuestBanner:`🔒 Joined {name}'s server — waiting for host to pick a world.`,olLeftBanner:`🚪 Left server — you are playing alone again.`,olPeerLeftBanner:`👋 {name} left your server.`,olKickedGuestBanner:`👢 You were kicked from {name}'s world!`,olKickedHostBanner:`👢 Kicked {name} from your world.`,olSpawningBanner:`🌐 Spawning in {track} with {name}!`,olHudHost:`👑 Server · {name}`,olHudGuest:`🔒 Server of {name}`,olOfflineErr:`Player is currently offline.`,olSignInHint:`Sign in to invite online players.`
     },
     de:{
-      eyebrow:`WRC · PUMPTRACK · 360° LOOPING & SCHRAUBEN`,
+      eyebrow:`RALLY · PUMPTRACK · 360° LOOPING & SCHRAUBEN`,
       menuSub:`8 Welten · Dino-Vulkan mit Riesensprungschanze über Lavafluss, Riesen-Aquarium, Magma-Rift, Schneeberg, Loopings & Schrauben.`,
       gameMode:`SPIELMODUS`,mode1p:`1 Spieler`,mode1pSub:`Solo-Zeitjagd & Streckenrekorde`,
       mode2p:`2 Spieler (Splitscreen)`,mode2pSub:`Geteilter Bildschirm · Rammen & Funken`,
@@ -21922,7 +22297,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Schneeberg`,trkSnowSub:`Alpenpass aus Schnee & etwas Eis · Bergpanorama, Gletscherbrücke, Looping, 4× Schrauben & Steilhang`,
       trkMagma:`Magma-Rift`,trkMagmaSub:`Feuer- & Plasma-Schlucht · Links orange Lava, rechts blaues Plasma · Looping, 4× Schrauben, Abgrund & enge Kurven`,
       trkAquarium:`Riesen-Aquarium`,trkAquariumSub:`Glasbahn in einer 360°-Glasröhre · Haie, Rochen, Fische & Korallenriffe · Steilwandkurven & 3× Glas-Loopings`,
-      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,p_dleft:`Steuerkreuz links`,f_flydrive:`Fliegendes Auto: auf den Rädern fahren oder fliegen (nur am Boden)`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,backTitle:`⏪ 1 h zurückspulen: Team-Passwort`,backDone:`⏪ -1 h · Spielzeit jetzt {h} h`,flyDriveOn:`🚗 Fahrmodus: das fliegende Auto fährt auf den Rädern (Steuerkreuz links: fliegen)`,flyDriveOff:`✈️ Flugmodus`,flyDriveGround:`Fahrmodus nur am Boden`,bkFlyLost:`⏪ Unter 4 h: das fliegende Auto ist wieder weg`,bkRifleLost:`⏪ Unter 2 h: das Waffen-Upgrade ist wieder weg`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRaptor:`🤲 Six Seven Raptor`,carMenuRaptorSpawned:`🤲 SIX SEVEN! Der geheime Truck ist da`,raptorSaved:`🤲 Six Seven Raptor im Automenü gespeichert (1)`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
+      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,p_dleft:`Steuerkreuz links`,f_flydrive:`Fliegendes Auto: auf den Rädern fahren oder fliegen (nur am Boden)`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,bkBird:`🔥 Ein Phönix kommt und knabbert die Kette durch…`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,backTitle:`⏪ 1 h zurückspulen: Team-Passwort`,backDone:`⏪ -1 h · Spielzeit jetzt {h} h`,flyDriveOn:`🚗 Fahrmodus: das fliegende Auto fährt auf den Rädern (Steuerkreuz links: fliegen)`,flyDriveOff:`✈️ Flugmodus`,flyDriveGround:`Fahrmodus nur am Boden`,bkFlyLost:`⏪ Unter 4 h: das fliegende Auto ist wieder weg`,bkRifleLost:`⏪ Unter 2 h: das Waffen-Upgrade ist wieder weg`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! Der geheime Truck ist da`,raptorSaved:`🤲 Six Seven Pickup im Automenü gespeichert (1)`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
       controls:`STEUERUNG`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> oder <kbd>Space</kbd>`,
@@ -21947,7 +22322,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       hit_boulder:`FELSBROCKEN!`,hit_meteor:`METEORIT!`,hit_cane:`ZUCKERSTANGE!`,hit_log:`BAUMSTAMM!`,
       rst_loop:`AUS DEM LOOPING — RESET...`,rst_cork:`AUS DER SCHRAUBE — RESET...`,rst_hole:`MORSCHES BRETT — RESET...`,rst_curve:`AUS DER KURVE — RESET...`,rst_fall:`ABSTURZ — RESET...`,
       ej_loop:`AUS DEM LOOPING!`,ej_cork:`AUS DER SCHRAUBE!`,ej_hole:`MORSCHES BRETT!`,ej_curve:`AUS DER KURVE!`,
-      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgRadiator:`Kühler beschädigt`,dmgBumperHang:`Stoßstange hängt lose`,dmgHeadlight:`Scheinwerfer zersplittert`,dmgTaillight:`Rücklicht zersplittert`,dmgRearBumperHang:`Heckstoßstange hängt lose`,dmgWindshield:`Windschutzscheibe gesplittert`,dmgEngine:`Motorschaden`,dmgSusp:`Radaufhängung verbogen`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,humLoading:`Lade Rally-Fahrer & 7.62 Gewehr…`,humFreerideOnly:`🔒 Aussteigen ist nur im Freifahrt-Modus möglich!`,humExitCar:`🚶 Aussteigen…`,humEnterCar:`🚗 Einsteigen…`,humEquipRifle:`🎯 7.62mm Gewehr — Zielmodus`,humStowRifle:`🎒 Gewehr auf Rücken geschnallt`,humReloading:`🔄 7.62mm Nachladen…`,humReloadShort:`LÄDT…`,humKilledBanner:`💀 DU WURDEST VON {who} ELIMINIERT!`,humKillConfirm:`🎯 {who} ELIMINIERT!`,humRespawnIn:`Respawn in`,humRespawned:`🔄 Wieder im Einsatz!`,promptExitCar:`[X] Aussteigen`,promptEnterCar:`[X] Ins Auto einsteigen`,promptDrawRifle:`[X] Gewehr ziehen · [Shift] Sprint · [Leertaste] Springen · [C] 1P/3P`,promptDrawRifle2P:`[X] Gewehr ziehen · [Shift] Sprint · 2P Gefecht`,promptStowRifle:`[Links-Klick] Schiessen · [Rechts-Klick] Zoom · [R] Nachladen · [C] 1P/3P · [X] Wegstecken`,promptStowRifle2P1:`[Leertaste/Klick] Schiessen · [Q/E] Zielen · [R] Nachladen · [X] Wegstecken`,promptStowRifleP2:`[Enter] Schiessen · [←/→] Zielen · [O] Nachladen · [P] Wegstecken`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`GT-R Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · GT-R Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`,next_freeride:`Grand Canyon`,aiSectionLabel:`KI-GEGNER (FREIFAHRT)`,aiModeOff:`Alleine fahren`,aiModeOffSub:`Entspannt fahren, driften & erkunden`,aiModeOn:`KI-Gegner (Duell)`,aiModeOnSub:`Verfolgt, fährt & schiesst · 50 Treffer oder Auto kaputt = verloren`,aiDuelBadge:`FREIFAHRT · KI-DUELL`,aiDuelCardYou:`DU · #5`,aiDuelCardAi:`KI-GEGNER · #8`,aiDuelStartBanner:`⚔️ KI-GEGNER AKTIV — 10 TREFFER ODER AUTO KAPUTT = VERLOREN!`,aiDuelWinTitle:`🏆 Sieg! KI-Gegner besiegt!`,aiDuelLoseTitle:`💀 Niederlage! KI-Gegner gewinnt!`,aiWinKilled:`KI-Gegner eliminiert (10 Treffer)!`,aiLoseKilled:`Du wurdest eliminiert (10 Treffer)!`,aiWinCarDestroyed:`KI-Auto zerstört!`,aiLoseCarDestroyed:`Dein Auto wurde zerstört!`,aiNoRepair:`⚠️ Reparatur im KI-Duell deaktiviert!`,aiStateDriving:`🚗 VERFOLGT`,aiStateExiting:`🚪 STEIGT AUS`,aiStateEntering:`🚪 STEIGT EIN`,aiStateFoot:`🚶 ZU FUSS`,aiStateShooting:`🎯 SCHIESST`,aiStateReloading:`🔄 LÄDT`,aiStateDefeated:`💀 ELIMINIERT`,aiHudYou:`♥ DU · LEBEN`,aiHudRival:`🤖 KI-GEGNER`,aiHudYourCar:`🚗 DEIN AUTO`,aiHudAiCar:`🚗 KI-AUTO`,olTitle:`SPIELER & PROFILE`,olSummary:`🟢 {on} online · {tot} Profile`,olEmpty:`Noch keine Profile — melde dich an, um hier zu erscheinen.`,olYou:`DU`,olOnline:`Online`,olOffline:`Offline`,olPlaying:`Spielt`,olInServer:`Auf Server`,olInvite:`Einladen`,olInvited:`Angefragt…`,olOnYourServer:`Auf deinem Server`,olInviteSentBanner:`📨 Anfrage an {name} gesendet!`,olInviteCancelled:`Anfrage abgebrochen.`,olInviteTitle:`SERVER-ANFRAGE`,olInviteBody:`{name} fragt dich, ob du mit ihm auf einen Server kommst!`,olAccept:`Ja, beitreten`,olDecline:`Nein`,olPendingOut:`📨 Warte auf Antwort von {name}…`,olCancelBtn:`Abbrechen`,olHostBanner:`👑 Dein Server · {name} ist dabei! Wähle eine Welt & starte.`,olGuestBanner:`🔒 Auf dem Server von {name} · Warte auf Weltauswahl ({track})…`,olKickBtn:`👢 {name} kicken`,olKickShort:`👢 Kicken`,olCloseServer:`Server schließen`,olLeaveServer:`🚪 Server verlassen`,olLockedHint:`🔒 Nur der Host darf eine Welt wählen! Klicke „Server verlassen“ um allein zu spielen.`,olNoSplit:`🌐 Im Online-Server wird Vollbild (ohne Splitscreen) gespielt.`,olJoinedHostBanner:`✅ {name} ist deinem Server beigetreten! Wähle jetzt eine Welt.`,olJoinedGuestBanner:`🔒 Server von {name} beigetreten — warte auf Weltauswahl.`,olLeftBanner:`🚪 Server verlassen — du bist wieder allein.`,olPeerLeftBanner:`👋 {name} hat deinen Server verlassen.`,olKickedGuestBanner:`👢 Du wurdest von {name} aus der Welt gekickt!`,olKickedHostBanner:`👢 {name} wurde aus deiner Welt gekickt.`,olSpawningBanner:`🌐 Spawne in {track} zusammen mit {name}!`,olHudHost:`👑 Server · {name}`,olHudGuest:`🔒 Server von {name}`,olOfflineErr:`Dieser Spieler ist gerade offline.`,olSignInHint:`Melde dich an, um Online-Spieler einzuladen.`
+      next_grand_canyon:`Zum Mond`,next_moon:`Zum Dschungel`,next_jungle:`Zu Candy Land`,next_candy:`Zum Schneeberg`,next_snow_peak:`Zum Magma-Rift`,next_magma_rift:`Zum Riesen-Aquarium`,next_aquarium:`Zum Dino-Vulkan`,next_dino_volcano:`Grand Canyon`,leaderboardBtn:`RANGLISTE`,lbTitle:`WELTWEITE RANGLISTE`,lbSub:`Globale Streckenrekorde & Platz 1–3 aller Fahrer weltweit`,lbAllTracks:`Alle Strecken`,lbColRank:`#`,lbColDriver:`Fahrer`,lbColTime:`Bestzeit`,lbColSpeed:`Top Speed`,lbColJump:`Sprung`,lbColTrack:`Strecke`,lbColHolder:`Rekordhalter`,lbEmpty:`Noch keine Zeiten auf dieser Strecke — fahr als Erster ins Ziel!`,lbNoRec:`Noch kein Rekord`,lbYou:`DU`,lbClose:`Schließen`,lbRefresh:`Aktualisieren`,lbStatusOnline:`🌍 Weltweite Live-Rangliste`,lbStatusSync:`🔄 Lade weltweite Zeiten…`,lbStatusOffline:`⚠️ Offline-Ansicht — verbinde…`,accountsCountLabel:`Benutzerkonten erstellt`,accountsCountSingular:`Benutzerkonto erstellt`,accountsCountLoading:`Lade Kontenzähler…`,dmgRepaired:`🔧 AUTO REPARIERT!`,dmgHoodPop:`💨 MOTORHAUBE OFFEN!`,dmgHoodOff:`💥 MOTORHAUBE ABGERISSEN!`,dmgBumper:`💥 STOSSSTANGE ABGERISSEN!`,dmgRearBumper:`💥 HECKSTOSSSTANGE AB!`,dmgLightBar:`💥 RALLY-SCHEINWERFER AB!`,dmgWing:`💥 HECKSPOILER ABGERISSEN!`,dmgRadiator:`Kühler beschädigt`,dmgBumperHang:`Stoßstange hängt lose`,dmgHeadlight:`Scheinwerfer zersplittert`,dmgTaillight:`Rücklicht zersplittert`,dmgRearBumperHang:`Heckstoßstange hängt lose`,dmgWindshield:`Windschutzscheibe gesplittert`,dmgEngine:`Motorschaden`,dmgSusp:`Radaufhängung verbogen`,dmgLabel:`SCHADEN`,dmgRepairHint:`[F] Reparieren`,humLoading:`Lade Rally-Fahrer & 7.62 Gewehr…`,humFreerideOnly:`🔒 Aussteigen ist nur im Freifahrt-Modus möglich!`,humExitCar:`🚶 Aussteigen…`,humEnterCar:`🚗 Einsteigen…`,humEquipRifle:`🎯 7.62mm Gewehr — Zielmodus`,humStowRifle:`🎒 Gewehr auf Rücken geschnallt`,humReloading:`🔄 7.62mm Nachladen…`,humReloadShort:`LÄDT…`,humKilledBanner:`💀 DU WURDEST VON {who} ELIMINIERT!`,humKillConfirm:`🎯 {who} ELIMINIERT!`,humRespawnIn:`Respawn in`,humRespawned:`🔄 Wieder im Einsatz!`,promptExitCar:`[X] Aussteigen`,promptEnterCar:`[X] Ins Auto einsteigen`,promptDrawRifle:`[X] Gewehr ziehen · [Shift] Sprint · [Leertaste] Springen · [C] 1P/3P`,promptDrawRifle2P:`[X] Gewehr ziehen · [Shift] Sprint · 2P Gefecht`,promptStowRifle:`[Links-Klick] Schiessen · [Rechts-Klick] Zoom · [R] Nachladen · [C] 1P/3P · [X] Wegstecken`,promptStowRifle2P1:`[Leertaste/Klick] Schiessen · [Q/E] Zielen · [R] Nachladen · [X] Wegstecken`,promptStowRifleP2:`[Enter] Schiessen · [←/→] Zielen · [O] Nachladen · [P] Wegstecken`,ldEyebrow:`GR.B SHOWROOM · LADEVORGANG`,ldBootBadge:`SYSTEMSTART`,ldTrackBadge:`STRECKE WIRD GELADEN`,ldEngine:`3D-Engine & WebGL-Renderer werden initialisiert…`,ldEngineSub:`Three.js WebGL2 · ACES Filmic ToneMapping · 2048px Schatten`,ldCar:`RH-1 Gr.B Karosserie, Klarlack-Shader & Alufelgen werden geladen…`,ldCarSub:`Widebody-Mesh · 6-Speichen-Felgen · Überrollkäfig · V6-Biturbo`,ldBeamng:`BeamNG-Schadensphysik & Soft-Body-Verformung werden vorbereitet…`,ldBeamngSub:`Echtzeit-3D-Blechverformung · Abfliegende Teile · Fahrwerksgeometrie`,ldClear:`Vorherige Strecke wird aus dem Grafikspeicher entfernt…`,ldClearSub:`Gelände-Geometrie & Hindernisse werden freigegeben`,ldTex:`Hochauflösende Texturen für {track} werden generiert…`,ldTexSub:`Prozedurale Asphalt-, Schotter-, Schnee- & Gelände-Oberflächen`,ldTrack:`3D-Strecke {track}, Brücken, Loopings & Hindernisse werden gebaut…`,ldTrackSub:`3D-Spline-Fahrbahn · 360°-Schrauben · Steilkurven & Landschaft`,ldEnv:`Himmel, Licht-Setup, Klarlack-Spiegelungen & Minimap werden eingerichtet…`,ldEnvSub:`Dynamisches Sonnenlicht & Nebel · Strecken-Radar · Fahrzeug-Setup`,ldOnline:`V6-Motorsound & weltweite Rangliste werden verbunden…`,ldOnlineSub:`WebAudio-Synthesizer & Crash-FX · Globale Top 1–3 Rekorde`,ldReady:`Fertig! Rally Horizon wird gestartet…`,ldReadySub:`Alle Systeme bereit · RH-1 Gr.B steht an der Startlinie`,ldTrackReady:`{track} geladen — bereit zum Start!`,ldTrackReadySub:`Fahrzeug positioniert · Viel Erfolg auf der Etappe!`,authEyebrow:`WELTWEITES FAHRER-PROFIL`,authTitleReg:`Fahrer-Konto erstellen`,authTitleLogin:`Mit Konto anmelden`,authSubReg:`Wähle einen weltweit einzigartigen Benutzernamen und ein Passwort, um deine Zeiten online zu speichern.`,authSubLogin:`Gib deinen Benutzernamen und dein Passwort ein, um dich weltweit anzumelden.`,authTabReg:`Registrieren`,authTabLogin:`Anmelden`,authUserLabel:`Benutzername`,authUserPh:`z.B. MarcRacer`,authPassLabel:`Passwort`,authPassPh:`Mind. 4 Zeichen`,authSubmitReg:`KONTO ERSTELLEN & SPIELEN`,authSubmitLogin:`ANMELDEN & SPIELEN`,authLoading:`Verbinde…`,authSwitchBtn:`Abmelden`,authNotSignedIn:`Nicht angemeldet`,authErrShortUser:`Benutzername muss 2–20 Zeichen lang sein.`,authErrShortPass:`Passwort muss mindestens 4 Zeichen lang sein.`,authErrTaken:`Dieser Benutzername ist bereits vergeben! Wähle einen anderen oder melde dich an.`,authErrNotFound:`Benutzername nicht gefunden. Bitte zuerst registrieren.`,authErrWrongPass:`Falsches Passwort für diesen Benutzernamen!`,authErrServer:`Server momentan nicht erreichbar. Bitte kurz erneut versuchen.`,authErrSession:`Sitzung abgelaufen. Bitte erneut anmelden.`,next_freeride:`Grand Canyon`,aiSectionLabel:`KI-GEGNER (FREIFAHRT)`,aiModeOff:`Alleine fahren`,aiModeOffSub:`Entspannt fahren, driften & erkunden`,aiModeOn:`KI-Gegner (Duell)`,aiModeOnSub:`Verfolgt, fährt & schiesst · 50 Treffer oder Auto kaputt = verloren`,aiDuelBadge:`FREIFAHRT · KI-DUELL`,aiDuelCardYou:`DU · #5`,aiDuelCardAi:`KI-GEGNER · #8`,aiDuelStartBanner:`⚔️ KI-GEGNER AKTIV — 10 TREFFER ODER AUTO KAPUTT = VERLOREN!`,aiDuelWinTitle:`🏆 Sieg! KI-Gegner besiegt!`,aiDuelLoseTitle:`💀 Niederlage! KI-Gegner gewinnt!`,aiWinKilled:`KI-Gegner eliminiert (10 Treffer)!`,aiLoseKilled:`Du wurdest eliminiert (10 Treffer)!`,aiWinCarDestroyed:`KI-Auto zerstört!`,aiLoseCarDestroyed:`Dein Auto wurde zerstört!`,aiNoRepair:`⚠️ Reparatur im KI-Duell deaktiviert!`,aiStateDriving:`🚗 VERFOLGT`,aiStateExiting:`🚪 STEIGT AUS`,aiStateEntering:`🚪 STEIGT EIN`,aiStateFoot:`🚶 ZU FUSS`,aiStateShooting:`🎯 SCHIESST`,aiStateReloading:`🔄 LÄDT`,aiStateDefeated:`💀 ELIMINIERT`,aiHudYou:`♥ DU · LEBEN`,aiHudRival:`🤖 KI-GEGNER`,aiHudYourCar:`🚗 DEIN AUTO`,aiHudAiCar:`🚗 KI-AUTO`,olTitle:`SPIELER & PROFILE`,olSummary:`🟢 {on} online · {tot} Profile`,olEmpty:`Noch keine Profile — melde dich an, um hier zu erscheinen.`,olYou:`DU`,olOnline:`Online`,olOffline:`Offline`,olPlaying:`Spielt`,olInServer:`Auf Server`,olInvite:`Einladen`,olInvited:`Angefragt…`,olOnYourServer:`Auf deinem Server`,olInviteSentBanner:`📨 Anfrage an {name} gesendet!`,olInviteCancelled:`Anfrage abgebrochen.`,olInviteTitle:`SERVER-ANFRAGE`,olInviteBody:`{name} fragt dich, ob du mit ihm auf einen Server kommst!`,olAccept:`Ja, beitreten`,olDecline:`Nein`,olPendingOut:`📨 Warte auf Antwort von {name}…`,olCancelBtn:`Abbrechen`,olHostBanner:`👑 Dein Server · {name} ist dabei! Wähle eine Welt & starte.`,olGuestBanner:`🔒 Auf dem Server von {name} · Warte auf Weltauswahl ({track})…`,olKickBtn:`👢 {name} kicken`,olKickShort:`👢 Kicken`,olCloseServer:`Server schließen`,olLeaveServer:`🚪 Server verlassen`,olLockedHint:`🔒 Nur der Host darf eine Welt wählen! Klicke „Server verlassen“ um allein zu spielen.`,olNoSplit:`🌐 Im Online-Server wird Vollbild (ohne Splitscreen) gespielt.`,olJoinedHostBanner:`✅ {name} ist deinem Server beigetreten! Wähle jetzt eine Welt.`,olJoinedGuestBanner:`🔒 Server von {name} beigetreten — warte auf Weltauswahl.`,olLeftBanner:`🚪 Server verlassen — du bist wieder allein.`,olPeerLeftBanner:`👋 {name} hat deinen Server verlassen.`,olKickedGuestBanner:`👢 Du wurdest von {name} aus der Welt gekickt!`,olKickedHostBanner:`👢 {name} wurde aus deiner Welt gekickt.`,olSpawningBanner:`🌐 Spawne in {track} zusammen mit {name}!`,olHudHost:`👑 Server · {name}`,olHudGuest:`🔒 Server von {name}`,olOfflineErr:`Dieser Spieler ist gerade offline.`,olSignInHint:`Melde dich an, um Online-Spieler einzuladen.`
     }
   };
   let lang=`en`;
@@ -22562,7 +22937,7 @@ window.addEventListener(`storage`,()=>refreshMenuStats());
   let frontFill=new Vs(0xdce8ff,0.58);frontFill.position.set(0,1.45,-7.5);showScene.add(frontFill);
   let hemiL=new Ss(0x3a4962,0x040406,0.72);showScene.add(hemiL);
 
-  // Hero glossy GT-R Gr.B car on the black surface
+  // Hero glossy RH-1 Gr.B car on the black surface
   let showCar=Of(showScene,{livery:`blue`});
   showCar.setTrackTheme(`studio`);
   showCar.setVisible(!0);
@@ -24989,7 +25364,7 @@ body[data-online-role="guest"] #online-hud-pill{opacity:1!important;pointer-even
           <button id="btn-logout" class="account-logout-btn hidden" type="button" data-i18n="authSwitchBtn">Abmelden</button>
         </div>
         <button id="btn-lang-toggle" type="button" title="Switch language (EN / DE)" style="position:absolute;top:0;right:0;appearance:none;border:1px solid #ffffff30;background:#0000004d;color:#e5e7eb;border-radius:999px;padding:4px 10px;font-family:inherit;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer">🌐 EN</button>
-        <span class="menu-eyebrow" data-i18n="eyebrow">WRC · PUMPTRACK · 360° LOOP &amp; CORKSCREWS</span>
+        <span class="menu-eyebrow" data-i18n="eyebrow">RALLY · PUMPTRACK · 360° LOOP &amp; CORKSCREWS</span>
         <h1 id="menu-title">RALLY HORIZON</h1>
         <p class="menu-sub" data-i18n="menuSub">5 Worlds · Banked curves, 4× 360° corkscrews, 360° loop, suspension bridges, snow &amp; ice &amp; steep cliffs.</p>
         <div class="menu-stats-row">

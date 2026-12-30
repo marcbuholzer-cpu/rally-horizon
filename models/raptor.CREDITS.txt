@@ -1,5 +1,5 @@
 raptor.glb is "Ford Raptor-insomnia fully rigged(free)" by Eyasu Biyaylgn (https://sketchfab.com/matikassa2),
 https://sketchfab.com/3d-models/ford-raptor-insomnia-fully-riggedfree-f4597ae0d11e48f0b4aed842cba2ae57
 licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
-The file is unchanged. In the game its bonnet and driver's door are shown closed, its wheels turn, and it carries
+Modified: the maker's emblem and lettering are painted out of its textures (shapes unchanged). In the game its bonnet and driver's door are shown closed, its wheels turn, and it carries
 "SIX SEVEN" decals, a bed cover and 67 figures (see sixseven.CREDITS.txt).
