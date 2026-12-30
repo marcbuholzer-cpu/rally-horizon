@@ -13665,7 +13665,7 @@ function createFlyCarModel(){
       let gl=new J(new ko(1.0,1.0),glowM);gl.rotation.x=-Math.PI/2;gl.position.y=0.02;gg.add(gl);
       let beam=new J(new X(0.24,0.3,0.4,24,1,!0),beamM);beam.position.y=-0.2;gg.add(beam);
       let dc=new J(new Ao(0.22,0.3,40),ringM);dc.rotation.x=-Math.PI/2;dc.position.y=-0.03;gg.add(dc);
-      wheels.push({gg,gy:gg.position.y,gl,ph:Math.random()*6});
+      wheels.push({gg,gy:gg.position.y,gl,beam,dc,ph:Math.random()*6});
     }
     outer.updateMatrixWorld(!0);
     // the canopy: its glass and the frame round it (the triangles of the body that lie on the glass) become one piece,
@@ -13688,9 +13688,9 @@ function createFlyCarModel(){
   root.userData.setDoor=f=>{doorF=f;if(canopyPivot)canopyPivot.rotation.x=-1.0*f;};
   let bodyY=0.08;body.position.y=bodyY;
   root.userData.update=(t,dt,speed,thrust,drive)=>{
-    // driving on its wheels: no hovering, the glow under the wheels turned down
+    // driving on its wheels: no hovering, and nothing glows under the wheels (no rings, beams or glow)
     let b=drive?0:0.03*Math.sin(t*2.1);body.position.y=bodyY+b;
-    for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=drive?0.12:0.55+0.4*thrust*k;}
+    for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;w.gg.visible=!drive;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.visible=!drive;floorGlow.scale.setScalar(0.85+0.2*thrust);
   };
   return root;
@@ -14749,8 +14749,16 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let gAt=(x,z)=>track.sampleGround(x,z,e.sampleIndex,P.y+2).height;
     let ax=P.x+fx*3.4,az=P.z+fz*3.4,bx=P.x+fx*2.6+rx*1.8,bz=P.z+fz*2.6+rz*1.8;
     let yawTo=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z));
-    // both start 10 m out, hidden in the fog, and walk in to where they stand
-    let far=(x,z)=>{let dx=x-P.x,dz=z-P.z,l=Math.hypot(dx,dz)||1;return[P.x+dx/l*10,P.z+dz/l*10];};
+    // both start out in the fog (up to 10 m away) and walk in to where they stand, on a way that keeps to the player's
+    // level the whole length (on a raised road or a slope they would otherwise start lower and climb out of the ground)
+    let level=(x,z)=>Math.abs(gAt(x,z)-P.y)<0.35;
+    let far=(x,z)=>{
+      let a0=Math.atan2(z-P.z,x-P.x),r0=Math.hypot(x-P.x,z-P.z);
+      for(let r of [10,8.5,7,5.5])for(let da of [0,0.3,-0.3,0.6,-0.6,0.9,-0.9,1.3,-1.3]){
+        let sx=P.x+Math.cos(a0+da)*r,sz=P.z+Math.sin(a0+da)*r,ok=!0;
+        for(let k=0;k<=12&&ok;k++){let f=k/12;ok=level(x+(sx-x)*f,z+(sz-z)*f);}
+        if(ok)return[sx,sz];}
+      return[P.x+Math.cos(a0)*r0,P.z+Math.sin(a0)*r0];};
     let [a0x,a0z]=far(ax,az),[b0x,b0z]=far(bx,bz);
     let A=makeCop(424242,a0x,gAt(a0x,a0z),a0z,yawTo(a0x,a0z,P.x,P.z)),B=makeCop(131313,b0x,gAt(b0x,b0z),b0z,yawTo(b0x,b0z,P.x,P.z));
     if(!A||!B){dropCop(A);dropCop(B);return!1;}
@@ -14842,7 +14850,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
         if(c===B&&t>D+1.6)continue;
         let u=Math.max(0,Math.min(1,(t-W0)/(W1-W0)));u=u<0.15?u*u/0.3:u>0.85?0.85-(1-u)*(1-u)/0.3:u-0.075;u/=0.85;
         let nx=c.from.x+(c.to.x-c.from.x)*u,nz=c.from.z+(c.to.z-c.from.z)*u,mv=Math.hypot(nx-c.pos.x,nz-c.pos.z),spd=mv/Math.max(1e-3,dt);
-        c.pos.x=nx;c.pos.z=nz;c.pos.y=track.sampleGround(nx,nz,e.sampleIndex,P.y+2).height;
+        c.pos.x=nx;c.pos.z=nz;let gy=track.sampleGround(nx,nz,e.sampleIndex,P.y+1).height;c.pos.y=Math.abs(gy-P.y)<0.35?gy:P.y;
         c.walk+=mv*0.26;c.moveB+=((spd>0.2?Math.min(1,spd/1.3):0)-c.moveB)*Math.min(1,dt*6);
         c.yaw=lerpAng(c.yaw,Math.atan2(-(P.x-c.pos.x),-(P.z-c.pos.z)),Math.min(1,dt*6));
       }
@@ -21051,7 +21059,20 @@ void main() {`);
     if(st.mode!==`foot`)st.sixT=-1;
 
     if(st.mode===`car`){
-      root.visible=!1;fpRifleGroup.visible=!1;carObj.setDoorOpen&&carObj.setDoorOpen(0);
+      fpRifleGroup.visible=!1;carObj.setDoorOpen&&carObj.setDoorOpen(0);
+      // in the flying car the player sits in the cockpit under the glass and can be seen (not from their own eyes)
+      st.cockpit=!isP2&&!!driverRig&&!!cam&&getMyCamState().view!==`first`&&!!(window.__flySeat&&window.__flySeat(carPhys.state));
+      root.visible=st.cockpit;
+      if(st.cockpit){
+        let cr=carObj.root;cr.updateWorldMatrix(!0,!1);
+        let q=cr.getWorldQuaternion(new Dt());
+        // the seat of getting in (getCarDoorSpot, raised as there), carried with the car's tilt
+        root.position.copy(carPhys.state.pos).add(new G(0,-0.11,0.05).applyQuaternion(q));root.quaternion.copy(q);
+        if(slingMesh)slingMesh.visible=!1;rifleDrawPivot.visible=!1;
+        st.idleT=(st.idleT||0)+dt;
+        let limbs=[[11,12,13,new G(-0.19,0.82,-0.4),new G(-0.7,1.0,0.1),1],[35,36,37,new G(0.19,0.82,-0.4),new G(0.7,1.0,0.1),1]];
+        driverRig.updateSkin(st.idleT,0,0,0,0,0,0,0,0,0,1,!1,{jump:null,crouch:0,sprint:0,pose:{limbs},duckBlend:0.3,legsOut:1,doorReach:0,doorUseRight:!1,doorTarget:null,hitFlinch:0,rHand:null,lHand:null,rPole:null,lPole:null});
+      }
       syncHud();return!1;
     }
 
@@ -21818,7 +21839,7 @@ void main() {`);
   // Per-viewport visibility toggle for clean 2P Splitscreen: hides own body/head ONLY in own 1st-Person viewport, while rival ALWAYS sees full 3D figure!
   function setPassVisibility(isSelf1PPass){
     if(st.held&&st.held.cam)isSelf1PPass=!1;
-    if(st.mode===`car`){root.visible=!1;fpRifleGroup.visible=!1;return;}
+    if(st.mode===`car`){root.visible=!!st.cockpit;fpRifleGroup.visible=!1;if(st.cockpit&&driverRig)driverRig.alignGrp.visible=!0;return;}
     root.visible=!0;
     if(driverRig)driverRig.alignGrp.visible=!isSelf1PPass;
     slingMesh.visible=!isSelf1PPass&&slingWant;
