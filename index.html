@@ -14357,7 +14357,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       if(seeP){gd.lostT=0;gd.last.copy(s.pos);
         faceYaw=Math.atan2(-dx,-dz);
         let dGo=Math.hypot(goX-gd.pos.x,goZ-gd.pos.z);
-        if(dGo>0.4){tx=goX;tz=goZ;spd=dGo>3?3.0:1.6;run=dGo>3;}
+        if(dGo>0.4){tx=goX;tz=goZ;spd=1.6;}
         if(dist<3.5){tx=gd.pos.x-dx/dist*2;tz=gd.pos.z-dz/dist*2;spd=1.6;}
         gd.react-=dt;
         if(gd.react<=0&&gd.flinch<=0){
@@ -14387,12 +14387,12 @@ function createBunkerGameplay(scene,humSys,audioFx){
         gd.lostT+=dt;
         if(gd.tac&&gd.tac.cover&&gd.lostT<3.5){
           // hold the cover and lean out where the player was
-          tx=goX;tz=goZ;spd=Math.hypot(goX-gd.pos.x,goZ-gd.pos.z)>0.4?2.2:0;faceYaw=Math.atan2(-(gd.last.x-gd.pos.x),-(gd.last.z-gd.pos.z));
+          tx=goX;tz=goZ;spd=Math.hypot(goX-gd.pos.x,goZ-gd.pos.z)>0.4?1.7:0;faceYaw=Math.atan2(-(gd.last.x-gd.pos.x),-(gd.last.z-gd.pos.z));
         }else{
           // the cover guards wait, the others close in from different sides on the last known spot
           let d=Math.hypot(gd.last.x-gd.pos.x,gd.last.z-gd.pos.z);
           let ox=gd.role===`flank`?gd.side*2.2:0,oz=gd.role===`flank`?-gd.side*1.4:0;
-          if(d>1.0){tx=gd.last.x+ox;tz=gd.last.z+oz;spd=gd.role===`cover`?1.8:3.0;run=gd.role!==`cover`;}else lookYaw=Math.sin(gd.t*1.6)*1.0;
+          if(d>1.0){tx=gd.last.x+ox;tz=gd.last.z+oz;spd=1.7;}else lookYaw=Math.sin(gd.t*1.6)*1.0;
         }
         if(gd.lostT>7){gd.mode=`search`;gd.searchT=10;gd.sus=0.6;gd.tac=null;gd.checks=null;}
       }
@@ -14749,12 +14749,19 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let gAt=(x,z)=>track.sampleGround(x,z,e.sampleIndex,P.y+2).height;
     let ax=P.x+fx*3.4,az=P.z+fz*3.4,bx=P.x+fx*2.6+rx*1.8,bz=P.z+fz*2.6+rz*1.8;
     let yawTo=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z));
-    let A=makeCop(424242,ax,gAt(ax,az),az,yawTo(ax,az,P.x,P.z)),B=makeCop(131313,bx,gAt(bx,bz),bz,yawTo(bx,bz,P.x,P.z));
+    // both start 10 m out, hidden in the fog, and walk in to where they stand
+    let far=(x,z)=>{let dx=x-P.x,dz=z-P.z,l=Math.hypot(dx,dz)||1;return[P.x+dx/l*10,P.z+dz/l*10];};
+    let [a0x,a0z]=far(ax,az),[b0x,b0z]=far(bx,bz);
+    let A=makeCop(424242,a0x,gAt(a0x,a0z),a0z,yawTo(a0x,a0z,P.x,P.z)),B=makeCop(131313,b0x,gAt(b0x,b0z),b0z,yawTo(b0x,b0z,P.x,P.z));
     if(!A||!B){dropCop(A);dropCop(B);return!1;}
+    A.hatch.visible=B.hatch.visible=!1;
+    let bA=Math.atan2(bz-P.z,bx-P.x);
+    A.from=new G(a0x,0,a0z);A.to=new G(ax,0,az);B.from=new G(b0x,0,b0z);B.to=new G(P.x+Math.cos(bA)*2.6,0,P.z+Math.sin(bA)*2.6);
     s.held={up:0,cuff:0,yaw:Y,cam:null};
     // seen from its start: leaving the game during it does not bring the officers back
     try{localStorage.setItem(`rh_bkIntro_`+introUser(),`1`);}catch{}
     intro={phase:`street`,t:0,track,P,Y,A,B,bA0:Math.atan2(bz-P.z,bx-P.x),said:0,center:new G((P.x+ax)/2,P.y,(P.z+az)/2),camA:Math.atan2(rz,rx)+0.7,press:!1,prevKey:!0};
+    intro.fog=makeArrestFog(intro.center);
     s.held.cam=(cam,dt,aspect)=>{
       let it=intro;if(!it||it.phase!==`street`)return;
       let a=it.camA+it.t*0.09,d=6.4-Math.min(1.6,it.t*0.22),c=it.center;
@@ -14762,9 +14769,38 @@ function createBunkerGameplay(scene,humSys,audioFx){
       let gy=it.track.sampleGround(pos.x,pos.z,e.sampleIndex,pos.y).height;if(pos.y<gy+0.6)pos.y=gy+0.6;
       cam.fov+=(48-cam.fov)*Math.min(1,dt*4);if(Math.abs(cam.aspect-aspect)>0.002)cam.aspect=aspect;cam.updateProjectionMatrix();
       cam.position.copy(pos);cam.up.set(0,1,0);cam.lookAt(c.x,c.y+1.15,c.z);
+      if(it.fog)for(let m of it.fog.wisps)m.quaternion.copy(cam.quaternion);
     };
-    sfx(`rumble`,0.7);
+    sfx(`rumble`,0.5);
     return!0;
+  }
+  // the arrest fog: the scene's own fog thickens round the player, a fog-coloured dome hides the sky and the far
+  // world, and slow drifting wisps roll in; everything goes back as it was before the picture fades to black
+  let fogTex=null;
+  function makeArrestFog(c){
+    if(!fogTex){let cv=document.createElement(`canvas`);cv.width=cv.height=128;let x=cv.getContext(`2d`),g=x.createRadialGradient(64,64,0,64,64,64);
+      g.addColorStop(0,`rgba(255,255,255,0.85)`);g.addColorStop(0.45,`rgba(255,255,255,0.4)`);g.addColorStop(1,`rgba(255,255,255,0)`);x.fillStyle=g;x.fillRect(0,0,128,128);
+      fogTex=new ra(cv);fogTex.colorSpace=Fe;}
+    let col=new Mn(0xb9c1c8),f0=scene.fog?{c:scene.fog.color.clone(),d:scene.fog.density}:null;
+    let grp=new K;grp.position.copy(c);scene.add(grp);
+    let dome=new J(new No(16,32,16),new oi({color:col,side:1,transparent:!0,opacity:0,depthWrite:!1,fog:!1}));dome.renderOrder=-1;grp.add(dome);
+    let wisps=[];
+    for(let i=0;i<18;i++){let m=new J(new ko(1,1),new oi({map:fogTex,color:col,transparent:!0,opacity:0,depthWrite:!1,fog:!1}));
+      let a=i/18*Math.PI*2+Math.random()*0.3,r=3.5+Math.random()*7.5,sz=4+Math.random()*4;m.scale.set(sz*1.6,sz,1);
+      m.userData={a,r,h:0.4+Math.random()*1.8,w:(Math.random()-0.5)*0.12,o:0.35+Math.random()*0.35};grp.add(m);wisps.push(m);}
+    return{grp,dome,wisps,col,f0,k:0};
+  }
+  function stepArrestFog(F,k){
+    F.k=k;
+    if(scene.fog&&F.f0){scene.fog.color.copy(F.f0.c).lerp(F.col,k);if(F.f0.d!=null)scene.fog.density=F.f0.d+(0.15-F.f0.d)*k;}
+    F.dome.material.opacity=0.97*k;F.dome.visible=k>0.003;
+    for(let m of F.wisps){let u=m.userData;u.a+=u.w*0.016;let rr=u.r+(1-k)*6;m.position.set(Math.cos(u.a)*rr,u.h,Math.sin(u.a)*rr);
+      m.material.opacity=u.o*k;m.visible=k>0.003;}
+  }
+  function dropArrestFog(F){
+    if(!F)return;
+    if(scene.fog&&F.f0){scene.fog.color.copy(F.f0.c);if(F.f0.d!=null)scene.fog.density=F.f0.d;}
+    scene.remove(F.grp);F.grp.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
   }
   // waking up in the corridor: eyelids that open, close again and open, the picture blurred at first
   let lids=null;
@@ -14787,7 +14823,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
   function endIntro(keepState){
     if(!intro)return;
     setLids(null);if(fade)fade.style.transition=`opacity .45s`;
-    dropCop(intro.A);dropCop(intro.B);
+    dropCop(intro.A);dropCop(intro.B);dropArrestFog(intro.fog);intro.fog=null;
     if(!keepState){let s=humSys.state;s.held=null;if(cuffs){scene.remove(cuffs);cuffs=null;}fadeEl().style.opacity=`0`;}
     promptEl(!1);intro=null;
   }
@@ -14797,25 +14833,35 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let t0=it.t;it.t+=dt;let t=it.t,cross=v=>t0<v&&t>=v;
     if(it.phase===`street`){
       let A=it.A,B=it.B,P=it.P;
-      // up out of the ground
-      let rise=ss(t/1.6);
-      for(let c of [A,B]){c.pos.y=c.gy-2.0*(1-rise);c.ring.material.opacity=0.9*(1-ss((t-2.2)/0.8));c.hatch.visible=t<3.2;c.hatch.scale.setScalar(0.6+0.4*ss(t/0.5));}
+      // the fog rolls in, and out of it the two officers walk up (at a walk: about 1.6 m/s)
+      if(it.fog)stepArrestFog(it.fog,ss(t/1.6));
+      const D=4.0,W0=1.1,W1=D+1.2;
+      for(let c of [A,B]){
+        // not there until the fog is thick enough to hide them
+        c.g.visible=t>1.0;
+        if(c===B&&t>D+1.6)continue;
+        let u=Math.max(0,Math.min(1,(t-W0)/(W1-W0)));u=u<0.15?u*u/0.3:u>0.85?0.85-(1-u)*(1-u)/0.3:u-0.075;u/=0.85;
+        let nx=c.from.x+(c.to.x-c.from.x)*u,nz=c.from.z+(c.to.z-c.from.z)*u,mv=Math.hypot(nx-c.pos.x,nz-c.pos.z),spd=mv/Math.max(1e-3,dt);
+        c.pos.x=nx;c.pos.z=nz;c.pos.y=track.sampleGround(nx,nz,e.sampleIndex,P.y+2).height;
+        c.walk+=mv*0.26;c.moveB+=((spd>0.2?Math.min(1,spd/1.3):0)-c.moveB)*Math.min(1,dt*6);
+        c.yaw=lerpAng(c.yaw,Math.atan2(-(P.x-c.pos.x),-(P.z-c.pos.z)),Math.min(1,dt*6));
+      }
+      t-=D;let cross=v=>t0-D<v&&t>=v;
       s.held.yaw=Math.atan2(-(A.pos.x-P.x),-(A.pos.z-P.z));
       s.held.up=ss((t-1.1)/0.7)*(1-ss((t-4.7)/0.8));
       s.held.cuff=ss((t-4.7)/0.9);
       s.held.struggle=t>4.6&&t<5.6?0.6:0;
       if(cross(1.5)){humSys.banner&&humSys.banner(window.__t(`bkArrest`),3.4,!0);sfx(`alarm`,0.35);}
-      poseCop(A,dt,ss((t-1.2)/0.5),s.pos.y+1.4,null);
+      poseCop(A,dt,ss((t+D-3.6)/0.6),s.pos.y+1.4,null);
       // the second officer walks round behind the player
       let behind=new G(P.x+Math.sin(it.Y)*0.62,P.y,P.z+Math.cos(it.Y)*0.62);
       let aEnd=Math.atan2(behind.z-P.z,behind.x-P.x),da=Math.atan2(Math.sin(aEnd-it.bA0),Math.cos(aEnd-it.bA0));
       let u=ss((t-1.8)/2.6),ang=it.bA0+da*u,r=2.6+(0.62-2.6)*u+Math.sin(u*Math.PI)*0.5;
       let nx=P.x+Math.cos(ang)*r,nz=P.z+Math.sin(ang)*r,mx=t>1.6?nx-B.pos.x:0,mz=t>1.6?nz-B.pos.z:0,mv=Math.hypot(mx,mz);
-      if(t>1.6){B.pos.x=nx;B.pos.z=nz;B.pos.y=track.sampleGround(nx,nz,e.sampleIndex,P.y+2).height;}
-      let spd=mv/Math.max(1e-3,dt);B.walk+=mv*0.26;B.moveB+=((spd>0.2?Math.min(1,spd/1.3):0)-B.moveB)*Math.min(1,dt*6);
-      if(spd>0.2&&u<0.97)B.yaw=lerpAng(B.yaw,Math.atan2(-mx,-mz),Math.min(1,dt*8));
-      else if(u>=0.97)B.yaw=lerpAng(B.yaw,it.Y,Math.min(1,dt*5));
-      else if(t<=1.6)B.yaw=lerpAng(B.yaw,Math.atan2(-(P.x-B.pos.x),-(P.z-B.pos.z)),Math.min(1,dt*5));
+      if(t>1.6){B.pos.x=nx;B.pos.z=nz;B.pos.y=track.sampleGround(nx,nz,e.sampleIndex,P.y+2).height;
+        let spd=mv/Math.max(1e-3,dt);B.walk+=mv*0.26;B.moveB+=((spd>0.2?Math.min(1,spd/1.3):0)-B.moveB)*Math.min(1,dt*6);
+        if(spd>0.2&&u<0.97)B.yaw=lerpAng(B.yaw,Math.atan2(-mx,-mz),Math.min(1,dt*8));
+        else if(u>=0.97)B.yaw=lerpAng(B.yaw,it.Y,Math.min(1,dt*5));}
       let reach=null;
       if(t>4.4&&t<6.4){let w=wristW(s,s.bodyYaw),rv=new G(Math.cos(s.bodyYaw),0,-Math.sin(s.bodyYaw));
         let k=ss((t-4.4)/0.5)*(1-ss((t-6.0)/0.4));
@@ -14828,7 +14874,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       if(t>6.3){let f=fadeEl(),k=ss((t-6.3)/2.1);f.style.transition=`none`;f.style.opacity=String(k);Vf.domElement.style.filter=k>0.02?`blur(${(k*5).toFixed(1)}px)`:``;}
       if(cross(8.6)){
         // black: down into the corridor, still cuffed
-        dropCop(A);dropCop(B);it.A=it.B=null;
+        dropCop(A);dropCop(B);it.A=it.B=null;dropArrestFog(it.fog);it.fog=null;
         placeCar(e,bk.CARP.x,bk.M,bk.CARP.z,bk.CARP.heading);
         humSys.placeOnFoot(new G(bk.SPAWN.x,bk.M,bk.SPAWN.z),bk.SPAWN.yaw);
         s.held={up:0,cuff:1,yaw:bk.SPAWN.yaw,cam:null};
