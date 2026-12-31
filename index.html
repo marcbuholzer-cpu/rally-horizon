@@ -20296,10 +20296,13 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     if(h.yaw!==void 0)st.bodyYaw=la(st.bodyYaw,h.yaw,Math.min(1,dt*5));
     let up=Et.clamp(h.up||0,0,1),cf=Et.clamp(h.cuff||0,0,1),w=Math.max(up,cf),k=cf/Math.max(1e-3,up+cf);
     if(w<0.01)return null;
-    let tw=(sx)=>new G(sx*0.27,1.86,-0.06).lerp(new G(sx*0.065,1.0,0.19),k);
-    let pl=(sx)=>new G(sx*0.62,1.25,0.15).lerp(new G(sx*0.42,1.15,0.4),k);
-    let wig=(h.struggle||0)*Math.sin(st.idleT*22)*0.04;
-    return{spine:[0.08*cf,0,wig],head:[0.12*cf-0.1*up,wig*3,0],limbs:[[35,36,37,tw(1),pl(1),w],[11,12,13,tw(-1),pl(-1),w]]};
+    // hands up: the upper arms out to the sides, the elbows bent and a little lower, the forearms up, the hands straight
+    // on the wrists with the palms to the front; in cuffs: the wrists together behind the back
+    let tw=(sx)=>new G(sx*0.40,1.76,-0.02).lerp(new G(sx*0.065,1.0,0.19),k);
+    let pl=(sx)=>new G(sx*0.95,1.3,0.35).lerp(new G(sx*0.42,1.15,0.4),k);
+    let wig=(h.struggle||0)*Math.sin(st.idleT*22)*0.04,pw=w*(1-k),TA=window.__huTw!=null?window.__huTw:HANDS_UP_TW;
+    return{spine:[0.08*cf,0,wig],head:[0.12*cf-0.1*up,wig*3,0],limbs:[[35,36,37,tw(1),pl(1),w],[11,12,13,tw(-1),pl(-1),w]],
+      twist:pw>0.01?[[36,37,TA*pw,46,pw],[12,13,TA*pw,22,pw]]:null};
   }
 
   function triggerXAction(track){
@@ -21696,6 +21699,7 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
 
   // The "six seven" move (RB on the controller, G on the keyboard): on foot, with the rifle on the back
   const SIX_DUR=2.7,SIX_TW=Math.PI/2;
+  const HANDS_UP_TW=-Math.PI/2;
   function triggerSixSeven(){
     if(isP2||st.mode!==`foot`||st.dead||st.held||st.ladder||!assetsReady||st.sixT>=0||st.rifleState!==`back`)return!1;
     st.sixT=0;st.sixFired=!1;return!0;
