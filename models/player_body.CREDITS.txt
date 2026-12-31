@@ -1,4 +1,0 @@
-player_body.glb is the mannequin of the "Universal Animation Library" by Quaternius (https://quaternius.com),
-released under CC0 1.0 (public domain). Only its mesh and skin are kept; its animations were removed. Its separate body parts and joint balls were
-merged into one smooth closed surface (voxel union, marching cubes, Taubin smoothing) with the skin weights carried over.
-In the game it is fitted to the player's skeleton and given clothes, a face and a cap by code.

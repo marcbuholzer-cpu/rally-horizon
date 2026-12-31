@@ -1,0 +1,4 @@
+cop_de_*.mp3: spoken by the Piper speech synthesiser (MIT, https://github.com/rhasspy/piper) with the "Thorsten" voice
+(dataset by Thorsten Müller, CC0, https://github.com/thorstenMueller/Thorsten-Voice), given a radio sound by code.
+cop_en_*.mp3: Piper with the "libritts" voice, speaker 7540 of LibriTTS (CC BY 4.0, http://www.openslr.org/60/,
+by Heiga Zen et al., from LibriVox recordings), given a radio sound by code.

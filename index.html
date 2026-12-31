@@ -13628,6 +13628,47 @@ function bkGlossEnv(){
   g.fillStyle=`rgba(255,255,255,0.95)`;for(let [x,y,w,h] of [[40,40,120,26],[220,24,90,40],[360,52,130,22],[140,92,60,14],[430,96,50,12]])g.fillRect(x,y,w,h);
   let t=new ra(c);t.mapping=303;t.colorSpace=Fe;t.needsUpdate=!0;_bkEnvTex=t;return t;
 }
+// the canopy glass of the flying car, tinted orange
+let _flyGlass=null;
+function flyGlassMat(){
+  return _flyGlass||(_flyGlass=new Z({color:0xff7a1c,emissive:0x5a1c00,emissiveIntensity:0.35,metalness:0.3,roughness:0.06,
+    envMap:bkGlossEnv(),envMapIntensity:1.7,transparent:!0,opacity:0.62,depthWrite:!1,side:2}));
+}
+// a flat prism from a polygon in the x-z plane, `th` thick, its middle raised by `bend` per metre of x
+function flyPrism(pts,th,bend=0){
+  let n=pts.length,pos=[],idx=[],y=(x,top)=>Math.abs(x)*bend+(top?th/2:-th/2);
+  for(let top of [1,0])for(let [x,z] of pts)pos.push(x,y(x,top),z);
+  for(let i=1;i<n-1;i++){idx.push(0,i,i+1);idx.push(n,n+i+1,n+i);}
+  for(let i=0;i<n;i++){let a=pts[i],b=pts[(i+1)%n],base=pos.length/3;
+    for(let [q,top] of [[a,1],[b,1],[b,0],[a,0]])pos.push(q[0],y(q[0],top),q[1]);
+    idx.push(base,base+2,base+1,base,base+3,base+2);}
+  let g=new Or();g.setAttribute(`position`,new mr(new Float32Array(pos),3));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+// one wing of the flying car (sd -1 left, +1 right): a swept blade in the body's silver with a black fin at its tip that
+// carries an orange light. Folded, it lies turned back and drawn in inside the flank; set(f) moves it out (f 0 to 1).
+let _flyWingMats=null;
+function flyWing(sd){
+  let M=_flyWingMats||(_flyWingMats={body:new Z({color:0xc8ccd0,metalness:0.55,roughness:0.32,envMap:bkGlossEnv(),envMapIntensity:1.1,side:2}),
+    dark:new Z({color:0x2b2f34,metalness:0.5,roughness:0.38,envMap:bkGlossEnv(),envMapIntensity:0.9,side:2}),lamp:new oi({color:0xff8a2a})});
+  let root=new K,arm=new K;root.add(arm);
+  let m=a=>a.map(([x,z])=>[x*sd,z]);
+  let blade=new J(flyPrism(m([[0,-0.32],[0.55,-0.12],[1.2,0.18],[1.28,0.46],[0.6,0.4],[0,0.38]]),0.07,0.12),M.body);blade.castShadow=!0;arm.add(blade);
+  let under=new J(flyPrism(m([[0.05,-0.18],[1.15,0.22],[1.2,0.42],[0.05,0.34]]),0.03,0.12),M.dark);under.position.y=-0.05;arm.add(under);
+  // the fin at the tip: upright, swept back, black, with an orange light along its trailing edge
+  let fin=new K;fin.position.set(sd*1.22,0.16,0.08);arm.add(fin);
+  let fg=flyPrism([[0,-0.04],[0.1,0.02],[0.38,0.3],[0.42,0.42],[0.26,0.44],[0,0.4]],0.045);fg.rotateZ(Math.PI/2);
+  let fm=new J(fg,M.dark);fm.castShadow=!0;fin.add(fm);
+  let lamp=new J(new Y(0.055,0.4,0.05),M.lamp);lamp.position.set(0,0.2,0.43);fin.add(lamp);
+  let lamp2=new J(new Y(0.9,0.03,0.04),M.lamp);lamp2.position.set(sd*0.68,0.11,0.43);lamp2.rotation.y=-sd*0.04;arm.add(lamp2);
+  root.visible=!1;
+  return{root,set(f){
+    let e=f*f*(3-2*f),a=Math.min(1,e*1.25);root.visible=f>0.01;
+    // it swings out from lying back along the flank, grows out of it, and then the fin rises
+    arm.rotation.y=sd*(1-a)*1.35;arm.rotation.z=sd*(0.02+0.12*e);
+    arm.position.x=-sd*0.55*(1-a);arm.scale.setScalar(0.45+0.55*a);
+    fin.scale.y=Math.max(0.01,Math.min(1,(e-0.55)/0.45));
+  }};
+}
 function createFlyCarModel(){
   // the flying car: "2013 Lamborghini Egoista Concept" by Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0, used unchanged with its
   // own paint and materials (models/flycar.glb); scaled to 4.6 m, it hovers with a blue glow under each wheel
@@ -13636,7 +13677,7 @@ function createFlyCarModel(){
   let glowM=new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2});
   let beamM=new oi({color:0x6fc0ff,transparent:!0,opacity:0.07,blending:2,depthWrite:!1,side:2});
   let ringM=new oi({color:0x5fb8ff,transparent:!0,opacity:0.95,blending:2,depthWrite:!1});
-  let wheels=[];
+  let wheels=[],wings=[],wingF=0;
   let floorGlow=new J(new ko(2.3,4.3),glowM);floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=0.1;root.add(floorGlow);
   flyCarSource().then(src=>{
     let G0=src.gltf,outer=new K,car=new K;outer.add(car);
@@ -13645,7 +13686,7 @@ function createFlyCarModel(){
       if(n.matrix){let m=new src.M4().fromArray(n.matrix);m.decompose(g.position,g.quaternion,g.scale);}
       if(n.translation)g.position.fromArray(n.translation);if(n.rotation)g.quaternion.fromArray(n.rotation);if(n.scale)g.scale.fromArray(n.scale);
       parent.add(g);
-      if(n.mesh!=null)G0.meshes[n.mesh].primitives.forEach((pm,pi)=>{let m=new J(src.geos[n.mesh][pi],src.mats[pm.material]||src.mats.fallback);m.castShadow=!0;g.add(m);});
+      if(n.mesh!=null)G0.meshes[n.mesh].primitives.forEach((pm,pi)=>{let gm=G0.materials[pm.material],gl_=/^glass/.test(gm&&gm.name||``);let m=new J(src.geos[n.mesh][pi],gl_?flyGlassMat():src.mats[pm.material]||src.mats.fallback);m.castShadow=!gl_;g.add(m);});
       for(let c of n.children||[])build(c,g);
     };
     for(let ni of G0.scenes[G0.scene||0].nodes)build(ni,car);
@@ -13667,6 +13708,9 @@ function createFlyCarModel(){
       let dc=new J(new Ao(0.22,0.3,40),ringM);dc.rotation.x=-Math.PI/2;dc.position.y=-0.03;gg.add(dc);
       wheels.push({gg,gy:gg.position.y,gl,beam,dc,ph:Math.random()*6});
     }
+    // the wings that fold out of the rear flanks in flight (see flyWing)
+    {let rb=box(wheelParts(`BL`).concat(wheelParts(`BR`))),bodyB=box(car);
+      for(let sd of [-1,1]){let w=flyWing(sd);w.root.position.set(sd*(bodyB.max.x-0.32),rb.max.y+0.05,rb.getCenter(new G()).z-0.55);body.add(w.root);wings.push(w);}}
     outer.updateMatrixWorld(!0);
     // the canopy: its glass and the frame round it (the triangles of the body that lie on the glass) become one piece,
     // hinged at its front end, that swings up to get in and out
@@ -13687,11 +13731,14 @@ function createFlyCarModel(){
   root.userData.canopyGrip=()=>canopyPivot&&canopyGrip?(canopyPivot.updateWorldMatrix(!0,!1),canopyPivot.localToWorld(canopyGrip.clone())):null;
   root.userData.setDoor=f=>{doorF=f;if(canopyPivot)canopyPivot.rotation.x=-1.0*f;};
   let bodyY=0.08;body.position.y=bodyY;
-  root.userData.update=(t,dt,speed,thrust,drive)=>{
+  root.userData.update=(t,dt,speed,thrust,drive,wing)=>{
     // driving on its wheels: no hovering, and nothing glows under the wheels (no rings, beams or glow)
     let b=drive?0:0.03*Math.sin(t*2.1);body.position.y=bodyY+b;
     for(let w of wheels){w.gg.position.y=w.gy+bodyY+b;w.gg.visible=!drive;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.visible=!drive;floorGlow.scale.setScalar(0.85+0.2*thrust);
+    // the wings fold out while it flies with someone in it, and back in on its wheels or when it is left
+    wingF+=((wing&&!drive?1:0)-wingF)*Math.min(1,(dt||0)*1.6);
+    for(let w of wings)w.set(wingF);
   };
   return root;
 }
@@ -14127,6 +14174,18 @@ function createBunkerGameplay(scene,humSys,audioFx){
   // black fade for the teleport
   function fadeEl(){if(fade)return fade;fade=document.createElement(`div`);fade.style.cssText=`position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .45s`;document.body.appendChild(fade);return fade;}
   // sound: gun shots of the guards and the gate
+  // the officers' voices over their radios (audio/cop_<lang>_<line>.mp3, made with the Piper speech synthesiser)
+  let copVoice={};
+  function copSay(line,vol=0.95){
+    let au=audioFx.getAudio&&audioFx.getAudio();if(!au||(audioFx.isMuted&&audioFx.isMuted()))return;
+    let lg=window.__lang&&window.__lang()===`de`?`de`:`en`,key=lg+`_`+line,ctx=au.ctx;
+    let play=buf=>{if(vol<0.01)return;let s=ctx.createBufferSource();s.buffer=buf;let g=ctx.createGain();g.gain.value=vol;s.connect(g);g.connect(au.out);s.start();};
+    let c=copVoice[key];
+    if(c instanceof AudioBuffer){play(c);return;}
+    if(c)return;
+    copVoice[key]=fetch(`./audio/cop_${key}.mp3`).then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>{copVoice[key]=b;}).catch(()=>{});
+  }
+  function copPreload(){for(let l of [`halt`,`hands`,`cuff`,`radio`])copSay(l,0);}
   function sfx(kind,vol){
     let au=audioFx.getAudio&&audioFx.getAudio();if(!au||(audioFx.isMuted&&audioFx.isMuted())||vol<0.01)return;
     let ctx=au.ctx,t=ctx.currentTime;
@@ -14769,7 +14828,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     // seen from its start: leaving the game during it does not bring the officers back
     try{localStorage.setItem(`rh_bkIntro_`+introUser(),`1`);}catch{}
     intro={phase:`street`,t:0,track,P,Y,A,B,bA0:Math.atan2(bz-P.z,bx-P.x),said:0,center:new G((P.x+ax)/2,P.y,(P.z+az)/2),camA:Math.atan2(rz,rx)+0.7,press:!1,prevKey:!0};
-    intro.fog=makeArrestFog(intro.center);
+    intro.fog=makeArrestFog(intro.center);copPreload();
     s.held.cam=(cam,dt,aspect)=>{
       let it=intro;if(!it||it.phase!==`street`)return;
       let a=it.camA+it.t*0.09,d=6.4-Math.min(1.6,it.t*0.22),c=it.center;
@@ -14860,6 +14919,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
       s.held.cuff=ss((t-4.7)/0.9);
       s.held.struggle=t>4.6&&t<5.6?0.6:0;
       if(cross(1.5)){humSys.banner&&humSys.banner(window.__t(`bkArrest`),3.4,!0);sfx(`alarm`,0.35);}
+      if(cross(-2.4))copSay(`halt`);
+      if(cross(0.9))copSay(`hands`);
       poseCop(A,dt,ss((t+D-3.6)/0.6),s.pos.y+1.4,null);
       // the second officer walks round behind the player
       let behind=new G(P.x+Math.sin(it.Y)*0.62,P.y,P.z+Math.cos(it.Y)*0.62);
@@ -14877,6 +14938,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
         if(k<0.99){let rest=B.pos.clone().add(new G(0,1.0,0));reach[0].lerp(rest.clone().addScaledVector(rv,0.25),1-k);reach[1].lerp(rest.clone().addScaledVector(rv,-0.25),1-k);}}
       poseCop(B,dt,0,0,reach);
       if(cross(5.6)){sfx(`click`,1);cuffs=cuffs||makeCuffs();}
+      if(cross(4.5))copSay(`cuff`);
+      if(cross(6.6))copSay(`radio`,0.8);
       if(cross(6.0))humSys.banner&&humSys.banner(window.__t(`bkCuffed`),2.4,!0);
       // slowly going black, the picture blurring a little as it goes
       if(t>6.3){let f=fadeEl(),k=ss((t-6.3)/2.1);f.style.transition=`none`;f.style.opacity=String(k);Vf.domElement.style.filter=k>0.02?`blur(${(k*5).toFixed(1)}px)`:``;}
@@ -15097,7 +15160,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       let f=document.createElement(`div`);f.style.cssText=`margin-top:8px;color:#9fb3c8;font-size:12px`;carMenu.appendChild(f);carMenu._f=f;
       // CC BY 4.0 attribution of the flying car model
       let cr=document.createElement(`div`);cr.style.cssText=`margin-top:6px;color:#6f8296;font-size:10px;line-height:1.35`;
-      cr.innerHTML=`Flying car: 3D model by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a> (logos removed), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a> · Phoenix: <a href="https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0" target="_blank" rel="noopener" style="color:#8fb8e0">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a> · Player: Quaternius, CC0`;
+      cr.innerHTML=`Flying car: 3D model by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a> (logos removed), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a> · Phoenix: <a href="https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0" target="_blank" rel="noopener" style="color:#8fb8e0">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a>`;
       carMenu.appendChild(cr);
       // CC BY 4.0 attribution of the secret truck and its figures (shown once it is in the menu)
       let cr2=document.createElement(`div`);cr2.style.cssText=cr.style.cssText;
@@ -15267,7 +15330,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     }
     // near the sky island its truck is loaded beforehand, so it can appear at once
     if(track&&track.skyIsle&&!raptorPre){let p=humOn&&s.mode===`foot`?s.pos:ep.state.pos;if(Math.hypot(p.x-track.skyIsle.cx,p.z-track.skyIsle.cz)<220&&p.y>track.skyIsle.y-60){raptorPre=!0;glbCarSource(`./models/raptor.glb`);sixSevenSource();}}
-    if(!bk){if((ep.state.flying||ep.state.flyDrive)&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,ep.state.flySpeed||0,humOn?0.15:(ep.state.flyThrust||0),!!ep.state.flyDrive);}return;}
+    if(!bk){if((ep.state.flying||ep.state.flyDrive)&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,ep.state.flySpeed||0,humOn?0.15:(ep.state.flyThrust||0),!!ep.state.flyDrive,!humOn);}return;}
     if(!guards.length&&humSys.isAssetsReady&&humSys.isAssetsReady())spawnGuards();
     let e=ep.state,tNow=performance.now()*0.001;
     trackT+=dt;
@@ -15277,7 +15340,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     else if(trackT>3&&unlocked()&&!introSeen()&&teleT<0&&!e.flying&&!s.dead&&!inside&&humSys.isAssetsReady&&humSys.isAssetsReady()&&
       ((humOn&&s.mode===`foot`&&s.grounded&&!s.ladder)||(!humOn&&s.mode===`car`&&e.speedKmh<40&&!e.airborne)))startIntro(track);
     bk.update(tNow,cam?cam.position:null,dt);
-    if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,e.flySpeed||0,humOn?0.15:(e.flyThrust||0),!!e.flyDrive);}
+    if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,e.flySpeed||0,humOn?0.15:(e.flyThrust||0),!!e.flyDrive,!humOn);}
     if(prop&&prop.visible)prop.userData.update(tNow,dt,0,0.15);
     detBanner=Math.max(0,detBanner-dt);
     let footOn=!!(humOn&&s.mode===`foot`);
@@ -18999,7 +19062,6 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
   function applySuitColor(){
     let wantRed=(suitColor===`red`);
     for(let sm of suitMeshes){
-      if(sm.shirt){sm.shirt.value.setHex(wantRed?0xc62828:0xf3f1ea);continue;}
       if(sm.blueMap){
         if(wantRed&&!sm.redMap){
           sm.redMap=sm.blueMap.__rhCrimson||(sm.blueMap.__rhCrimson=makeP2CrimsonTexture(sm.blueMap));
@@ -19540,210 +19602,6 @@ function createHumanAndRifleSystem(scene,carObj,carPhys,sparksFx,audioFx,opts={}
     g.setAttribute(`position`,new mr(restPos,3));g.setIndex(idx);g.computeVertexNormals();
     return{restPos,restNorm:new Float32Array(g.getAttribute(`normal`).array),uvs:new Float32Array(uv),colors:new Float32Array(col),joints:new Uint16Array(jt),weights:new Float32Array(wt),indices:idx};
   }
-  // ---- The player: the CC0 "Universal Animation Library" mannequin (by Quaternius), moved onto the player's skeleton ----
-  // Each of its bones is mapped to the matching joint; a vertex is carried from the mannequin's bone (head to tail) onto
-  // the player's (same head, turned onto the new direction, stretched along it to the new length), so all clips, IK and
-  // poses drive it as before. Dressed by a shader working in the bind pose (crisp hems whatever the mesh): short T-shirt,
-  // shorts with a side stripe, trainers; a face (eyes, nose, ears, brows, lips) and a flat-brim cap in blue, orange and yellow.
-  function buildPlayerBody(ual,skin,invBind){
-    let ug=ual.gltf,ua=ual.readAcc;
-    let jIdx=new Map();skin.joints.forEach((n,j)=>jIdx.set(n,j));
-    let jOf=n=>jIdx.has(n)?jIdx.get(n):jIdx.get(n-1);
-    let mp=n=>new G().setFromMatrixPosition(new Zt().copy(invBind[jOf(n)]).invert());
-    let usk=ug.skins[0],uib=ua(usk.inverseBindMatrices),uN=usk.joints.map(n=>ug.nodes[n].name||``);
-    let cv=(x,y,z)=>new G(-x*100,z*100,y*100);
-    let up={};uN.forEach((nm,k)=>{let p=new G().setFromMatrixPosition(new Zt().fromArray(uib,k*16).invert());up[nm]=cv(p.x,p.y,p.z);});
-    // mannequin bone -> [player joint, segment bone (whose head..tail carries it), mannequin tail, player tail]
-    let MAP={root:[3,`pelvis`],pelvis:[3,`pelvis`,`spine_01`,4],spine_01:[4,`spine_01`,`spine_02`,5],spine_02:[5,`spine_02`,`spine_03`,6],
-      spine_03:[6,`spine_03`,`neck_01`,7],neck_01:[7,`neck_01`,`Head`,8],Head:[8,`neck_01`]};
-    for(let[s,o]of[[`l`,0],[`r`,24]]){
-      MAP[`clavicle_`+s]=[10+o,`clavicle_`+s,`upperarm_`+s,11+o];MAP[`upperarm_`+s]=[11+o,`upperarm_`+s,`lowerarm_`+s,12+o];
-      MAP[`lowerarm_`+s]=[12+o,`lowerarm_`+s,`hand_`+s,13+o];MAP[`hand_`+s]=[13+o,`hand_`+s,`middle_01_`+s,22+o];
-      for(let[f,b]of[[`thumb`,14],[`index`,18],[`middle`,22],[`ring`,26],[`pinky`,30]]){
-        MAP[f+`_01_`+s]=[b+o,f+`_01_`+s,f+`_02_`+s,b+1+o];MAP[f+`_02_`+s]=[b+1+o,f+`_02_`+s,f+`_03_`+s,b+2+o];
-        MAP[f+`_03_`+s]=[b+2+o,f+`_02_`+s];MAP[f+`_04_leaf_`+s]=[b+2+o,f+`_02_`+s];}
-    }
-    for(let[s,o]of[[`l`,0],[`r`,5]]){
-      MAP[`thigh_`+s]=[58+o,`thigh_`+s,`calf_`+s,59+o];MAP[`calf_`+s]=[59+o,`calf_`+s,`foot_`+s,60+o];
-      MAP[`foot_`+s]=[60+o,`foot_`+s,`ball_`+s,61+o];MAP[`ball_`+s]=[61+o,`foot_`+s];MAP[`ball_leaf_`+s]=[61+o,`foot_`+s];}
-    // each mannequin joint is moved onto its player joint; a vertex moves with its bones, each bone's move blended from
-    // its head to its tail along it (so a longer or shorter bone stretches its part of the body evenly, nothing turns)
-    let D={};for(let nm in MAP)D[nm]=mp(MAP[nm][0]).sub(up[nm]);
-    // the player's hip joint sits higher than the mannequin's pelvis: the pelvis follows the hip sockets, the shoulder
-    // girdle the shoulders, the head sits 3 cm higher on its joint (a neck of normal length)
-    let hipD=D.thigh_l.clone().add(D.thigh_r).multiplyScalar(0.5);hipD.x=0;D.pelvis=hipD.clone();D.root=hipD.clone();
-    D.Head.z+=3;D.clavicle_l=D.upperarm_l.clone();D.clavicle_r=D.upperarm_r.clone();
-    let TAIL={pelvis:`spine_01`,spine_01:`spine_02`,spine_02:`spine_03`,spine_03:`neck_01`,neck_01:`Head`};
-    for(let s of[`l`,`r`]){
-      Object.assign(TAIL,{[`clavicle_`+s]:`upperarm_`+s,[`upperarm_`+s]:`lowerarm_`+s,[`lowerarm_`+s]:`hand_`+s,[`hand_`+s]:`middle_01_`+s,[`thigh_`+s]:`calf_`+s,[`calf_`+s]:`foot_`+s,[`foot_`+s]:`ball_`+s});
-      for(let f of[`thumb`,`index`,`middle`,`ring`,`pinky`]){TAIL[f+`_01_`+s]=f+`_02_`+s;TAIL[f+`_02_`+s]=f+`_03_`+s;}}
-    let tv=new G(),tq=new G();
-    let dispOf=(nm,v,out)=>{let t=TAIL[nm];if(!t)return out.copy(D[nm]);tq.copy(up[t]).sub(up[nm]);let k=Et.clamp(tv.copy(v).sub(up[nm]).dot(tq)/tq.lengthSq(),0,1);return out.copy(D[nm]).lerp(D[t],k);};
-    let pos=[],nrm=[],uv=[],col=[],cloth=[],jt=[],wt=[],idx=[],isHead=[];
-    let pushW=w=>{let e=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4),s=e.reduce((a,b)=>a+b[1],0)||1;for(let k=0;k<4;k++){jt.push(e[k]?+e[k][0]:0);wt.push(e[k]?e[k][1]/s:0);}};
-    let mesh=ug.meshes[0],o1=new G(),acc=new G();
-    for(let pr of mesh.primitives){
-      let P=ua(pr.attributes.POSITION),N=ua(pr.attributes.NORMAL),T=ua(pr.attributes.TEXCOORD_0),JJ=ua(pr.attributes.JOINTS_0),WW=ua(pr.attributes.WEIGHTS_0),I=ua(pr.indices);
-      let base=pos.length/3,n=P.length/3;
-      for(let i=0;i<n;i++){
-        let v=cv(P[i*3],P[i*3+1],P[i*3+2]),nn=new G(-N[i*3],N[i*3+2],N[i*3+1]);
-        {let bw=0,bn=``;for(let k=0;k<4;k++)if(WW[i*4+k]>bw){bw=WW[i*4+k];bn=uN[JJ[i*4+k]];}isHead.push(bn===`Head`);}
-        acc.set(0,0,0);let w={},sw=0;
-        for(let k=0;k<4;k++){let ww=WW[i*4+k];if(ww<1e-4)continue;let nm=uN[JJ[i*4+k]],m=MAP[nm];if(!m)continue;
-          dispOf(nm,v,o1);acc.addScaledVector(o1,ww);sw+=ww;
-          let jj=jOf(m[0]);w[jj]=(w[jj]||0)+ww;}
-        acc.multiplyScalar(1/(sw||1)).add(v);
-        pos.push(acc.x,acc.y,acc.z);nrm.push(nn.x,nn.y,nn.z);uv.push(T[i*2],T[i*2+1]);col.push(1,1,1);cloth.push(1);pushW(w);
-      }
-      for(let k=0;k<I.length;k++)idx.push(I[k]+base);
-    }
-    let bodyN=pos.length/3;
-    // landmarks (bind pose, cm; +Y forward, +Z up, the player's left at -X)
-    let hips=mp(3),neck=mp(7),head=mp(8),arm=mp(11),fore=mp(12),knee=mp(59),foot=mp(60);
-    let hv=[];for(let i=0;i<bodyN;i++)if(isHead[i])hv.push(i);
-    let hMin=new G(1e9,1e9,1e9),hMax=new G(-1e9,-1e9,-1e9);for(let i of hv){hMin.min(tv.set(pos[i*3],pos[i*3+1],pos[i*3+2]));hMax.max(tv);}
-    let H=hMax.z-hMin.z,hcY=(hMin.y+hMax.y)/2;
-    // the face's surface (the head is low-poly: the front-most vertex of the front half near that height and side)
-    let faceY=(x,z,r=3)=>{let b=-1e9;for(let i of hv){if(pos[i*3+1]>hcY&&Math.abs(pos[i*3]-x)<r&&Math.abs(pos[i*3+2]-z)<r&&pos[i*3+1]>b)b=pos[i*3+1];}return b>-1e8?b:hMax.y;};
-    let K={W:hips.z-0.5,HEM:knee.z+8.5,SLV:Math.abs(arm.x)+0.46*Math.abs(fore.x-arm.x),ANK:foot.z+1.5,NECK:neck.z-0.5,
-      EYE:hMin.z+H*0.5,BROW:hMin.z+H*0.59,MOUTH:hMin.z+H*0.2,NOSE:hMin.z+H*0.33,CAP:hMin.z+H*0.7,HCY:hcY,FY:hMax.y};
-    // clothes stand a little off the skin (cuffs a little more)
-    for(let i=0;i<bodyN;i++){
-      let x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2],ax=Math.abs(x),off=0;
-      if(z>K.W&&z<K.NECK+3&&(ax<17.5||ax<K.SLV))off=0.45+(ax>17.5?0.5*Et.smoothstep(ax,K.SLV-4,K.SLV):0);
-      if(z<=K.W&&z>K.HEM&&ax<30)off=0.55+0.7*Et.smoothstep(-z,-(K.HEM+10),-K.HEM);
-      if(z<K.ANK)off=0.35;
-      pos[i*3]+=nrm[i*3]*off;pos[i*3+1]+=nrm[i*3+1]*off;pos[i*3+2]+=nrm[i*3+2]*off;
-    }
-    // extra pieces, all carried by the head joint
-    let HJ=jOf(8);
-    let addPart=(geo,mat4,colorFn)=>{
-      geo=geo.toNonIndexed?geo:geo;geo.applyMatrix4(mat4);geo.computeVertexNormals&&!geo.getAttribute(`normal`)&&geo.computeVertexNormals();
-      let p=geo.getAttribute(`position`),n=geo.getAttribute(`normal`),u=geo.getAttribute(`uv`),ix=geo.getIndex(),base=pos.length/3;
-      for(let i=0;i<p.count;i++){let px=p.getX(i),py=p.getY(i),pz=p.getZ(i),c=colorFn(px,py,pz,n.getX(i),n.getY(i),n.getZ(i));
-        pos.push(px,py,pz);nrm.push(n.getX(i),n.getY(i),n.getZ(i));uv.push(u?u.getX(i):0,u?u.getY(i):0);col.push(c.r,c.g,c.b);cloth.push(0);pushW({[HJ]:1});}
-      if(ix)for(let k=0;k<ix.count;k++)idx.push(ix.getX(k)+base);else for(let k=0;k<p.count;k++)idx.push(k+base);
-    };
-    let M=(x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0)=>new Zt().compose(new G(x,y,z),new Dt().setFromEuler(new cn(rx,ry,rz)),new G(sx,sy,sz));
-    let C=h=>new Mn(h),SKIN=0xd9a07c;
-    // eyes: white ball, iris and pupil by direction, looking straight ahead (+Y)
-    for(let sd of[-1,1]){
-      let ex=sd*3.05,fy=faceY(ex,K.EYE);
-      addPart(new No(1.15,18,14),M(ex,fy-0.8,K.EYE),(x,y,z,nx,ny,nz)=>ny>0.95?C(0x0c0c0c):ny>0.8?C(0x6b4423).lerp(C(0x3a2412),(0.95-ny)*6):C(0xf4f1ec));
-      // upper lid (skin) over the top of the ball
-      addPart(new No(1.24,16,8,0,Math.PI*2,0,Math.PI*0.38),M(ex,fy-0.8,K.EYE,1.08,1,1,0.3,0,0),()=>C(SKIN).multiplyScalar(0.9));
-      // ear
-      let ey=hcY-1.5;addPart(new No(1,14,10),M(sd*(hMax.x+0.3),ey,K.EYE-2.2,0.85,1.7,2.9,0,0,sd*0.3),()=>C(SKIN).multiplyScalar(0.93));
-    }
-    // nose: a soft wedge down the middle of the face
-    {let fy=faceY(0,K.NOSE+1.5);addPart(new No(1,16,12),M(0,fy-0.35,K.NOSE+1.6,0.8,0.95,2.1,-0.38,0,0),()=>C(SKIN).multiplyScalar(0.97));
-     addPart(new No(1,12,10),M(0,fy+0.35,K.NOSE,1.05,0.75,0.7),()=>C(SKIN).multiplyScalar(0.95));}
-    // flat-brim cap: six-panel crown in blue, orange brim with yellow dots and yellow underside, yellow button and eyelets
-    let capBase=K.CAP,crownH=hMax.z+1.2-capBase,cax=(hMax.x-hMin.x)/2+0.85,cay=(hMax.y-hMin.y)/2+0.85;
-    {
-      let crown=new No(1,36,18,0,Math.PI*2,0,Math.PI/2);
-      crown.rotateX(Math.PI/2);
-      addPart(crown,M(0,hcY,capBase-1.6,cax,cay,crownH+1.6,-0.08,0,0),(x,y,z,nx,ny,nz)=>{
-        let a=Math.atan2(x,y-hcY),pa=((a/(Math.PI/3))%1+1)%1,top=z>hMax.z-0.6;
-        if(!top&&(pa<0.03||pa>0.97))return C(0x123c7a);
-        let ez=hMax.z-3.0,ea=((a+Math.PI/6)/(Math.PI/3)%1+1)%1;if(Math.abs(z-ez)<0.45&&Math.abs(ea-0.5)<0.05)return C(0xffc52e);
-        if(z<capBase+0.9)return C(0xffc52e);
-        return C(0x1f7fd6);});
-      addPart(new No(0.9,10,6),M(0,hcY,hMax.z+1.15,1,1,0.55),()=>C(0xffc52e));
-      // brim: a flat shell from the crown's front out 7.5 cm, slightly cupped
-      let bg=new Or(),bp=[],bi=[],NA=24,NR=6,L=7.6,y0=capBase-0.9,th=0.55,dot=(x,y)=>{let gx=Math.round(x/1.8)*1.8,gy=Math.round(y/1.8)*1.8;return Math.hypot(x-gx,y-gy)<0.55;};
-      // a flat brim over the front only: rounded at its corners, about as wide as the head
-      let brimPt=(f,r)=>{let a=(f-0.5)*Math.PI*0.66,ix=Math.sin(a)*cax*0.99,iy=hcY+Math.cos(a)*cay*0.99,ca=Math.cos(a*1.5),ex=Math.sin(a)*cax*(1.0+0.12*ca),ey=hcY+cay+L*(0.35+0.65*Math.pow(Math.max(0,ca),0.5));return[ix+(ex-ix)*r,iy+(ey-iy)*r];};
-      let cols=[];
-      for(let side=0;side<2;side++)for(let i=0;i<=NA;i++)for(let k=0;k<=NR;k++){let[x,y]=brimPt(i/NA,k/NR),z=y0+(side?th:0)-0.25*Math.pow(Math.abs(i/NA-0.5)*2,2);bp.push(x,y,z);}
-      let S=(NA+1)*(NR+1),vi=(s,i,k)=>s*S+i*(NR+1)+k;
-      for(let i=0;i<NA;i++)for(let k=0;k<NR;k++){bi.push(vi(1,i,k),vi(1,i+1,k),vi(1,i,k+1),vi(1,i+1,k),vi(1,i+1,k+1),vi(1,i,k+1));bi.push(vi(0,i,k),vi(0,i,k+1),vi(0,i+1,k),vi(0,i+1,k),vi(0,i,k+1),vi(0,i+1,k+1));}
-      for(let i=0;i<NA;i++){bi.push(vi(0,i,NR),vi(1,i,NR),vi(0,i+1,NR),vi(0,i+1,NR),vi(1,i,NR),vi(1,i+1,NR));}
-      bg.setAttribute(`position`,new mr(new Float32Array(bp),3));bg.setIndex(bi);bg.computeVertexNormals();
-      addPart(bg,new Zt(),(x,y,z,nx,ny,nz)=>z>y0+th*0.5?(dot(x,y)?C(0xffc52e):C(0xf07a1a)):C(0xffc52e));
-    }
-    // a short strand of hair showing under the cap at the sides and back is painted by the shader
-    let restPos=new Float32Array(pos),g=new Or();
-    return{restPos,restNorm:new Float32Array(nrm),uvs:new Float32Array(uv),colors:new Float32Array(col),cloth:new Float32Array(cloth),joints:new Uint16Array(jt),weights:new Float32Array(wt),indices:idx,K,
-      // smooth the normals of the extra pieces only (the body keeps the mannequin's)
-    };
-  }
-  // The player's material: skin and clothes painted in the bind pose (vRest), the extra pieces by vertex colour
-  function playerBodyMaterial(K){
-    let mat=new Z({vertexColors:!0,roughness:0.62,metalness:0});
-    let uShirt={value:new Mn(0xf3f1ea)},uTrim={value:new Mn(0x1f7fd6)};
-    mat.userData.shirt=uShirt;mat.userData.trim=uTrim;
-    let f=v=>(+v).toFixed(3);
-    mat.onBeforeCompile=sh=>{
-      sh.uniforms.uShirt=uShirt;sh.uniforms.uTrim=uTrim;
-      sh.vertexShader=sh.vertexShader.replace(`#include <common>`,`attribute vec3 rest;attribute float cloth;varying vec3 vRest;varying float vCloth;
-#include <common>`).replace(`#include <begin_vertex>`,`#include <begin_vertex>
-vRest=rest;vCloth=cloth;`);
-      sh.fragmentShader=sh.fragmentShader.replace(`#include <common>`,`#include <common>
-varying vec3 vRest;varying float vCloth;uniform vec3 uShirt;uniform vec3 uTrim;
-float ph(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
-float pn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
- return mix(mix(mix(ph(i),ph(i+vec3(1,0,0)),f.x),mix(ph(i+vec3(0,1,0)),ph(i+vec3(1,1,0)),f.x),f.y),mix(mix(ph(i+vec3(0,0,1)),ph(i+vec3(1,0,1)),f.x),mix(ph(i+vec3(0,1,1)),ph(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
-      .replace(`#include <color_fragment>`,`#include <color_fragment>
-if(vCloth>0.5){
- vec3 r=vRest;float ax=abs(r.x);
- float sn=pn(r*1.7)*0.5+pn(r*5.3)*0.3+pn(r*0.45)*0.2;
- vec3 c=vec3(0.7012,0.3581,0.2045)*(0.94+0.1*sn);
- // a little warmer on cheeks, nose, knuckles and knees
- c=mix(c,vec3(0.7176,0.2176,0.1483),0.18*smoothstep(0.55,0.8,pn(r*0.6+3.0)));
- float rough=0.55;
- float W=${f(K.W)},HEM=${f(K.HEM)},SLV=${f(K.SLV)},ANK=${f(K.ANK)},NECK=${f(K.NECK)};
- float HCY=${f(K.HCY)};
- bool torso=ax<17.5&&r.z>W&&r.z<NECK+6.0&&r.z>W;
- float collar=r.y>HCY-1.0?NECK-3.4+ax*ax*0.07:NECK+0.6+ax*ax*0.03;
- bool shirt=(torso&&r.z<collar)||(ax>=17.5&&ax<SLV&&r.z>120.0);
- if(shirt){
-  float weave=0.93+0.07*pn(r*4.0);
-  c=uShirt*weave;rough=0.85;
-  // ribbed collar and sleeve cuffs in the trim colour, a stitched hem at the waist
-  if((torso&&r.z>collar-1.3)||(ax>=17.5&&ax>SLV-1.4))c=uTrim*weave;
-  if(r.z<W+1.2&&ax<17.5)c*=0.82;
- }
- if(r.z<=W&&r.z>HEM&&ax<30.0){
-  float lc=ax-9.8;
-  c=vec3(0.0078,0.0358,0.1899)*(0.9+0.12*pn(r*3.0));rough=0.9;
-  if(lc>5.0&&abs(r.y)<1.6)c=vec3(0.9141,0.1989,0.0063);
-  if(lc>5.0&&abs(r.y)<0.5)c=vec3(1.0000,0.5627,0.0230);
-  if(r.z>W-2.6)c*=0.78;
-  if(r.z<HEM+1.1)c*=0.85;
- }
- if(r.z<ANK){
-  c=vec3(0.8933,0.8933,0.8524);rough=0.7;
-  if(r.z<2.4)c=vec3(0.9141,0.1989,0.0063);
-  if(r.z>ANK-1.6)c=vec3(0.0094,0.1483,0.6462);
-  if(r.z>3.5&&r.z<ANK-2.5&&abs(r.y-2.0)<1.2&&ax>11.5)c=vec3(1.0000,0.5627,0.0230);
- }
- // the face: brows, lips, a little colour; hair under the cap at the sides and back
- float EYE=${f(K.EYE)},BROW=${f(K.BROW)},MOUTH=${f(K.MOUTH)},CAP=${f(K.CAP)};
- if(r.z>NECK+3.0){
-  bool front=r.y>HCY+5.5;
-  float bz=BROW+0.55*sin(clamp((ax-1.2)/4.2,0.0,1.0)*3.1416)-0.25*clamp((ax-1.2)/4.2,0.0,1.0);
-  if(front&&ax>1.2&&ax<5.6&&abs(r.z-bz)<0.42+0.15*(1.0-ax/5.6))c=vec3(0.0290,0.0112,0.0039);
-  float lw=2.35;
-  if(front&&ax<lw){float k=1.0-pow(ax/lw,2.0);
-   if(r.z>MOUTH&&r.z<MOUTH+0.62*k)c=mix(c,vec3(0.4854,0.1056,0.0872),0.85);
-   if(r.z<MOUTH&&r.z>MOUTH-0.85*k)c=mix(c,vec3(0.5468,0.1332,0.1122),0.85);
-   if(abs(r.z-MOUTH)<0.09)c=vec3(0.0993,0.0154,0.0112);}
-  if(front&&ax>3.0&&ax<6.0&&r.z>MOUTH+1.5&&r.z<EYE-1.5)c=mix(c,vec3(0.7549,0.2373,0.1726),0.15);
-  // short hair under the cap: over the back and the sides behind the ears, down to the nape; small sideburns
-  float hairLow=r.y<HCY-6.0?CAP-10.0:CAP-5.5;
-  bool hair=(r.z>hairLow&&r.y<HCY-1.0)||(ax>7.0&&r.y<HCY+2.2&&r.z>EYE-0.8);
-  if(hair&&r.z<CAP+3.0){c=vec3(0.0284,0.0144,0.0058)*(0.8+0.4*pn(r*vec3(3.0,3.0,0.8)));rough=0.8;}
- }
- diffuseColor.rgb=c;
- vRough=rough;
-}`).replace(`#include <roughnessmap_fragment>`,`#include <roughnessmap_fragment>
-if(vCloth>0.5)roughnessFactor=vRough;`).replace(`void main() {`,`float vRough=0.6;
-void main() {`);
-    };
-    mat.customProgramCacheKey=()=>`playerBody`;
-    return mat;
-  }
   let zombieGrimeTex=null;
   function zombieGrime(){
     if(zombieGrimeTex)return zombieGrimeTex;
@@ -19767,20 +19625,7 @@ void main() {`);
 
     // Build ALL skinned meshes in GLB (Mesh 0 = WRC Rally Suit & FIA Helmet, Mesh 1 = Glossy Reflective Visor!)
     let skinnedParts=[];
-    if(opts&&opts.player){
-      let sk=gltf.skins[0],ibmRaw=readAcc(sk.inverseBindMatrices),invBind=[];
-      for(let j=0;j<sk.joints.length;j++)invBind.push(new Zt().fromArray(ibmRaw,j*16));
-      let bd=buildPlayerBody(opts.player,sk,invBind);
-      let dynPos=new Float32Array(bd.restPos),dynNorm=new Float32Array(bd.restNorm),geo=new Or();
-      let posAttr=new mr(dynPos,3);posAttr.setUsage(Be);let normAttr=new mr(dynNorm,3);normAttr.setUsage(Be);
-      geo.setAttribute(`position`,posAttr);geo.setAttribute(`normal`,normAttr);geo.setAttribute(`uv`,new mr(bd.uvs,2));geo.setAttribute(`color`,new mr(bd.colors,3));
-      geo.setAttribute(`rest`,new mr(bd.restPos,3));geo.setAttribute(`cloth`,new mr(bd.cloth,1));geo.setIndex(bd.indices);
-      let mat=playerBodyMaterial(bd.K);suitMeshes.push({mat,shirt:mat.userData.shirt});
-      let mesh=new J(geo,mat);mesh.castShadow=!0;mesh.receiveShadow=!0;mesh.frustumCulled=!1;
-      alignGrp.add(mesh);
-      skinnedParts.push({name:`playerBody`,isVisor:!1,mesh,geo,posAttr,normAttr,restPos:bd.restPos,restNorm:bd.restNorm,joints:bd.joints,weights:bd.weights,vCount:bd.restPos.length/3,skinJoints:sk.joints,invBind,jointMats:sk.joints.map(()=>new Zt)});
-    }
-    else if(opts&&opts.zombie){
+    if(opts&&opts.zombie){
       let sk=gltf.skins[0],ibmRaw=readAcc(sk.inverseBindMatrices),invBind=[];
       for(let j=0;j<sk.joints.length;j++)invBind.push(new Zt().fromArray(ibmRaw,j*16));
       let bd=buildZombieBody(sk,invBind,opts.seed,!!opts.police);
@@ -20231,9 +20076,9 @@ void main() {`);
   }
 
   // Kick off background async loading of both real 3D GLB assets immediately at startup!
-  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/ksr29_rifle.glb`),loadGlbBinary(`./models/player_body.glb`)])
-    .then(([drvParsed,rifParsed,bodyParsed])=>{
-      drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed,null,{player:bodyParsed});
+  Promise.all([loadGlbBinary(`./models/rally_driver.glb`),loadGlbBinary(`./models/ksr29_rifle.glb`)])
+    .then(([drvParsed,rifParsed])=>{
+      drvParsedRef=drvParsed;driverRig=initDriverFromGlb(drvParsed);
       applySuitColor();
       rifleModel3P=buildKsrRifleInstance(rifParsed);
       rifleModel1P=buildKsrRifleInstance(rifParsed);
@@ -21064,10 +20909,11 @@ void main() {`);
       st.cockpit=!isP2&&!!driverRig&&!!cam&&getMyCamState().view!==`first`&&!!(window.__flySeat&&window.__flySeat(carPhys.state));
       root.visible=st.cockpit;
       if(st.cockpit){
-        let cr=carObj.root;cr.updateWorldMatrix(!0,!1);
-        let q=cr.getWorldQuaternion(new Dt());
-        // the seat of getting in (getCarDoorSpot, raised as there), carried with the car's tilt
-        root.position.copy(carPhys.state.pos).add(new G(0,-0.11,0.05).applyQuaternion(q));root.quaternion.copy(q);
+        // placed as the car's body is (turned about a point 0.68 m over the car's origin while it flies, as in a loop),
+        // so the figure stays in its seat whichever way up the car is
+        let cs=carPhys.state,q=cs.useQuat?cs.airQuat.clone():new Dt().setFromEuler(new cn(cs.pitch,cs.heading,cs.roll,`YXZ`));
+        let rp=cs.pos.clone();if(cs.useQuat)rp.add(new G(0,0.68,0)).sub(new G(0,0.68,0).applyQuaternion(q));
+        root.position.copy(rp).add(new G(0,-0.11,0.05).applyQuaternion(q));root.quaternion.copy(q);
         if(slingMesh)slingMesh.visible=!1;rifleDrawPivot.visible=!1;
         st.idleT=(st.idleT||0)+dt;
         let limbs=[[11,12,13,new G(-0.19,0.82,-0.4),new G(-0.7,1.0,0.1),1],[35,36,37,new G(0.19,0.82,-0.4),new G(0.7,1.0,0.1),1]];
@@ -21179,7 +21025,8 @@ void main() {`);
         st.moveBlend=0;st.runBlend=0;
         let limbs=[],hand=(L,w,tgt,pole)=>{if(w>0.01)limbs.push(L?[11,12,13,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]:[35,36,37,tgt.clone().sub(st.pos).applyAxisAngle(UPv,-st.bodyYaw),pole,w]);};
         // turned the whole way: facing the car, round with the back to it (to sit on its side), then the legs swung in
-        let sill=at(-1.0,0.02,0.6),turn=0,rimW=0;
+        // the body's side top is about 1.05 m up at 0.9 m out: sat on it there (hips 0.7 m over the root in this pose)
+        let sill=at(-0.84,0.02,0.45),turn=0,rimW=0;
         if(u<0.26){
           let f=ss(u/0.26),dxW=stand.x-st.enterStartPos.x,dzW=stand.z-st.enterStartPos.z,walkDist=Math.hypot(dxW,dzW);
           st.pos.lerpVectors(st.enterStartPos,stand,f);
@@ -21188,19 +21035,19 @@ void main() {`);
           st.moveBlend=walkDist>0.2?0.82*(1-ss((f-0.8)/0.2)):0.2;st.walkPhase+=dt*1.25;
         }else if(u<0.4){
           st.pos.copy(stand);st.bodyYaw=lerpAng(st.bodyYaw,face,Math.min(1,dt*10));
-          hand(!1,bell(0.27,0.4),at(-0.72,-0.3,0.9),new G(0.5,0.9,0.3));
+          hand(!1,bell(0.27,0.4),at(-0.9,-0.3,1.06),new G(0.5,0.9,0.3));
         }else if(u<0.54){
           // round, a step back and down onto the side of the car
           // turning on the spot in small steps, then sitting back onto the edge of the side
           let f=ss((u-0.4)/0.14);turn=Math.PI*ss((u-0.4)/0.1);
           st.pos.lerpVectors(stand,sill,ss((u-0.46)/0.08));sitBlend=ss((u-0.46)/0.08);duckBlend=0.3*Math.sin(f*Math.PI);
-          st.bodyYaw=face-turn;rimW=win(0.47,0.53);
+          st.bodyYaw=face-turn;rimW=win(0.45,0.5);
         }else if(u<0.72){
           // the legs swung in over the side, sliding across and down into the seat
-          let f=ss((u-0.54)/0.18);turn=Math.PI+Math.PI/2*f;
-          // lifted first so the legs clear the side, then across and down
-          st.pos.lerpVectors(sill,seat,ss((f-0.3)/0.7));st.pos.y+=Math.sin(Math.min(1,f*1.3)*Math.PI)*0.12;sitBlend=1;duckBlend=0.25*Math.sin(f*Math.PI);
-          legsOut=ss((f-0.45)/0.55);
+          // still sat on the edge, turned to the front with the legs lifted over it, then slid across and down
+          let f=ss((u-0.54)/0.18);turn=Math.PI+Math.PI/2*ss(f/0.55);
+          st.pos.lerpVectors(sill,seat,ss((f-0.5)/0.5));st.pos.y+=Math.sin(Math.min(1,f/0.55)*Math.PI)*0.1;sitBlend=1;duckBlend=0.25*Math.sin(f*Math.PI);
+          legsOut=ss(f/0.5);
           st.bodyYaw=face-turn;rimW=1-win(0.62,0.71);
         }else if(u<0.82){
           st.pos.copy(seat);st.bodyYaw=h;sitBlend=1;legsOut=1;duckBlend=0.3*win(0.72,0.8);
@@ -21213,8 +21060,8 @@ void main() {`);
           hand(!0,1-win(0.97,1),gp||at(-0.26,-0.12,1.12+0.42*doorF),new G(-0.7,1.0,0.1));
         }
         // seated on the side the hands lean on its edge beside the hips (right hand towards the front)
-        hand(!1,rimW,at(-0.86,0.32,0.9),new G(0.5,1.0,0.5));
-        hand(!0,rimW,at(-0.86,-0.28,0.9),new G(-0.5,1.0,0.5));
+        hand(!1,rimW,at(-0.86,0.34,1.07),new G(0.5,1.0,0.5));
+        hand(!0,rimW,at(-0.86,-0.3,1.07),new G(-0.5,1.0,0.5));
         if(limbs.length)curPose={limbs};
       }else{
       let doorF=u<0.32?0:(u<0.54?ss((u-0.32)/0.22):(u<0.82?1:1-ss(Et.clamp((u-0.82)/0.16,0,1))));
@@ -22399,6 +22246,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
     else if((navigator.language||``).toLowerCase().startsWith(`de`))lang=`de`;
   }catch{}
   window.__t=k=>(DICT[lang]&&DICT[lang][k])||DICT.en[k]||k;
+  window.__lang=()=>lang;
   window.__nextTrackLabel=id=>window.__t(`next_`+id)||Um[id]||window.__t(`otherTrack`);
   function applyLang(l){
     lang=l===`de`?`de`:`en`;
