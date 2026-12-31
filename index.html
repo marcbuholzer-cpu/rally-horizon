@@ -13709,13 +13709,39 @@ function flyWing(sd){
     fin.scale.y=Math.max(0.01,Math.min(1,(e-0.55)/0.45));
   }};
 }
+// a jet flame under a wheel of the flying car: an outer blue cone and a white-blue core, both bright at the top and fading
+// out downwards, with streaks running down them; step() makes them flicker in length and width and turn
+let _flyFlameTex=null;
+function flyFlame(){
+  if(!_flyFlameTex){
+    let cv=document.createElement(`canvas`);cv.width=64;cv.height=128;let x=cv.getContext(`2d`);
+    x.fillStyle=`#000`;x.fillRect(0,0,64,128);
+    for(let i=0;i<70;i++){let px=Math.random()*64,py=Math.random()*128,w=1+Math.random()*4,h=14+Math.random()*40,v=110+Math.random()*145|0;
+      let g=x.createLinearGradient(0,py,0,py+h);g.addColorStop(0,`rgba(${v},${v},${v},0)`);g.addColorStop(0.5,`rgba(${v},${v},${v},1)`);g.addColorStop(1,`rgba(${v},${v},${v},0)`);
+      x.fillStyle=g;for(let o of [-64,0,64])for(let q of [-128,0,128])x.fillRect(px-w/2+o,py+q,w,h);}
+    let t=new ra(cv);t.wrapS=1000;t.wrapT=1000;_flyFlameTex=t;
+  }
+  // a cone hanging down from y=0 to y=-1, its colour fading to black (nothing, added on) at the bottom
+  let cone=(r0,r1)=>{let g=new X(r0,r1,1,20,8,!0);g.translate(0,-0.5,0);let pa=g.attributes.position,c=[];
+    for(let i=0;i<pa.count;i++){let f=Math.pow(1+pa.getY(i),1.6);c.push(f,f,f);}g.setAttribute(`color`,new mr(new Float32Array(c),3));return g;};
+  let mk=col=>{let t=_flyFlameTex.clone();t.needsUpdate=!0;return new oi({color:col,map:t,vertexColors:!0,transparent:!0,blending:2,depthWrite:!1,side:2});};
+  let root=new K,outer=new J(cone(0.21,0.05),mk(0x3f9dff)),core=new J(cone(0.11,0.015),mk(0xd8f0ff));
+  outer.renderOrder=core.renderOrder=3;root.add(outer);root.add(core);
+  return{root,step(t,dt,thrust,ph){
+    let L=(0.42+0.55*thrust)*(0.86+0.1*Math.sin(t*29+ph)+0.07*Math.sin(t*47.3+ph*2.3)+0.05*Math.sin(t*11.7+ph));
+    let wd=1+0.07*Math.sin(t*23+ph*1.7)+0.04*Math.sin(t*41+ph);
+    outer.scale.set(wd,L,wd);core.scale.set(2-wd,L*0.72,2-wd);
+    outer.material.map.offset.set(ph*0.1,t*2.6);core.material.map.offset.set(ph*0.3,t*3.4);
+    outer.material.opacity=0.75+0.2*Math.sin(t*37+ph);
+    root.rotation.y+=dt*2.5;
+  }};
+}
 function createFlyCarModel(){
   // the flying car: "2013 Lamborghini Egoista Concept" by Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0, used unchanged with its
   // own paint and materials (models/flycar.glb); scaled to 4.6 m, it hovers with a blue glow under each wheel
   let root=new K,body=new K;root.add(body);
   let glowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,`rgba(140,210,255,0.95)`);gr.addColorStop(0.4,`rgba(60,150,255,0.5)`);gr.addColorStop(1,`rgba(20,80,255,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);let t=new ra(c);t.colorSpace=Fe;return t;})();
   let glowM=new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2});
-  let beamM=new oi({color:0x6fc0ff,transparent:!0,opacity:0.07,blending:2,depthWrite:!1,side:2});
   let ringM=new oi({color:0x5fb8ff,transparent:!0,opacity:0.95,blending:2,depthWrite:!1});
   let wheels=[],wings=[],wingF=0,folds={},foldU=0;
   let strutM=new Z({color:0x3a3f46,metalness:0.8,roughness:0.3,envMap:bkGlossEnv(),envMapIntensity:1}),pistM=new Z({color:0xd8dde2,metalness:1,roughness:0.12,envMap:bkGlossEnv(),envMapIntensity:1.3});
@@ -13749,9 +13775,9 @@ function createFlyCarModel(){
       let tb=box(parts),c=tb.getCenter(new G());
       let gg=new K;gg.position.set(c.x,tb.min.y,c.z);root.add(gg);
       let gl=new J(new ko(1.0,1.0),glowM);gl.rotation.x=-Math.PI/2;gl.position.y=0.02;gg.add(gl);
-      let beam=new J(new X(0.24,0.3,0.4,24,1,!0),beamM);beam.position.y=-0.2;gg.add(beam);
+      let fl=flyFlame();fl.root.position.y=-0.01;gg.add(fl.root);
       let dc=new J(new Ao(0.22,0.3,40),ringM);dc.rotation.x=-Math.PI/2;dc.position.y=-0.03;gg.add(dc);
-      wheels.push({k,gg,gx:gg.position.x,gy:gg.position.y,gl,beam,dc,ph:Math.random()*6});
+      wheels.push({k,gg,gx:gg.position.x,gy:gg.position.y,gl,fl,dc,ph:Math.random()*6});
     }
     // the wings that fold out of the rear flanks in flight (see flyWing)
     {let rb=box(wheelParts(`BL`).concat(wheelParts(`BR`))),bodyB=box(car);
@@ -13784,7 +13810,12 @@ function createFlyCarModel(){
       let st=[];for(let dz of [-0.11,0.11]){
         let rod=new J(new X(0.028,0.028,1,10),strutM),pis=new J(new X(0.016,0.016,1,8),pistM);
         rod.visible=pis.visible=!1;body.add(rod);body.add(pis);st.push({rod,pis,dz});}
-      folds[k]={pv,base:c.clone(),sd,r:sz.y/2,w:sz.x/2,st};
+      // the tyre's own centre and size in the joint's space (to put the jet under it however far it has turned)
+      let inv=new src.M4().copy(pv.matrixWorld).invert(),tmn=new G(1e9,1e9,1e9),tmx=new G(-1e9,-1e9,-1e9),v=new G();
+      pv.traverse(o=>{if(!o.isMesh||!/tire/.test(o.parent&&o.parent.name||``))return;let mm=new src.M4().multiplyMatrices(inv,o.matrixWorld),pa=o.geometry.attributes.position;
+        for(let i=0;i<pa.count;i++){v.fromBufferAttribute(pa,i).applyMatrix4(mm);tmn.min(v);tmx.max(v);}});
+      let tc=tmn.x<1e8?tmn.clone().add(tmx).multiplyScalar(0.5):new G(),tr=tmn.x<1e8?(tmx.y-tmn.y)/2:sz.y/2,tw=tmn.x<1e8?(tmx.x-tmn.x)/2:sz.x/4;
+      folds[k]={pv,base:c.clone(),sd,r:sz.y/2,w:sz.x/2,st,tc,tr,tw};
     }
   }).catch(e=>console.warn(`flying car model`,e));
   let canopyPivot=null,doorF=0,canopyGrip=null;
@@ -13805,8 +13836,11 @@ function createFlyCarModel(){
         _b.set(-sd*F.w*0.7,0,S.dz).applyEuler(F.pv.rotation).add(F.pv.position);
         let mid=_d.copy(_a).lerp(_b,0.55).clone();rodTo(S.rod,_a,mid,1);rodTo(S.pis,mid,_b,1);}
     }
-    for(let w of wheels){let F=folds[w.k],fx=F?F.sd*FOLD_OUT*fe:0,fy=F?(F.r-F.w)*fe-FOLD_DN*Math.sin(fe*Math.PI/2):0;
-      w.gg.position.set(w.gx+fx,w.gy+bodyY+b+fy,w.gg.position.z);w.gg.visible=!drive;let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
+    for(let w of wheels){let F=folds[w.k];
+      // the jet sits right under the tyre: its centre carried by the joint, less its radius upright or its half width flat
+      if(F){F.pv.updateMatrix();_a.copy(F.tc).applyMatrix4(F.pv.matrix);let tu=Math.min(1,fe*1.15);tu=tu*tu*(3-2*tu);
+        w.gg.position.set(_a.x,_a.y+body.position.y-(F.tr+(F.tw-F.tr)*tu),_a.z);}
+      else w.gg.position.y=w.gy+bodyY+b;w.gg.visible=!drive;w.fl.step(t,dt||0,thrust,w.ph);let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.visible=!drive;floorGlow.scale.setScalar(0.85+0.2*thrust);
     // the wings fold out while it flies with someone in it, and back in on its wheels or when it is left
     wingF+=((wing&&!drive?1:0)-wingF)*Math.min(1,(dt||0)*1.6);
