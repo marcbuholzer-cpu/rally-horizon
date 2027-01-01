@@ -14630,7 +14630,9 @@ function createBunkerGameplay(scene,humSys,audioFx){
     want.y+=I.pit*Math.max(0,1-Math.abs(sp)/14)*5.5;
     e.vel.lerp(want,Math.min(1,dt*3.2));
     let bot0=e.pos.y-HOV;
-    e.pos.addScaledVector(e.vel,dt);
+    // fast through the air it would cross a wall within one step: it moves in steps of at most 0.8 m, each met by walls
+    let nst=Math.min(60,Math.max(1,Math.ceil(e.vel.length()*dt/0.8)));
+    for(let k=0;k<nst;k++){e.pos.addScaledVector(e.vel,dt/nst);if(nst>1&&trk.collideFreeride)trk.collideFreeride(e);}
     let b=trk.bunker;
     // shaft: keep inside its walls between the hall ceiling and the hatch
     if(b&&b.inShaft(e.pos.x,e.pos.z,-1.5)&&e.pos.y>b.CY-1.3&&e.pos.y<b.S-0.2){
@@ -16079,9 +16081,12 @@ function buildFreerideFreeWorldGlb(e,t){
     let a=samples[lo],b=samples[hi],f=(s2-a.s)/Math.max(1e-4,b.s-a.s);
     return{s:s2,t:s2/totS,pos:a.pos.clone().lerp(b.pos,f),tangent:a.tangent.clone().lerp(b.tangent,f).normalize(),flatRight:a.right.clone().lerp(b.right,f).normalize(),right:a.right.clone().lerp(b.right,f).normalize(),up:new G(0,1,0),width:a.width,bowl:0,bump:0,slope:fwLerp(a.slope,b.slope,f),centerShift:0,isRamp:!1,isDip:!1,isLandingRamp:!1,isBridge:a.isBridge||b.isBridge,isCorkscrew:!1,jumpIndex:-1};
   }
+  // A motorway with the concrete wall down its middle (the original world): a car put on it (start, reset key, back
+  // on the road) stands in the middle of the right carriageway, not in the wall; lateral offsets count from there
+  const LANE_SHIFT=(!phys.walls&&hwyRoadObj&&mainRoad===hwyRoadObj)?Math.min(5.5,(hwyPts[0].halfW||12.25)*0.45):0;
   function getSurfacePoint(sDist,lat=0){
     let sm=getSampleAtDistance(sDist);
-    return{...sm,point:sm.pos.clone().addScaledVector(sm.right,lat),bumpY:0,bermY:0,bumpPitch:0,bumpRoll:0};
+    return{...sm,point:sm.pos.clone().addScaledVector(sm.right,lat+LANE_SHIFT),bumpY:0,bermY:0,bumpPitch:0,bumpRoll:0};
   }
   // A deck above the road or the terrain carries the car: car park floors, roofs, ramps
   function sampleGround(x,z,hintIdx=-1,carY=null){
@@ -16150,14 +16155,14 @@ function buildFreerideFreeWorldGlb(e,t){
         }
       }
     }
-    let gx0=Math.floor(px/COL_CELL),gz0=Math.floor(pz/COL_CELL),seen=new Set();
+    let gx0=Math.floor(px/COL_CELL),gz0=Math.floor(pz/COL_CELL),seen=new Set(),rsY=-Infinity;
     for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++){
       let arr=colGrid.get((gx0+ox)+`,`+(gz0+oz));if(!arr)continue;
       for(let k=0;k<arr.length;k++){
         let cl=arr[k];if(seen.has(cl))continue;seen.add(cl);
         if(py<cl.yMin||py>cl.yMax)continue;
         // A person on a roof (within a step of its top) stands on it: its sides do not push them off
-        if((st.isHuman||st.flying)&&cl.kind===`building`&&(cl.hasRoof?roofSurf(px,pz,py+ROOF_STEP)>=cl.yMin+ROOF_MIN:py>=cl.yMax-ROOF_STEP))continue;
+        if((st.isHuman||st.flying)&&cl.kind===`building`&&(cl.hasRoof?(rsY=roofSurf(px,pz,py+ROOF_STEP))>=cl.yMin+ROOF_MIN&&(!st.flying||rsY>=py-1.5):py>=cl.yMax-ROOF_STEP))continue;
         if(cl.type===`obb`){
           let dx=px-cl.cx,dz=pz-cl.cz,lx=dx*cl.c-dz*cl.s,lz=dx*cl.s+dz*cl.c;
           let qx=Et.clamp(lx,-cl.hx,cl.hx),qz=Et.clamp(lz,-cl.hz,cl.hz),ex=lx-qx,ez=lz-qz,d=Math.hypot(ex,ez);
@@ -16246,7 +16251,7 @@ function buildFreerideFreeWorldGlb(e,t){
     hazards:{group:new K,update(){},evaluateCar(){return{gripScale:1,lateralCarryBoost:0,windForceX:0,windForceZ:0,activeBadge:``,inRottenHole:!1,impact:null}},reset(){},counts:{}},
     minY:-20,maxY:Math.ceil((data.maxH||200)+140),center:data.generic?getSampleAtDistance(startS).pos.clone().add(new G(0,30,0)):new G(40,45,35),
     // Start in the right lane of the start road: half its half width (5.5 m on the original world's highway)
-    startLateral:data.generic?mainRoad.halfW*0.5:null,
+    startLateral:data.generic?mainRoad.halfW*0.5:(LANE_SHIFT?0:null),
     fwKey:data.key,menuFocus:data.generic?getSampleAtDistance(startS).pos.clone().add(new G(0,40,0)):null,
     getSampleAtDistance,getSurfacePoint,sampleGround,collideFreeride,roofAt,addSkidMark,freerideRoads,
     sampleWaterAt,waterFX,smallStoneCount:0,stoneGrid:new Map(),jumpCrests:[],crypt,bunker,skyIsle,fogBank,
