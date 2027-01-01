@@ -1,0 +1,5 @@
+splash_atlas.webp: 12 particle textures from the "Particle Pack" (1.1) by Kenney Vleugels (www.kenney.nl),
+license Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+Taken from https://github.com/Calinou/kenney-particle-pack (addons/kenney_particle_pack), cells in order:
+dirt_01, dirt_02, dirt_03, smoke_04, smoke_07, smoke_10, circle_02, circle_03, trace_04, trace_05, trace_06, twirl_02
+(scaled to 256 px, tinted white-blue, brightness turned into transparency).
