@@ -1,0 +1,5 @@
+fire_atlas.webp: 16 particle textures from the "Particle Pack" (1.1) by Kenney Vleugels (www.kenney.nl),
+license Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+Taken from https://github.com/Calinou/kenney-particle-pack (addons/kenney_particle_pack), cells in order (4 x 4, rows):
+flame_01, flame_02, flame_03, flame_04, flame_05, flame_06, fire_01, fire_02, smoke_01, smoke_02, smoke_03, smoke_04,
+smoke_05, smoke_06, scorch_01, spark_04 (scaled to 256 px, white, brightness turned into transparency).

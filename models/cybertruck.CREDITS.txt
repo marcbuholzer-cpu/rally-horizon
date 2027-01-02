@@ -1,0 +1,5 @@
+cybertruck.glb is "Cyber Truck" by kking88gb (https://sketchfab.com/kking88gb),
+https://sketchfab.com/3d-models/cyber-truck-83e68e0d9bef48f4beafc1aed7e5f8f8
+licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used unchanged with its own materials. In the game its wheels are split into four and fold out flat for flying,
+with jet flames under them, and it carries a gun on each side (both made in code).

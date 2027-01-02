@@ -13811,6 +13811,140 @@ function flyFlame(){
     root.rotation.y+=dt*2.5;
   }};
 }
+// a heavy gun for the flying cars (under the flying car's wings, on the trucks' front doors): receiver, a cooled barrel
+// with rings and a muzzle brake, pointing to -Z from its mount at the origin; `muzzle` is its tip, `flash` a glow there
+let _chaseGunM=null;
+function makeChaseGun(len){
+  if(!_chaseGunM)_chaseGunM={dark:new Z({color:0x2b2f34,metalness:0.85,roughness:0.32,envMap:bkGlossEnv(),envMapIntensity:1.1}),
+    steel:new Z({color:0x8a9096,metalness:0.95,roughness:0.22,envMap:bkGlossEnv(),envMapIntensity:1.3}),
+    flash:()=>new oi({color:0xffd27a,transparent:!0,opacity:0,blending:2,depthWrite:!1})};
+  let M=_chaseGunM,root=new K,s=len/2.1;
+  let bx=(w,h,d,x,y,z,m)=>{let o=new J(new Y(w*s,h*s,d*s),m);o.position.set(x*s,y*s,z*s);o.castShadow=!0;root.add(o);return o;};
+  let cy=(r,l,z,m,seg=14)=>{let o=new J(new X(r*s,r*s,l*s,seg),m);o.rotation.x=Math.PI/2;o.position.set(0,0,z*s);o.castShadow=!0;root.add(o);return o;};
+  bx(0.2,0.22,0.72,0,0,0.05,M.dark);bx(0.12,0.08,0.5,0,0.14,0.08,M.dark);bx(0.16,0.1,0.22,0,-0.15,0.2,M.dark);
+  cy(0.085,0.18,-0.38,M.steel);cy(0.068,0.78,-0.78,M.dark,16);
+  for(let k=0;k<5;k++)cy(0.078,0.035,-0.5-k*0.15,M.steel);
+  cy(0.034,0.62,-1.45,M.steel,12);cy(0.055,0.2,-1.84,M.dark,12);
+  bx(0.13,0.03,0.12,0,0,-1.86,M.steel);
+  let muzzle=new K;muzzle.position.set(0,0,-1.96*s);root.add(muzzle);
+  let flash=new J(new No(0.12*s,8,6),M.flash());flash.position.copy(muzzle.position);root.add(flash);
+  return{root,muzzle,flash};
+}
+// ---- the bunker's chase trucks: "Cyber Truck" by kking88gb (Sketchfab, CC BY 4.0, models/cybertruck.glb), used with
+// its own materials; its four wheels (one mesh in the file) are split apart, each on a joint of its own that folds it out
+// flat for flying with a jet flame under it as on the flying car (no wings), and a gun sits on each front door ----
+let _ctWheels=null,_ctGlowM=null;
+function createCyberTruckModel(){
+  let root=new K,body=new K;root.add(body);
+  let folds=[],guns=[];
+  if(!_ctGlowM){let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,`rgba(140,210,255,0.95)`);gr.addColorStop(0.4,`rgba(60,150,255,0.5)`);gr.addColorStop(1,`rgba(20,80,255,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);
+    _ctGlowM=new oi({map:new ra(c),transparent:!0,blending:2,depthWrite:!1,side:2});}
+  for(let sd of [-1,1]){let gn=makeChaseGun(2.2);gn.root.position.set(sd*1.2,1.02,-0.35);body.add(gn.root);
+    // a bracket from the door to the gun
+    let br=new J(new Y(0.14,0.1,0.34),_chaseGunM.dark);br.position.set(sd*1.13,1.0,-0.3);body.add(br);guns.push(gn);}
+  let strutM=new Z({color:0x3a3f46,metalness:0.8,roughness:0.3,envMap:bkGlossEnv(),envMapIntensity:1});
+  glbCarSource(`./models/cybertruck.glb`).then(src=>{
+    let G0=src.gltf,car=new K;car.rotation.y=Math.PI;body.add(car);
+    let wheelMs=[];
+    let build=(ni,parent)=>{
+      let n=G0.nodes[ni],g=new K;g.name=n.name||``;
+      if(n.matrix){let m=new src.M4().fromArray(n.matrix);m.decompose(g.position,g.quaternion,g.scale);}
+      if(n.translation)g.position.fromArray(n.translation);if(n.rotation)g.quaternion.fromArray(n.rotation);if(n.scale)g.scale.fromArray(n.scale);
+      parent.add(g);
+      if(n.mesh!=null)G0.meshes[n.mesh].primitives.forEach((pm,pi)=>{let m=new J(src.geos[n.mesh][pi],src.mats[pm.material]||src.mats.fallback);m.castShadow=!0;g.add(m);
+        if(/^Cylinder_3/.test(n.name)||/^Cylinder_3/.test(parent.name))wheelMs.push(m);});
+      for(let c of n.children||[])build(c,g);
+    };
+    for(let ni of G0.scenes[G0.scene||0].nodes)build(ni,car);
+    body.updateMatrixWorld(!0);
+    let inv=new src.M4().copy(body.matrixWorld).invert();
+    // the wheels split by quarter (left/right, front/back) into body space, once for every truck
+    if(!_ctWheels){
+      let all=[],v=new G,n=new G;
+      for(let m of wheelMs){let mm=new src.M4().multiplyMatrices(inv,m.matrixWorld),nm=new(new K().normalMatrix.constructor)().getNormalMatrix(mm);
+        let g=m.geometry,pa=g.attributes.position,na=g.attributes.normal,ix=g.index,P=[],N=[];
+        for(let i=0;i<pa.count;i++){v.fromBufferAttribute(pa,i).applyMatrix4(mm);P.push(v.clone());if(na){n.fromBufferAttribute(na,i).applyMatrix3(nm).normalize();N.push(n.clone());}}
+        all.push({m,P,N,ix:ix?Array.from(ix.array):[...Array(pa.count).keys()]});}
+      let zs=[];for(let a of all)for(let p of a.P)zs.push(p.z);let zMid=(Math.min(...zs)+Math.max(...zs))/2;
+      _ctWheels=[];
+      for(let sx of [-1,1])for(let sz of [-1,1]){
+        let parts=[],mn=new G(1e9,1e9,1e9),mx=new G(-1e9,-1e9,-1e9);
+        for(let a of all){let pos=[],nor=[];
+          for(let k=0;k<a.ix.length;k+=3){let p0=a.P[a.ix[k]],p1=a.P[a.ix[k+1]],p2=a.P[a.ix[k+2]],cx=(p0.x+p1.x+p2.x)/3,cz=(p0.z+p1.z+p2.z)/3;
+            if(Math.sign(cx)!==sx||Math.sign(cz-zMid)!==sz)continue;
+            for(let q of [a.ix[k],a.ix[k+1],a.ix[k+2]]){let p=a.P[q];pos.push(p.x,p.y,p.z);mn.min(p);mx.max(p);if(a.N.length){let nn=a.N[q];nor.push(nn.x,nn.y,nn.z);}}}
+          if(pos.length)parts.push({mat:a.m.material,pos,nor});}
+        let c=mn.clone().add(mx).multiplyScalar(0.5),geos=parts.map(pt=>{let f=new Float32Array(pt.pos);for(let i=0;i<f.length;i+=3){f[i]-=c.x;f[i+1]-=c.y;f[i+2]-=c.z;}
+          let g=new Or();g.setAttribute(`position`,new mr(f,3));if(pt.nor.length)g.setAttribute(`normal`,new mr(new Float32Array(pt.nor),3));else g.computeVertexNormals();g.computeBoundingSphere();return{g,mat:pt.mat};});
+        _ctWheels.push({sd:sx,c,r:(mx.y-mn.y)/2,w:(mx.x-mn.x)/2,geos});}
+    }
+    for(let m of wheelMs)m.visible=!1;
+    for(let W of _ctWheels){
+      let pv=new K;pv.position.copy(W.c);body.add(pv);
+      for(let q of W.geos){let m=new J(q.g,q.mat);m.castShadow=!0;pv.add(m);}
+      let gg=new K;root.add(gg);let gl=new J(new ko(1.3,1.3),_ctGlowM);gl.rotation.x=-Math.PI/2;gg.add(gl);
+      let fl=flyFlame();fl.root.scale.setScalar(1.35);gg.add(fl.root);
+      let rod=new J(new X(0.04,0.04,1,10),strutM);rod.visible=!1;body.add(rod);
+      folds.push({pv,base:W.c.clone(),sd:W.sd,r:W.r,w:W.w,gg,gl,fl,rod,ph:Math.random()*6});
+    }
+  }).catch(e=>console.warn(`cyber truck model`,e));
+  let _a=new G,_b=new G,_d=new G,_up=new G(0,1,0),fold=0;
+  // fold 0: on its wheels, 1: wheels flat under it; thrust 0..1 sets the flames, below 0 they are off
+  root.userData.update=(t,dt,want,thrust)=>{
+    fold=Math.max(0,Math.min(1,fold+Math.sign(want-fold)*Math.min(Math.abs(want-fold),(dt||0)/1.2)));let fe=fold*fold*(3-2*fold);
+    for(let F of folds){let sd=F.sd,tu=Math.min(1,fe*1.15);tu=tu*tu*(3-2*tu);
+      F.pv.position.set(F.base.x+sd*0.34*fe,F.base.y-0.1*Math.sin(fe*Math.PI/2),F.base.z);F.pv.rotation.z=-sd*Math.PI/2*tu;
+      F.rod.visible=fe>0.02;if(F.rod.visible){_a.set(F.base.x-sd*(F.w+0.1),F.base.y+0.25,F.base.z);_b.copy(F.pv.position);
+        _d.subVectors(_b,_a);let L=_d.length();F.rod.position.copy(_a).addScaledVector(_d,0.5);F.rod.scale.set(1,Math.max(0.001,L),1);F.rod.quaternion.setFromUnitVectors(_up,_d.divideScalar(Math.max(1e-6,L)));}
+      F.gg.position.set(F.pv.position.x,F.pv.position.y-(F.r+(F.w-F.r)*tu),F.pv.position.z);F.gg.visible=fe>0.35&&thrust>=0;
+      if(F.gg.visible){F.fl.step(t,dt||0,thrust,F.ph);F.gl.material.opacity=0.5+0.4*thrust;}}
+    for(let g of guns)if(g.flash.material.opacity>0)g.flash.material.opacity=Math.max(0,g.flash.material.opacity-(dt||0)*14);
+  };
+  root.userData.guns=guns;
+  return root;
+}
+// ---- fire and smoke for burning wrecks and explosions: 16 cells of Kenney's "Particle Pack" (CC0,
+// textures/fire/fire_atlas.webp) on camera-facing quads: flames yellow to red, smoke black to grey, both drawn over ----
+function createFireFx(scene){
+  let cv=document.createElement(`canvas`);cv.width=cv.height=2;let base=new ra(cv);base.colorSpace=Fe;
+  let im=new Image();im.onload=()=>{base.image=im;base.needsUpdate=!0;};im.src=`./textures/fire/fire_atlas.webp`;
+  // cells 0-3 are faint wisps, 4-7 the dense flames, 8-13 smoke, 14 a flash, 15 sparks
+  let cells=[];for(let k=0;k<16;k++){let t=base.clone();t.repeat.set(0.25,0.25);t.offset.set((k%4)*0.25,1-(Math.floor(k/4)+1)*0.25);cells.push(t);}
+  let qg=new ko(1,1),pools=[[],[]],pix=[0,0],_c=new Mn,_y=new Mn(1,0.78,0.3),_r=new Mn(0.95,0.22,0.03);
+  for(let kind of [0,1])for(let k=0;k<(kind?110:200);k++){
+    let mt=new oi({map:cells[0],color:0xffffff,transparent:!0,depthWrite:!1,opacity:0,blending:1,toneMapped:!!kind});
+    let m=new J(qg,mt);m.visible=!1;m.frustumCulled=!1;m.renderOrder=kind?4:5;scene.add(m);
+    pools[kind].push({m,mt,on:!1,age:0,life:1,p:new G,v:new G,s0:1,s1:1,a0:1,rot:0,rv:0,up:0});}
+  let R=(a,b)=>a+Math.random()*(b-a);
+  function emit(kind,cell,x,y,z,vx,vy,vz,life,s0,s1,a0,up){
+    let P=pools[kind][pix[kind]];pix[kind]=(pix[kind]+1)%pools[kind].length;
+    P.on=!0;P.age=0;P.life=life;P.p.set(x,y,z);P.v.set(vx,vy,vz);P.s0=s0;P.s1=s1;P.a0=a0;P.up=up;P.rot=R(0,6.28);P.rv=R(-1,1);
+    P.mt.map=cells[cell];P.m.visible=!0;
+  }
+  let acc=new Map();
+  return{
+    // a fire burning at p this frame (sc: its size); key keeps each fire's own rate
+    burn(key,p,dt,sc){let a=(acc.get(key)||0)+dt*44*sc;
+      while(a>=1){a-=1;emit(0,Math.floor(R(4,8)),p.x+R(-1.5,1.5)*sc,p.y+R(0.5,1.6)*sc,p.z+R(-1.5,1.5)*sc,R(-0.4,0.4),R(2,3.6),R(-0.4,0.4),R(0.6,1.1),R(1.8,2.8)*sc,R(0.7,1.3)*sc,R(0.85,1),1.6);
+        if(Math.random()<0.4)emit(1,8+Math.floor(R(0,6)),p.x+R(-0.5,0.5)*sc,p.y+R(0.8,1.6)*sc,p.z+R(-0.5,0.5)*sc,R(-0.5,0.5),R(1.8,3),R(-0.5,0.5),R(3,4.5),R(1.5,2.4)*sc,R(6,10)*sc,R(0.6,0.8),0.5);}
+      acc.set(key,a);},
+    // an explosion: a flash, a ball of flame and a cloud of smoke
+    burst(p,sc){emit(0,14,p.x,p.y+0.5,p.z,0,0,0,0.22,3*sc,9*sc,1,0);
+      for(let i=0;i<26;i++){let a=R(0,6.28),e=R(-0.3,1),o=R(3,9)*sc;emit(0,Math.floor(R(4,8)),p.x,p.y+0.6,p.z,Math.cos(a)*o*Math.cos(e),Math.abs(Math.sin(e))*o+2,Math.sin(a)*o*Math.cos(e),R(0.5,0.9),R(1.5,2.5)*sc,R(3,5)*sc,1,0.4);}
+      for(let i=0;i<12;i++){let a=R(0,6.28),o=R(1,4)*sc;emit(1,8+Math.floor(R(0,6)),p.x,p.y+1,p.z,Math.cos(a)*o,R(1,4),Math.sin(a)*o,R(2.5,4),R(2,3)*sc,R(7,11)*sc,R(0.5,0.7),0.4);}},
+    // a bullet striking metal
+    spark(p){emit(0,15,p.x,p.y,p.z,0,0,0,0.1,0.5,1.1,1,0);emit(0,14,p.x,p.y,p.z,0,0,0,0.08,0.4,0.9,0.9,0);},
+    update(dt,cam){
+      for(let kind of [0,1])for(let P of pools[kind]){if(!P.on)continue;P.age+=dt;let u=P.age/P.life;if(u>=1){P.on=!1;P.m.visible=!1;continue;}
+        P.v.y+=P.up*dt;P.v.multiplyScalar(Math.max(0,1-dt*(kind?0.6:1.4)));P.p.addScaledVector(P.v,dt);P.rot+=P.rv*dt;
+        P.m.position.copy(P.p);if(cam){P.m.quaternion.copy(cam.quaternion);P.m.rotateZ(P.rot);}
+        P.m.scale.setScalar(P.s0+(P.s1-P.s0)*u);
+        if(kind){P.mt.opacity=P.a0*Math.sin(Math.PI*Math.min(1,u*1.1));let g=0.07+0.12*u;P.mt.color.setRGB(g,g*0.95,g*0.9);}
+        else{P.mt.opacity=Math.min(1,P.a0*1.6*Math.pow(1-u,0.9)*Math.min(1,P.age/0.05));P.mt.color.copy(_c.copy(_y).lerp(_r,Math.min(1,u*1.3)));}}
+    }
+  };
+}
 function createFlyCarModel(){
   // the flying car: "2013 Lamborghini Egoista Concept" by Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0, used unchanged with its
   // own paint and materials (models/flycar.glb); scaled to 4.6 m, it hovers with a blue glow under each wheel
@@ -13818,7 +13952,7 @@ function createFlyCarModel(){
   let glowTex=(()=>{let c=document.createElement(`canvas`);c.width=c.height=64;let g=c.getContext(`2d`),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,`rgba(140,210,255,0.95)`);gr.addColorStop(0.4,`rgba(60,150,255,0.5)`);gr.addColorStop(1,`rgba(20,80,255,0)`);g.fillStyle=gr;g.fillRect(0,0,64,64);let t=new ra(c);t.colorSpace=Fe;return t;})();
   let glowM=new oi({map:glowTex,transparent:!0,blending:2,depthWrite:!1,side:2});
   let ringM=new oi({color:0x5fb8ff,transparent:!0,opacity:0.95,blending:2,depthWrite:!1});
-  let wheels=[],wings=[],wingF=0,folds={},foldU=0;
+  let wheels=[],wings=[],wingF=0,folds={},foldU=0,guns=[];root.userData.guns=guns;
   let strutM=new Z({color:0x3a3f46,metalness:0.8,roughness:0.3,envMap:bkGlossEnv(),envMapIntensity:1}),pistM=new Z({color:0xd8dde2,metalness:1,roughness:0.12,envMap:bkGlossEnv(),envMapIntensity:1.3});
   const FOLD_OUT=0.3,FOLD_DN=0.08,FOLD_T=2.0;
   let _a=new G,_b=new G,_d=new G,_up=new G(0,1,0);
@@ -13856,7 +13990,10 @@ function createFlyCarModel(){
     }
     // the wings that fold out of the rear flanks in flight (see flyWing)
     {let rb=box(wheelParts(`BL`).concat(wheelParts(`BR`))),bodyB=box(car);
-      for(let sd of [-1,1]){let w=flyWing(sd);w.root.position.set(sd*(bodyB.max.x-0.32),rb.max.y+0.05,rb.getCenter(new G()).z-0.55);body.add(w.root);wings.push(w);}}
+      for(let sd of [-1,1]){let w=flyWing(sd);w.root.position.set(sd*(bodyB.max.x-0.32),rb.max.y+0.05,rb.getCenter(new G()).z-0.55);body.add(w.root);wings.push(w);}
+      // a heavy gun hanging under each wing, its barrel out past the front wheel (shown with the wings)
+      for(let sd of [-1,1]){let gn=makeChaseGun(2.3);gn.root.position.set(sd*(bodyB.max.x+0.05),rb.max.y-0.2,rb.getCenter(new G()).z-0.55);
+        let hang=new J(new Y(0.08,0.24,0.3),_chaseGunM.dark);hang.position.set(0,0.16,0.1);gn.root.add(hang);gn.root.visible=!1;body.add(gn.root);guns.push(gn);}}
     outer.updateMatrixWorld(!0);
     // the canopy: its glass and the frame round it (the triangles of the body that lie on the glass) become one piece,
     // hinged at its front end, that swings up to get in and out
@@ -13920,11 +14057,12 @@ function createFlyCarModel(){
       // the jet sits right under the tyre: its centre carried by the joint, less its radius upright or its half width flat
       if(F){F.pv.updateMatrix();_a.copy(F.tc).applyMatrix4(F.pv.matrix);let tu=Math.min(1,fe*1.15);tu=tu*tu*(3-2*tu);
         w.gg.position.set(_a.x,_a.y+body.position.y-(F.tr+(F.tw-F.tr)*tu),_a.z);}
-      else w.gg.position.y=w.gy+bodyY+b;w.gg.visible=!drive;w.fl.step(t,dt||0,thrust,w.ph);let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
+      else w.gg.position.y=w.gy+bodyY+b;w.gg.visible=!drive&&thrust>=0;if(w.gg.visible)w.fl.step(t,dt||0,thrust,w.ph);let k=0.75+0.25*Math.sin(t*7+w.ph);w.gl.material.opacity=0.55+0.4*thrust*k;}
     floorGlow.visible=!drive;floorGlow.scale.setScalar(0.85+0.2*thrust);
     // the wings fold out while it flies with someone in it, and back in on its wheels or when it is left
     wingF+=((wing&&!drive?1:0)-wingF)*Math.min(1,(dt||0)*1.6);
     for(let w of wings)w.set(wingF);
+    for(let g of guns){g.root.visible=wingF>0.04;g.root.scale.setScalar(0.35+0.65*Math.min(1,wingF*1.2));if(g.flash.material.opacity>0)g.flash.material.opacity=Math.max(0,g.flash.material.opacity-(dt||0)*14);}
   };
   return root;
 }
@@ -14394,6 +14532,14 @@ function createBunkerGameplay(scene,humSys,audioFx){
       for(let k=0;k<3;k++){let o=ctx.createOscillator();o.type=`square`;o.frequency.setValueAtTime(620,t+k*0.9);o.frequency.linearRampToValueAtTime(880,t+k*0.9+0.45);o.frequency.linearRampToValueAtTime(620,t+k*0.9+0.9);
         let g=ctx.createGain();g.gain.setValueAtTime(0,t+k*0.9);g.gain.linearRampToValueAtTime(0.06*vol,t+k*0.9+0.05);g.gain.setValueAtTime(0.06*vol,t+k*0.9+0.8);g.gain.linearRampToValueAtTime(0,t+k*0.9+0.9);
         let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.value=1800;o.connect(f);f.connect(g);g.connect(au.out);o.start(t+k*0.9);o.stop(t+k*0.9+0.92);}
+    }else if(kind===`boom`){
+      // an explosion: a hard low thump and a long rumbling burst of noise
+      let len=2.2,b=ctx.createBuffer(1,ctx.sampleRate*len|0,ctx.sampleRate),d=b.getChannelData(0),lp=0;
+      for(let k=0;k<d.length;k++){let a=k/ctx.sampleRate;lp=lp*0.82+(Math.random()*2-1)*0.18;d[k]=lp*Math.min(1,a/0.005)*Math.exp(-a*2.2)*4;}
+      let s=ctx.createBufferSource();s.buffer=b;let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.setValueAtTime(2400,t);f.frequency.exponentialRampToValueAtTime(180,t+1.6);
+      let g=ctx.createGain();g.gain.value=0.9*vol;s.connect(f);f.connect(g);g.connect(au.out);s.start(t);
+      let o=ctx.createOscillator();o.type=`sine`;o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(28,t+0.7);
+      let og=ctx.createGain();og.gain.setValueAtTime(0.0001,t);og.gain.exponentialRampToValueAtTime(0.8*vol,t+0.015);og.gain.exponentialRampToValueAtTime(0.0001,t+0.9);o.connect(og);og.connect(au.out);o.start(t);o.stop(t+0.95);
     }else if(kind===`hiss`){
       let len=1.6,b=ctx.createBuffer(1,ctx.sampleRate*len|0,ctx.sampleRate),d=b.getChannelData(0);
       for(let k=0;k<d.length;k++){let a=k/ctx.sampleRate;d[k]=(Math.random()*2-1)*Math.min(1,a/0.04)*Math.exp(-a*1.6);}
@@ -14700,6 +14846,22 @@ function createBunkerGameplay(scene,humSys,audioFx){
       pit:Et.clamp(k(`ArrowUp`)-k(`ArrowDown`)+(p?-p.ry:0),-1,1)};
   }
   function flyStep(e,dt,trk){
+    if(e.flyCrash){
+      // shot down: no control; it spins and rolls as it falls, and lies burning where it hits the ground
+      let c=e.flyCrash;c.t+=dt;
+      if(!c.down){e.vel.y-=14*dt;e.vel.x*=1-0.3*dt;e.vel.z*=1-0.3*dt;e.heading+=c.spin*dt;e.flyRoll+=c.rollV*dt;e.flyPitch+=(-0.4-e.flyPitch)*Math.min(1,dt);}
+      let nst=Math.min(60,Math.max(1,Math.ceil(e.vel.length()*dt/0.8)));
+      for(let k=0;k<nst;k++){e.pos.addScaledVector(e.vel,dt/nst);if(trk.collideFreeride)trk.collideFreeride(e);}
+      let g=trk.sampleGround(e.pos.x,e.pos.z,e.sampleIndex,e.pos.y+0.5),rf=trk.roofAt?trk.roofAt(e.pos.x,e.pos.z,e.pos.y+0.5):-Infinity,fl=Math.max(g.height,rf)+HOV;
+      if(e.pos.y<=fl){e.pos.y=fl;if(!c.down){c.down=!0;e.vel.set(0,0,0);fire.burst(e.pos,1);sfx(`boom`,1);frPadRumble(0,1,1,400);
+        e.flyRoll=Math.round(e.flyRoll/(Math.PI/2))*(Math.PI/2);e.flyPitch=0;}}
+      e.useQuat=!0;e.airQuat.setFromEuler(new cn(e.flyPitch,e.heading,e.flyRoll,`YXZ`));
+      e.pitch=e.flyPitch;e.roll=e.flyRoll;e.steerAngle=0;e.speed=0;e.forwardSpeed=0;e.flySpeed=0;e.speedKmh=e.vel.length()*3.6;e.gear=`✈`;
+      e.grounded=c.down;e.airborne=!c.down;e.wheelSpinDelta=0;e.prevGroundY=fl-HOV;e.flyAlt=e.pos.y-fl+HOV;e.flyThrust=0;
+      e.isAbyssFall=!1;e.fallTimer=0;e.offTrackTimer=0;e.inLoop=!1;e.inCorkscrew=!1;e.flipped=!1;
+      e.justLandedIntensity=0;e.justFinishedJumpMeters=0;e.didRespawn=!1;e.justEjectedReason=``;e.justHitHazard=null;e.slipAmount=0;e.braking=!1;
+      return;
+    }
     let I=flyInput(),sp=e.flySpeed||0;
     sp+=I.thr*17*dt*(1-Math.max(0,sp)/VMAX*0.4);
     if(I.brk>0){sp=sp>0?Math.max(0,sp-I.brk*24*dt):Math.max(-9,sp-I.brk*7*dt);}
@@ -14920,7 +15082,6 @@ function createBunkerGameplay(scene,humSys,audioFx){
     if(!bk||taken||st.mode!==`foot`||st.dead)return;
     if(Math.hypot(st.pos.x-bk.FLY.x,st.pos.z-bk.FLY.z)>4.3||!bk.inHall(st.pos.x,st.pos.z))return;
     taken=!0;bk.setPropSolid(!1);if(prop)prop.visible=!1;
-    try{localStorage.setItem(`rh_flyOwned_`+introUser(),`1`);}catch{}
     let e=ep.state;placeCar(e,bk.FLY.x,bk.M+HOV,bk.FLY.z,bk.FLY.heading);
     e.flying=!0;e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
     showFlyModel(!0);
@@ -15387,7 +15548,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       let f=document.createElement(`div`);f.style.cssText=`margin-top:8px;color:#9fb3c8;font-size:12px`;carMenu.appendChild(f);carMenu._f=f;
       // CC BY 4.0 attribution of the flying car model
       let cr=document.createElement(`div`);cr.style.cssText=`margin-top:6px;color:#6f8296;font-size:10px;line-height:1.35`;
-      cr.innerHTML=`Flying car: 3D model by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a> (logos removed), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a> · Phoenix: <a href="https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0" target="_blank" rel="noopener" style="color:#8fb8e0">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a>`;
+      cr.innerHTML=`Flying car: 3D model by <a href="https://sketchfab.com/3d-models/2013-lamborghini-egoista-concept-cce6eb2322a74a079b8fdd596e6b932f" target="_blank" rel="noopener" style="color:#8fb8e0">Ddiaz Design</a> (logos removed), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY-NC-SA 4.0</a> · Phoenix: <a href="https://sketchfab.com/3d-models/real-time-bones-demo-phoenix-bird-6a8d1fd20a1f46e988d9d06e028f75a0" target="_blank" rel="noopener" style="color:#8fb8e0">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a> · Chase trucks: "Cyber Truck" by <a href="https://sketchfab.com/3d-models/cyber-truck-83e68e0d9bef48f4beafc1aed7e5f8f8" target="_blank" rel="noopener" style="color:#8fb8e0">kking88gb</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:#8fb8e0">CC BY 4.0</a> · Fire: Kenney (CC0)`;
       carMenu.appendChild(cr);
       // CC BY 4.0 attribution of the secret truck and its figures (shown once it is in the menu)
       let cr2=document.createElement(`div`);cr2.style.cssText=cr.style.cssText;
@@ -15500,6 +15661,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let trk=lastTrack;
     if(mm||hm===`finished`||!trk||!trk.definition||!trk.definition.isFreeride||!dm||dm!==trk)return!1;
     if(intro||humSys.state.held||humSys.state.dead||teleT>=0)return!0;
+    if(chase){humSys.banner&&humSys.banner(window.__t(`chaseNoMenu`),2,!0);return!0;}
     openCarMenu(!menuOpen());return!0;
   };
 
@@ -15536,13 +15698,229 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let whine=900+3600*sk+500*k;T(hyp.w1.frequency,whine);T(hyp.w2.frequency,whine*1.62);T(hyp.wG.gain,0.012+0.05*sk+0.025*k);
     T(hyp.nF.frequency,450+2200*sk+900*k);T(hyp.nG.gain,0.05+0.42*k*(0.4+0.6*sk)+0.1*sk);
   }
+  // ============ the chase: six flying trucks come out of the bunker after the flying car ============
+  // It starts once the flying car is out of the shaft (and not yet the player's). For CH_TIME seconds the trucks hunt it;
+  // P_HITS hits bring the flying car down (it spins, falls and burns; the player starts again in the corridor and the
+  // flying car is back in the hall), T_HITS bring a truck down. Surviving (or shooting them all down) makes it the
+  // player's: the trucks that are left fly straight back into the bunker, and once the gate is shut it is unlocked.
+  const CH_TIME=120,CH_N=6,P_HITS=650,T_HITS=200,GUN_MAG=60,GUN_RATE=0.075,GUN_RELOAD=2.2;
+  let chase=null,trucks=[],fire=createFireFx(scene),gunSt={ammo:GUN_MAG,reload:0,cd:0,side:0},hud=null,hurt=null,hurtA=0;
+  let R_=(a,b)=>a+Math.random()*(b-a);
+  function hudEl(){
+    if(hud)return hud;hud=document.createElement(`div`);
+    hud.style.cssText=`position:fixed;left:50%;top:142px;transform:translateX(-50%);z-index:40;display:none;gap:14px;align-items:center;padding:7px 14px;border-radius:12px;background:rgba(8,12,24,0.72);border:2px solid rgba(255,80,60,0.7);color:#fff;font:700 14px ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap`;
+    document.body.appendChild(hud);
+    hurt=document.createElement(`div`);hurt.style.cssText=`position:fixed;inset:0;z-index:39;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 40px rgba(255,20,10,0.85)`;document.body.appendChild(hurt);
+    return hud;
+  }
+  let bar=(v,max,w,col)=>`<span style="display:inline-block;width:${w}px;height:9px;border-radius:5px;background:rgba(255,255,255,0.15);overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.max(0,Math.min(100,v/max*100))}%;background:${col}"></span></span>`;
+  function drawHud(){
+    let e=ep.state,armed=e.flying&&flyModel&&flyModel.visible&&humSys.state.mode===`car`;
+    let on=!!chase||armed,h=hudEl();if(!on||mm){h.style.display=`none`;return;}
+    let parts=[];
+    if(chase){
+      let left=chase.phase===`fight`?Math.max(0,CH_TIME-chase.t):chase.phase===`launch`?CH_TIME:0,mn=Math.floor(left/60),sc=Math.floor(left%60);
+      parts.push(`⏱ ${mn}:${String(sc).padStart(2,`0`)}`);
+      let hp=Math.max(0,P_HITS-chase.hits);parts.push(`✈ ${bar(hp,P_HITS,90,hp>P_HITS*0.3?`#5fd36a`:`#ff5a3c`)} ${hp}`);
+      let alive=trucks.filter(t=>t.hp>0&&t.mode!==`gone`).length;parts.push(`🚚 ${alive}/${CH_N}`);
+    }
+    if(armed)parts.push(gunSt.reload>0?`🔫 ${window.__t(`gunReload`)}`:`🔫 ${gunSt.ammo}/${GUN_MAG}`);
+    h.innerHTML=parts.join(`<span style="opacity:.4">│</span>`);h.style.display=`flex`;
+  }
+  function startChase(){
+    clearTrucks();
+    for(let k=0;k<CH_N;k++){
+      let m=createCyberTruckModel();m.visible=!1;scene.add(m);
+      trucks.push({m,k,pos:new G(bk.cx+(k%2?1.3:-1.3),bk.M+1,bk.cz+((k%3)-1)*1.6),vel:new G,heading:bk.FLY.heading,pitch:0,roll:0,hp:T_HITS,mode:`wait`,wait:0.4+k*0.6,
+        fold:0,fireCd:R_(1.5,3),burst:0,side:0,t:R_(0,10),crash:null,burnT:0});
+    }
+    chase={t:0,phase:`launch`,hits:0,gateOpen:!1};
+    humSys.banner&&humSys.banner(window.__t(`chaseStart`),3.5,!0);
+  }
+  function clearTrucks(){for(let t of trucks){scene.remove(t.m);}trucks.length=0;}
+  // the flying car was shot down (or the player died on foot): the chase ends, the flying car is back in the hall
+  function chaseLose(teleport){
+    clearTrucks();chase=null;
+    let e=ep.state;e.flyCrash=null;endFlying();
+    taken=!1;gateShut=!1;if(prop)prop.visible=!0;bk.setPropSolid(!0);bk.closeGate();
+    gunSt.ammo=GUN_MAG;gunSt.reload=0;
+    if(teleport)teleportDown();
+    humSys.banner&&humSys.banner(window.__t(`chaseLost`),4.5,!0);
+  }
+  function chaseWin(){
+    chase=null;
+    try{localStorage.setItem(`rh_flyOwned_`+introUser(),`1`);}catch{}
+    humSys.banner&&humSys.banner(window.__t(`chaseWon`),5,!1);sfx(`warp`,0.8);
+  }
+  // what the trucks aim at: the car, or the player on foot
+  let _tp=new G,_tv=new G;
+  function chaseTarget(humOn){
+    let s=humSys.state,e=ep.state,foot=!!(humOn&&s.mode===`foot`);
+    if(foot){_tp.set(s.pos.x,s.pos.y+1.1,s.pos.z);_tv.set(0,0,0);}else{_tp.set(e.pos.x,e.pos.y+0.7,e.pos.z);_tv.copy(e.vel);}
+    return{pos:_tp,vel:_tv,speed:_tv.length(),foot};
+  }
+  function truckFloor(trk,x,z,y){
+    let g=trk.sampleGround(x,z,0,y+0.5).height,rf=trk.roofAt?trk.roofAt(x,z,1e5):-Infinity;return Math.max(g,rf>-1e8?rf:g);
+  }
+  function truckShoot(T,P,cam,track,humOn){
+    let gn=T.m.userData.guns[T.side=1-T.side];if(!gn)return;
+    let muz=gn.muzzle.getWorldPosition(new G);gn.flash.material.opacity=1;
+    let d=muz.distanceTo(P.pos);
+    sfx(`shot`,cam?Et.clamp(1-cam.position.distanceTo(muz)/240,0.05,1)*0.55:0.2);
+    let p=Et.clamp(0.4-d*0.0021,0.06,0.36);if(P.speed>30)p*=0.6;if(P.speed<8)p+=0.15;
+    if(Math.random()<p){
+      let hp=P.pos.clone().add(new G(R_(-0.8,0.8),R_(-0.4,0.4),R_(-0.8,0.8)));tracer(muz,hp);
+      if(P.foot)humSys.takeBulletHit(4,hp,hp.clone().sub(muz).normalize(),track,window.__t(`chaseTruck`));
+      else{chase.hits++;hurtA=Math.min(0.7,hurtA+0.12);fire.spark(hp);if(chase.hits%4===0)frPadRumble(0,0.35,0.5,60);}
+    }else{
+      let miss=P.pos.clone().add(new G(R_(-6,6),R_(-3,4),R_(-6,6))),dir=miss.sub(muz).normalize();
+      tracer(muz,muz.clone().addScaledVector(dir,Math.min(260,d+40)));
+    }
+  }
+  function truckCrash(T){
+    T.hp=0;T.mode=`crash`;T.crash={spin:R_(2.5,4.5)*(Math.random()<0.5?-1:1),rollV:R_(1.5,3)*(Math.random()<0.5?-1:1),down:!1};
+    fire.burst(T.pos,1.2);sfx(`boom`,1);
+    humSys.banner&&humSys.banner(window.__t(`chaseTruckDown`),2,!1);
+  }
+  let _eu=new cn(0,0,0,`YXZ`),_mid=new G;
+  function stepTrucks(dt,track,cam,humOn){
+    let P=chaseTarget(humOn),tN=performance.now()*0.001,fighting=chase&&chase.phase===`fight`,returning=chase&&chase.phase===`return`;
+    let lost=chase&&chase.phase===`lost`;
+    for(let T of trucks){
+      if(T.mode===`gone`)continue;T.t+=dt;
+      if(T.mode===`wait`){T.wait-=dt;if(T.wait<=0){T.mode=`rise`;T.m.visible=!0;T.vel.set(0,15,0);}else continue;}
+      let thrust=0.5,foldWant=1;
+      if(T.mode===`rise`){
+        // straight up the shaft and out of the open gate
+        T.pos.addScaledVector(T.vel,dt);T.pos.x+=(bk.cx-T.pos.x)*Math.min(1,dt*2);T.pos.z+=(bk.cz-T.pos.z)*Math.min(1,dt*2);thrust=1;
+        if(T.pos.y>bk.S+9)T.mode=`fly`;
+      }else if(T.mode===`fly`){
+        let home=returning||lost;
+        let tgt;
+        if(home){
+          // back to the bunker: high over it, then down the shaft once right above it
+          let hd=Math.hypot(bk.cx-T.pos.x,bk.cz-T.pos.z);
+          if(hd<4&&returning){T.mode=`enter`;}
+          tgt=new G(bk.cx,bk.S+Math.min(40,6+hd*0.25),bk.cz);
+        }else{
+          // each truck keeps its own place round the target (and all of them keep moving round it)
+          let a=T.k/CH_N*Math.PI*2+T.t*0.16,r=30+8*Math.sin(T.t*0.27+T.k);
+          tgt=P.pos.clone().addScaledVector(P.vel,0.7).add(new G(Math.cos(a)*r,5+4*((T.k%3)-1)+2*Math.sin(T.t*0.5+T.k),Math.sin(a)*r));
+        }
+        let vmax=home?48:Math.min(64,36+P.speed*1.05);
+        let want=tgt.clone().sub(T.pos).multiplyScalar(home?1.2:1.1);if(!home)want.add(P.vel);
+        for(let O of trucks)if(O!==T&&O.mode===`fly`){let d=T.pos.distanceTo(O.pos);if(d<10&&d>0.01)want.addScaledVector(T.pos.clone().sub(O.pos).divideScalar(d),(10-d)*3);}
+        if(want.length()>vmax)want.setLength(vmax);
+        T.vel.lerp(want,Math.min(1,dt*1.5));
+        // over the ground and the roofs (also a second ahead)
+        let fl=Math.max(truckFloor(track,T.pos.x,T.pos.z,T.pos.y),truckFloor(track,T.pos.x+T.vel.x,T.pos.z+T.vel.z,T.pos.y))+5;
+        if(T.pos.y<fl){T.vel.y=Math.max(T.vel.y,(fl-T.pos.y)*3);if(T.pos.y<fl-3)T.pos.y=fl-3;}
+        T.pos.addScaledVector(T.vel,dt);thrust=Et.clamp(T.vel.length()/50,0.3,1);
+        // the nose towards the target while fighting, along the flight going home
+        let dx=home?T.vel.x:P.pos.x-T.pos.x,dz=home?T.vel.z:P.pos.z-T.pos.z,dy=home?T.vel.y:P.pos.y-T.pos.y,hz=Math.hypot(dx,dz);
+        let hd=hz>0.5?Math.atan2(-dx,-dz):T.heading,dh=wrap(hd-T.heading);
+        T.heading+=dh*Math.min(1,dt*3);T.pitch+=(Et.clamp(Math.atan2(dy,Math.max(1,hz)),-0.45,0.45)-T.pitch)*Math.min(1,dt*3);
+        T.roll+=(Et.clamp(-dh*0.9,-0.5,0.5)-T.roll)*Math.min(1,dt*2.5);
+        if(fighting){
+          let d=T.pos.distanceTo(P.pos);
+          T.fireCd-=dt;
+          if(T.fireCd<=0&&d<170&&Math.abs(dh)<0.3){
+            if(T.burst<=0)T.burst=6+Math.floor(Math.random()*7);
+            T.burst--;T.fireCd=T.burst>0?GUN_RATE:R_(1.3,2.5);truckShoot(T,P,cam,track,humOn);
+          }
+        }
+      }else if(T.mode===`enter`){
+        // down the shaft into the hall, where it is put away
+        T.vel.set(0,-12,0);T.pos.addScaledVector(T.vel,dt);T.pos.x+=(bk.cx-T.pos.x)*Math.min(1,dt*3);T.pos.z+=(bk.cz-T.pos.z)*Math.min(1,dt*3);
+        T.pitch*=1-Math.min(1,dt*3);T.roll*=1-Math.min(1,dt*3);thrust=1;
+        if(T.pos.y<bk.CY-1){T.mode=`gone`;T.m.visible=!1;continue;}
+      }else if(T.mode===`crash`){
+        // shot down: it spins, tumbles and falls, then burns where it came down
+        let c=T.crash;thrust=-1;foldWant=1;
+        if(!c.down){T.vel.y-=14*dt;T.vel.x*=1-0.3*dt;T.vel.z*=1-0.3*dt;T.pos.addScaledVector(T.vel,dt);T.heading+=c.spin*dt;T.roll+=c.rollV*dt;T.pitch+=(-0.35-T.pitch)*Math.min(1,dt);
+          let fl=truckFloor(track,T.pos.x,T.pos.z,T.pos.y);if(T.pos.y<=fl){T.pos.y=fl;c.down=!0;T.vel.set(0,0,0);fire.burst(T.pos,1);sfx(`boom`,cam?Et.clamp(1-cam.position.distanceTo(T.pos)/300,0.1,1):0.5);
+            T.roll=Math.round(T.roll/(Math.PI/2))*(Math.PI/2);T.pitch=0;}}
+        T.burnT+=dt;fire.burn(T,T.pos,dt,c.down?1.3:0.8);
+        if(T.burnT>40){T.mode=`gone`;T.m.visible=!1;continue;}
+      }
+      // it turns about its middle (0.95 m up), so lying on its roof or side it rests on the ground
+      _eu.set(T.pitch,T.heading,T.roll);T.m.quaternion.setFromEuler(_eu);
+      T.m.position.copy(T.pos).add(_mid.set(0,0.95,0)).sub(_mid.applyQuaternion(T.m.quaternion));
+      T.m.userData.update(tN,dt,foldWant,thrust);
+    }
+  }
+  // the guns under the flying car's wings: A on the controller (Space on the keyboard) fires, X (G) reloads
+  function stepGuns(dt,track,cam){
+    let e=ep.state;gunSt.cd=Math.max(0,gunSt.cd-dt);
+    if(gunSt.reload>0){gunSt.reload-=dt;if(gunSt.reload<=0){gunSt.reload=0;gunSt.ammo=GUN_MAG;sfx(`clank`,0.6);}}
+    let guns=flyModel&&flyModel.userData.guns;
+    if(!e.flying||e.flyCrash||!flyModel||!flyModel.visible||humSys.state.mode!==`car`||!guns||guns.length<2||mm||hm===`finished`||menuOpen())return;
+    let p=FRP.slots[0],fireOn=Am.has(`Space`)||!!(p&&p.b[0]),rl=Am.has(`KeyG`)||!!(p&&p.down(2));
+    if(rl&&gunSt.reload<=0&&gunSt.ammo<GUN_MAG){gunSt.reload=GUN_RELOAD;sfx(`click`,0.7);humSys.banner&&humSys.banner(window.__t(`gunReload`),0.8,!1);}
+    if(!fireOn||gunSt.reload>0||gunSt.cd>0)return;
+    if(gunSt.ammo<=0){gunSt.reload=GUN_RELOAD;sfx(`click`,0.7);return;}
+    gunSt.ammo--;gunSt.cd=GUN_RATE;gunSt.side=1-gunSt.side;
+    let gn=guns[gunSt.side],muz=gn.muzzle.getWorldPosition(new G);gn.flash.material.opacity=1;
+    audioFx.playRifleShot&&audioFx.playRifleShot();frPadRumble(0,0.25,0.45,45);
+    let fwd=new G(0,0,-1).applyQuaternion(e.airQuat).normalize();
+    // a little help to aim: a truck close to the line of fire (within about 4 degrees) is aimed at
+    let best=null,bestA=0.07;
+    for(let T of trucks){if(T.hp<=0||!T.m.visible||T.mode===`gone`)continue;let c=T.pos.clone().add(new G(0,1,0)),v=c.clone().sub(muz),d=v.length();if(d>320)continue;
+      let a=Math.acos(Et.clamp(v.dot(fwd)/d,-1,1));if(a<bestA){bestA=a;best={T,c,d};}}
+    let dir=best?best.c.clone().sub(muz).normalize():fwd.clone();
+    dir.add(new G(R_(-1,1),R_(-1,1),R_(-1,1)).multiplyScalar(0.012)).normalize();
+    let end=muz.clone().addScaledVector(dir,320);
+    if(best){
+      // the shot passes within 2.6 m of the truck's middle: a hit
+      let w=best.c.clone().sub(muz),t=w.dot(dir),cp=muz.clone().addScaledVector(dir,t);
+      if(t>0&&cp.distanceTo(best.c)<2.6){end=cp;fire.spark(cp);best.T.hp--;if(best.T.hp<=0&&best.T.mode!==`crash`)truckCrash(best.T);}
+    }
+    tracer(muz,end);
+  }
+  // the player's flying car shot down: it spins, falls and burns (flyStep runs it), then the player starts over
+  function playerDown(){
+    let e=ep.state;if(e.flyCrash)return;
+    if(e.flyDrive){e.flyDrive=!1;e.flying=!0;showFlyModel(!0);}
+    e.flyCrash={t:0,spin:R_(2.5,4)*(Math.random()<0.5?-1:1),rollV:R_(1.2,2.4)*(Math.random()<0.5?-1:1),down:!1};
+    fire.burst(e.pos,1.1);sfx(`boom`,1);frPadRumble(0,1,1,500);
+    chase.phase=`lost`;chase.lostT=0;
+  }
+  function stepChase(dt,track,cam,humOn){
+    let e=ep.state,s=humSys.state;
+    if(chase){
+      if(chase.phase===`launch`){
+        // the gate shuts once every truck is out
+        if(trucks.every(T=>T.mode!==`wait`&&T.mode!==`rise`)){bk.closeGate();sfx(`rumble`,0.9);sfx(`hiss`,0.7);chase.phase=`fight`;chase.t=0;}
+      }else if(chase.phase===`fight`){
+        chase.t+=dt;
+        if(chase.hits>=P_HITS)playerDown();
+        else if(humOn&&s.mode===`foot`&&s.dead)chaseLose(!1);
+        else if(trucks.every(T=>T.hp<=0||T.mode===`gone`)){chaseWin();}
+        else if(chase.t>=CH_TIME){chase.phase=`return`;humSys.banner&&humSys.banner(window.__t(`chaseReturn`),4,!1);}
+      }else if(chase.phase===`return`){
+        let home=trucks.filter(T=>T.hp>0&&T.mode!==`gone`);
+        if(!chase.gateOpen&&home.some(T=>Math.hypot(T.pos.x-bk.cx,T.pos.z-bk.cz)<110)){chase.gateOpen=!0;bk.openGate();sfx(`rumble`,0.9);fileSfx(`gate_danger`,0.7);}
+        if(!home.length){bk.closeGate();sfx(`rumble`,0.9);sfx(`hiss`,0.7);chaseWin();}
+      }else if(chase.phase===`lost`){
+        chase.lostT+=dt;
+        if(chase.lostT>4&&chase.lostT-dt<=4)fadeEl().style.opacity=`1`;
+        if(chase.lostT>4.6){chaseLose(!0);setTimeout(()=>{fadeEl().style.opacity=`0`;},250);}
+      }
+    }
+    stepTrucks(dt,track,cam,humOn);
+    // the burning wreck of the flying car
+    if(e.flyCrash)fire.burn(e,e.pos,dt,e.flyCrash.down?1.2:0.8);
+    fire.update(dt,cam);
+    hurtA=Math.max(0,hurtA-dt*1.6);if(hurt)hurt.style.opacity=String(hurtA);
+    drawHud();
+  }
   function tick(dt,track,cam,humOn){
     hyperEngine(dt);
     syncSkipBtn(track);
     let b=track&&track.bunker||null,s=humSys.state;
     if(track!==lastTrack){
       endIntro(!1);trackT=0;openCarMenu(!1);if(bird)bird.root.visible=!1;
-      endFlying();showRaptor(!1);clearGuards();
+      endFlying();showRaptor(!1);clearGuards();clearTrucks();chase=null;ep.state.flyCrash=null;
       lastTrack=track;bk=b;taken=!1;gateShut=!1;inside=!1;fileSfx(`gate_danger`,0);teleT=-1;wet.buf.length=0;wet.sink=-1;route=null;hintGate=!1;camInit=!1;
       if(prop){prop.parent&&prop.parent.remove(prop);prop=null;}
       if(bk){prop=createFlyCarModel();prop.position.set(bk.FLY.x,bk.M,bk.FLY.z);prop.rotation.y=bk.FLY.heading;bk.below.add(prop);bk.setPropSolid(!0);bk.closeGate();}
@@ -15558,7 +15936,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     // near the sky island its truck is loaded beforehand, so it can appear at once
     if(track&&track.skyIsle&&!raptorPre){let p=humOn&&s.mode===`foot`?s.pos:ep.state.pos;if(Math.hypot(p.x-track.skyIsle.cx,p.z-track.skyIsle.cz)<220&&p.y>track.skyIsle.y-60){raptorPre=!0;glbCarSource(`./models/raptor.glb`);sixSevenSource();}}
     stepWaterCar(dt,track);
-    if(!bk){if((ep.state.flying||ep.state.flyDrive)&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,(ep.state.flyDrive?ep.state.forwardSpeed:ep.state.flySpeed)||0,humOn?0.15:(ep.state.flyThrust||0),!!ep.state.flyDrive,!humOn);}return;}
+    if(!bk){if((ep.state.flying||ep.state.flyDrive)&&flyModel){let tN=performance.now()*0.001;showFlyModel(!0);flyModel.userData.update(tN,dt,(ep.state.flyDrive?ep.state.forwardSpeed:ep.state.flySpeed)||0,ep.state.flyCrash?-1:humOn?0.15:(ep.state.flyThrust||0),!!ep.state.flyDrive,!humOn);}stepGuns(dt,track,cam);fire.update(dt,cam);drawHud();return;}
     if(!guards.length&&humSys.isAssetsReady&&humSys.isAssetsReady())spawnGuards();
     let e=ep.state,tNow=performance.now()*0.001;
     trackT+=dt;
@@ -15569,15 +15947,17 @@ function createBunkerGameplay(scene,humSys,audioFx){
       ((humOn&&s.mode===`foot`&&s.grounded&&!s.ladder)||(!humOn&&s.mode===`car`&&e.speedKmh<40&&!e.airborne)))startIntro(track);
     bk.update(tNow,cam?cam.position:null,dt);
     // once the flying car has flown out of the shaft (well above the ground), the gate closes behind it
-    if(taken&&!gateShut&&bk.gateAmount()>0.98&&e.flying&&e.pos.y>bk.S+6){gateShut=!0;bk.closeGate();sfx(`rumble`,0.9);sfx(`hiss`,0.7);}
-    if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,(e.flyDrive?e.forwardSpeed:e.flySpeed)||0,humOn?0.15:(e.flyThrust||0),!!e.flyDrive,!humOn);}
+    // (the first time, the trucks come out after it first and the gate shuts behind them)
+    if(taken&&!gateShut&&bk.gateAmount()>0.98&&e.flying&&e.pos.y>bk.S+6){gateShut=!0;if(!owned()&&!chase)startChase();else{bk.closeGate();sfx(`rumble`,0.9);sfx(`hiss`,0.7);}}
+    stepGuns(dt,track,cam);stepChase(dt,track,cam,humOn);
+    if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,(e.flyDrive?e.forwardSpeed:e.flySpeed)||0,e.flyCrash?-1:humOn?0.15:(e.flyThrust||0),!!e.flyDrive,!humOn);}
     if(prop&&prop.visible)prop.userData.update(tNow,dt,0,0.15);
     detBanner=Math.max(0,detBanner-dt);
     let footOn=!!(humOn&&s.mode===`foot`);
     let pPos=footOn?s.pos:e.pos;
     let pIn=footOn&&bk.underground(new G(s.pos.x,s.pos.y+0.9,s.pos.z));
     // red spot
-    if(globalThis.__bkUnlocked&&teleT<0&&!e.flying&&!s.dead){
+    if(globalThis.__bkUnlocked&&teleT<0&&!e.flying&&!s.dead&&!chase){
       let d=Math.hypot(pPos.x-bk.marker.x,pPos.z-bk.marker.z);
       if(d<2.4&&Math.abs(pPos.y-bk.marker.y)<3&&(footOn||(!humOn&&e.speedKmh<25))){teleT=0;fadeEl().style.opacity=`1`;sfx(`warp`,1);}
     }
@@ -22541,7 +22921,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Snow Peak`,trkSnowSub:`Alpine snow & black ice pass · Mountain peaks, glacier bridge, loop, 4× corkscrews & steep cliffs`,
       trkMagma:`Magma Rift`,trkMagmaSub:`Fire & Plasma Rift · Orange lava left, blue plasma right · Loop, 4× corkscrews, steep cliffs & tight hairpins`,
       trkAquarium:`Ocean Aquarium`,trkAquariumSub:`Glass road inside a 360° glass tube · Sharks, manta rays, tropical fish & coral reefs · Banked curves & 3× glass loops`,
-      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,p_dleft:`D-pad left`,f_flydrive:`Flying car: drive on the wheels or fly (only on the ground)`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,bkBird:`🔥 A phoenix comes for the chain…`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,backTitle:`⏪ Wind back 1 h: team password`,backDone:`⏪ -1 h · play time now {h} h`,flyDriveOn:`🚗 Drive mode: the flying car is on its wheels (D-pad left: fly)`,flyDriveOff:`✈️ Flight mode`,flyDriveGround:`Drive mode only on the ground`,bkFlyLost:`⏪ Under 4 h: the flying car is gone again`,bkRifleLost:`⏪ Under 2 h: the rifle upgrade is gone again`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! The secret truck is here`,raptorSaved:`🤲 Six Seven Pickup saved in the car menu (1)`,carMenuRallySpawned:`🏁 Rally car is here`,waterRespawn:`🌊 Back on dry land`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
+      trkDino:`Dino Volcano`,trkDinoSub:`Golden sand track · Smoking volcano, palms, 5 dinosaur species, giant lava-river mega-jump, 2× loops & 4× corkscrews`,trkFreeride:`Horizon Valley Freeride`,trkFreerideFw:`Free World 3D Freeride`,trkFreerideFwSub:`Your Free World 3D Island · 24.5m Highway loop, 3 scenic roads & bridge, river, 27 skyscrapers & highrises, 207m snow peaks & palms`,next_freeride_fw:`Next: Horizon Valley`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exact 1:1 GLB World · Original terrain textures, 28 buildings & market hall, 2 highways, 5 roads & bridge, river & 4,600+ trees`,glbWorldLabel:`Free World 3D world`,chatTitle:`Chat`,chatSend:`Send`,chatPh:`Message to everyone…`,chatLogin:`Sign in to chat`,chatPwHint:`The chat is for the team. Enter the chat password:`,chatPwPh:`Chat password`,chatPwOk:`Unlock`,chatPwWrong:`Wrong password.`,chatEmpty:`No messages yet. Say hi!`,chatTooFast:`Slow down a little.`,chatOffline:`Chat is not reachable right now.`,next_freeride_glb:`Next: Horizon Valley`,trkFreerideSub:`Open World · Palm highway, waterfall bridge, turquoise alpine lake, golden mountain pass, pine forest gravel, meadow dirt trails & snow peaks`,freeride1pOnly:`🔒 Freeride in splitscreen needs 2 controllers!`,freerideBadge1pOnly:`🔒 2P: 2 CONTROLLERS`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON RD`,frz_bridge:`🌉 WATERFALL`,frz_pass:`⛰️ CLIFF PASS`,frz_forest:`🌲 PINE FOREST`,frz_lake:`💧 ALPINE LAKE`,frz_meadow:`🌿 MEADOW`,frz_dirt:`🛤️ DIRT TRAIL`,frz_hills:`🏔️ FOOTHILLS`,frz_sideroad:`🛤️ PASS ROAD`,frz_plaza:`🏞️ OVERLOOK`,cryptHut:`🕯️ Grave hut · Y: flashlight · walk into the hole to climb down`,padOn:`🎮 Controller connected`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Flying car`,f_sneak:`Crouch / stand up (sneak)`,f_flythr:`Speed up (up to 200 km/h)`,f_flybrk:`Slow down / back`,f_flystick:`Up / down: nose up or down, the car climbs or dives; sideways: turn`,f_flyturn:`Turn`,f_flyexit:`Get out (slow and low)`,f_fire2:`Shoot (while aiming); after 2 h of play: full auto`,ph_title:`Controller controls`,ph_sub:`Buttons count by their position, not by the letter printed on them. Plug in a USB controller and press any button.`,ph_car:`🚗 In the car`,ph_foot:`🚶 On foot`,ph_both:`⚙️ Always`,ph_menu:`📋 Menu`,ph_close:`Close`,p_rt:`Right trigger`,p_lt:`Left trigger`,p_ls:`Left stick`,p_rs:`Right stick`,p_lb:`Left shoulder`,p_rb:`Right shoulder`,p_bot:`Bottom button`,p_top:`Top button`,p_left:`Left button`,p_right:`Right button`,p_dup:`D-pad up`,p_ddown:`D-pad down`,p_dright:`D-pad right`,p_dleft:`D-pad left`,f_flydrive:`Flying car: drive on the wheels or fly (only on the ground)`,f_carmenu:`Car menu (free ride): rally car or flying car`,p_sl:`Small button left`,p_sr:`Small button right`,p_nav:`Stick or D-pad`,f_gas:`Accelerate (analog)`,f_brake:`Brake / reverse (analog)`,f_steer:`Steer (analog)`,f_hb:`Handbrake`,f_exit:`Get out`,f_repair:`Repair`,f_reset:`Hold: back on the road`,f_look:`Look around, click: camera straight`,f_cam:`Camera 1st / 3rd person`,f_walk:`Walk, click: sprint`,f_jump:`Jump`,f_enter:`Get in (next to the car)`,f_aim:`Hold: draw rifle and aim`,f_fire:`Shoot (while aiming)`,f_zoom:`Scope zoom (while aiming)`,f_reload:`Reload`,f_holster:`Rifle on the back`,f_lamp:`Flashlight on / off`,f_lookf:`Look around / aim`,f_sound:`Sound on / off`,f_pause:`Pause / menu`,f_restart:`Hold: restart race`,f_nav:`Move the highlight`,f_ok:`Select`,f_back:`Back / close`,f_start:`Start race`,cryptLampOn:`🔦 Flashlight on`,bkSpotted:`🚨 Spotted! The guards are shooting`,bkGuard:`Police guard`,bkGateOpen:`🛸 The gate in the ceiling opens: fly out (right stick: nose up / down)`,bkArrive:`🔻 Under the ground. Sneak (D-pad down or V) and stay behind the pillars`,bkHall:`👮 Six guards watch the flying car. Get in when the way is clear`,bkRifleUp:`🔫 2 hours played: your rifle now fires like an assault rifle`,bkPathOpen:`🗺️ 4 hours played: a secret way is marked on the map (Free World GLB)`,bkArrest:`🚨 POLICE! Hands up!`,bkCuffed:`🔒 Arrested!`,bkFreeHint:`🔓 Press X (keyboard) or Ⓨ/Ⓐ (controller) to break free`,bkFreed:`🔓 Free! Now steal the flying car`,bkBird:`🔥 A phoenix comes for the chain…`,skipTitle:`⏩ Time skip +1 h: password`,skipCancel:`Cancel`,skipDone:`⏩ +1 h · play time now {h} h`,skipErrPass:`Wrong password`,backTitle:`⏪ Wind back 1 h: team password`,backDone:`⏪ -1 h · play time now {h} h`,flyDriveOn:`🚗 Drive mode: the flying car is on its wheels (D-pad left: fly)`,flyDriveOff:`✈️ Flight mode`,flyDriveGround:`Drive mode only on the ground`,bkFlyLost:`⏪ Under 4 h: the flying car is gone again`,bkRifleLost:`⏪ Under 2 h: the rifle upgrade is gone again`,skipErrServer:`Time skip not possible right now`,carMenuTitle:`🚗 Cars`,carMenuRally:`🏁 Rally car`,carMenuFly:`✈️ Flying car`,carMenuFlyLocked:`🔒 Flying car (steal it in the bunker first)`,carMenuHint:`Click, or ↑ ↓ and Enter · 1 or Esc closes · Controller: D-pad, bottom button, D-pad right closes`,carMenuFlySpawned:`✈️ Flying car is here`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! The secret truck is here`,raptorSaved:`🤲 Six Seven Pickup saved in the car menu (1)`,carMenuRallySpawned:`🏁 Rally car is here`,waterRespawn:`🌊 Back on dry land`,chaseStart:`🚨 Flying trucks are after you! Survive 2 minutes (A / Space fires)`,chaseLost:`💥 Shot down! Back in the corridor`,chaseWon:`✈️ They gave up: the flying car is yours!`,chaseReturn:`🚚 The trucks are heading back to the bunker`,chaseNoMenu:`🚨 Not now, they are after you!`,chaseTruckDown:`💥 Truck down!`,chaseTruck:`Flying truck`,gunReload:`RELOADING`,cryptLampOff:`🔦 Flashlight off`,cryptMaze:`🧟 Something is moving down here…`,cryptMazeDark:`🔦 Pitch dark… press Y for the flashlight`,
       controls:`CONTROLS`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> or <kbd>Space</kbd>`,
@@ -22581,7 +22961,7 @@ function syncFreerideAvailability(){let e=freerideLocked();for(let el of [fpF,fp
       trkSnow:`Schneeberg`,trkSnowSub:`Alpenpass aus Schnee & etwas Eis · Bergpanorama, Gletscherbrücke, Looping, 4× Schrauben & Steilhang`,
       trkMagma:`Magma-Rift`,trkMagmaSub:`Feuer- & Plasma-Schlucht · Links orange Lava, rechts blaues Plasma · Looping, 4× Schrauben, Abgrund & enge Kurven`,
       trkAquarium:`Riesen-Aquarium`,trkAquariumSub:`Glasbahn in einer 360°-Glasröhre · Haie, Rochen, Fische & Korallenriffe · Steilwandkurven & 3× Glas-Loopings`,
-      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,p_dleft:`Steuerkreuz links`,f_flydrive:`Fliegendes Auto: auf den Rädern fahren oder fliegen (nur am Boden)`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,bkBird:`🔥 Ein Phönix kommt und knabbert die Kette durch…`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,backTitle:`⏪ 1 h zurückspulen: Team-Passwort`,backDone:`⏪ -1 h · Spielzeit jetzt {h} h`,flyDriveOn:`🚗 Fahrmodus: das fliegende Auto fährt auf den Rädern (Steuerkreuz links: fliegen)`,flyDriveOff:`✈️ Flugmodus`,flyDriveGround:`Fahrmodus nur am Boden`,bkFlyLost:`⏪ Unter 4 h: das fliegende Auto ist wieder weg`,bkRifleLost:`⏪ Unter 2 h: das Waffen-Upgrade ist wieder weg`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! Der geheime Truck ist da`,raptorSaved:`🤲 Six Seven Pickup im Automenü gespeichert (1)`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,waterRespawn:`🌊 Zurück an Land`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
+      trkDino:`Dino-Vulkan`,trkDinoSub:`Sandstrecke mit rauchendem Vulkan, Palmen & 5 Dino-Arten · Riesensprungschanze über Lavafluss, 2× Loopings & 4× Schrauben`,trkFreeride:`Horizon-Tal Freifahrt`,trkFreerideFw:`Free World 3D Freifahrt`,trkFreerideFwSub:`Deine Free World 3D-Insel · 24,5m-Autobahnring, 3 Berg- & Stadtstraßen mit Brücke, Fluss, 27 Wolkenkratzer & 207m-Schneegipfel`,next_freeride_fw:`Nächste: Horizon-Tal`,trkFreerideGlb:`Free World 3D (Original GLB)`,trkFreerideGlbSub:`Exakte 1:1 GLB-Welt · Original-Texturen, 28 Gebäude & Marktplatz, 2 Autobahnen, 5 Straßen & Brücke, Fluss & 4.600+ Bäume`,glbWorldLabel:`Free-World-3D-Welt`,chatTitle:`Chat`,chatSend:`Senden`,chatPh:`Nachricht an alle…`,chatLogin:`Zum Chatten anmelden`,chatPwHint:`Der Chat ist fürs Team. Gib das Chat-Passwort ein:`,chatPwPh:`Chat-Passwort`,chatPwOk:`Öffnen`,chatPwWrong:`Falsches Passwort.`,chatEmpty:`Noch keine Nachrichten. Sag Hallo!`,chatTooFast:`Etwas langsamer bitte.`,chatOffline:`Der Chat ist gerade nicht erreichbar.`,next_freeride_glb:`Nächste: Horizon-Tal`,trkFreerideSub:`Offene 3D-Welt · Palmen-Panoramastraße, Wasserfall-Brücke, türkiser Bergsee, goldener Felsenpass, Tannenwald-Schotter, Wiesen-Pfade & Schneeberge`,freeride1pOnly:`🔒 Freifahrt zu zweit braucht 2 Controller!`,freerideBadge1pOnly:`🔒 2 SPIELER: 2 CONTROLLER`,freerideBadgeOpen:`🌴 OPEN WORLD · DRIFT`,frz_highway:`🌴 HORIZON-TAL`,frz_bridge:`🌉 WASSERFALL`,frz_pass:`⛰️ FELSENPASS`,frz_forest:`🌲 TANNENWALD`,frz_lake:`💧 BERGSEE`,frz_meadow:`🌿 SONNENWIESE`,frz_dirt:`🛤️ RALLY-PFAD`,frz_hills:`🏔️ ALPENHÖHEN`,frz_sideroad:`🛤️ BERGSTRASSE`,frz_plaza:`🏞️ AUSSICHT`,cryptHut:`🕯️ Grabhütte · Y: Taschenlampe · ins Loch laufen zum Runterklettern`,padOn:`🎮 Controller verbunden`,ph_btn:`🎮 Controller`,ph_fly:`🛸 Fliegendes Auto`,f_sneak:`Ducken / aufstehen (schleichen)`,f_flythr:`Schneller (bis 200 km/h)`,f_flybrk:`Langsamer / zurück`,f_flystick:`Hoch / runter: Nase neigt sich, das Auto steigt oder sinkt; seitlich: drehen`,f_flyturn:`Drehen`,f_flyexit:`Aussteigen (langsam und tief)`,f_fire2:`Schiessen (beim Zielen); ab 2 h Spielzeit: Dauerfeuer`,ph_title:`Controller-Steuerung`,ph_sub:`Es zählt die Position der Taste, nicht der aufgedruckte Buchstabe. USB-Controller anschliessen und eine beliebige Taste drücken.`,ph_car:`🚗 Im Auto`,ph_foot:`🚶 Zu Fuss`,ph_both:`⚙️ Immer`,ph_menu:`📋 Menü`,ph_close:`Schliessen`,p_rt:`Rechter Trigger`,p_lt:`Linker Trigger`,p_ls:`Linker Stick`,p_rs:`Rechter Stick`,p_lb:`Linke Schultertaste`,p_rb:`Rechte Schultertaste`,p_bot:`Untere Taste`,p_top:`Obere Taste`,p_left:`Linke Taste`,p_right:`Rechte Taste`,p_dup:`Steuerkreuz oben`,p_ddown:`Steuerkreuz unten`,p_dright:`Steuerkreuz rechts`,p_dleft:`Steuerkreuz links`,f_flydrive:`Fliegendes Auto: auf den Rädern fahren oder fliegen (nur am Boden)`,f_carmenu:`Automenü (Freifahrt): Rally-Auto oder fliegendes Auto`,p_sl:`Kleine Taste links`,p_sr:`Kleine Taste rechts`,p_nav:`Stick oder Steuerkreuz`,f_gas:`Gas geben (stufenlos)`,f_brake:`Bremsen / Rückwärts (stufenlos)`,f_steer:`Lenken (stufenlos)`,f_hb:`Handbremse`,f_exit:`Aussteigen`,f_repair:`Reparieren`,f_reset:`Halten: zurück auf die Strasse`,f_look:`Umsehen, drücken: Kamera gerade`,f_cam:`Kamera 1. / 3. Person`,f_walk:`Gehen, drücken: Sprinten`,f_jump:`Springen`,f_enter:`Einsteigen (beim Auto)`,f_aim:`Halten: Waffe ziehen und zielen`,f_fire:`Schiessen (beim Zielen)`,f_zoom:`Zielfernrohr Zoom (beim Zielen)`,f_reload:`Nachladen`,f_holster:`Waffe auf den Rücken`,f_lamp:`Taschenlampe an / aus`,f_lookf:`Umsehen / Zielen`,f_sound:`Ton an / aus`,f_pause:`Pause / Menü`,f_restart:`Halten: Rennen neu starten`,f_nav:`Markierung bewegen`,f_ok:`Auswählen`,f_back:`Zurück / Schliessen`,f_start:`Rennen starten`,cryptLampOn:`🔦 Taschenlampe an`,bkSpotted:`🚨 Entdeckt! Die Wachen schiessen`,bkGuard:`Polizeiwache`,bkGateOpen:`🛸 Das Tor in der Decke geht auf: hinausfliegen (rechter Stick: Nase hoch / runter)`,bkArrive:`🔻 Unter der Erde. Duck dich (Steuerkreuz unten oder V) und bleib hinter den Säulen`,bkHall:`👮 Sechs Wachen bewachen das fliegende Auto. Einsteigen, wenn der Weg frei ist`,bkRifleUp:`🔫 2 Stunden gespielt: deine Waffe schiesst jetzt wie ein Sturmgewehr`,bkPathOpen:`🗺️ 4 Stunden gespielt: ein geheimer Weg ist auf der Karte markiert (Free World GLB)`,bkArrest:`🚨 POLIZEI! Hände hoch!`,bkCuffed:`🔒 Festgenommen!`,bkFreeHint:`🔓 Drücke X (Tastatur) oder Ⓨ/Ⓐ (Controller), um dich zu befreien`,bkFreed:`🔓 Befreit! Jetzt klau das fliegende Auto`,bkBird:`🔥 Ein Phönix kommt und knabbert die Kette durch…`,skipTitle:`⏩ Zeit +1 h vorspulen: Passwort`,skipCancel:`Abbrechen`,skipDone:`⏩ +1 h · Spielzeit jetzt {h} h`,skipErrPass:`Falsches Passwort`,backTitle:`⏪ 1 h zurückspulen: Team-Passwort`,backDone:`⏪ -1 h · Spielzeit jetzt {h} h`,flyDriveOn:`🚗 Fahrmodus: das fliegende Auto fährt auf den Rädern (Steuerkreuz links: fliegen)`,flyDriveOff:`✈️ Flugmodus`,flyDriveGround:`Fahrmodus nur am Boden`,bkFlyLost:`⏪ Unter 4 h: das fliegende Auto ist wieder weg`,bkRifleLost:`⏪ Unter 2 h: das Waffen-Upgrade ist wieder weg`,skipErrServer:`Vorspulen gerade nicht möglich`,carMenuTitle:`🚗 Autos`,carMenuRally:`🏁 Rally-Auto`,carMenuFly:`✈️ Fliegendes Auto`,carMenuFlyLocked:`🔒 Fliegendes Auto (zuerst im Bunker klauen)`,carMenuHint:`Klicken oder ↑ ↓ und Enter · 1 oder Esc schliesst · Controller: Steuerkreuz, untere Taste, Steuerkreuz rechts schliesst`,carMenuFlySpawned:`✈️ Das fliegende Auto ist da`,carMenuRaptor:`🤲 Six Seven Pickup`,carMenuRaptorSpawned:`🤲 SIX SEVEN! Der geheime Truck ist da`,raptorSaved:`🤲 Six Seven Pickup im Automenü gespeichert (1)`,carMenuRallySpawned:`🏁 Das Rally-Auto ist da`,waterRespawn:`🌊 Zurück an Land`,chaseStart:`🚨 Fliegende Trucks verfolgen dich! Überlebe 2 Minuten (A / Leertaste schiesst)`,chaseLost:`💥 Abgeschossen! Zurück im Gang`,chaseWon:`✈️ Sie geben auf: das fliegende Auto gehört dir!`,chaseReturn:`🚚 Die Trucks fliegen zurück zum Bunker`,chaseNoMenu:`🚨 Nicht jetzt, sie verfolgen dich!`,chaseTruckDown:`💥 Truck abgeschossen!`,chaseTruck:`Fliegender Truck`,gunReload:`NACHLADEN`,cryptLampOff:`🔦 Taschenlampe aus`,cryptMaze:`🧟 Hier unten bewegt sich etwas…`,cryptMazeDark:`🔦 Stockdunkel… Y für die Taschenlampe`,
       controls:`STEUERUNG`,
       ctrl1pDrive:`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>`,
       ctrl1pDrift:`Drift: <kbd>←</kbd>/<kbd>→</kbd>+<kbd>↓</kbd>/<kbd>S</kbd> oder <kbd>Space</kbd>`,
