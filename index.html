@@ -15861,6 +15861,61 @@ function createBunkerGameplay(scene,humSys,audioFx){
     humSys.banner&&humSys.banner(window.__t(`chaseTruckDown`),2,!1);
   }
   let _eu=new cn(0,0,0,`YXZ`),_mid=new G;
+  // ---- collisions of the trucks: each is a capsule along its length (2.2 m either side of its middle, 1.15 m round) ----
+  const T_HALF=2.2,T_RAD=1.15;
+  let _probe={pos:new G,vel:new G,flying:!0},_ta=new G,_tb=new G,_tq=new G,_tn=new G;
+  // against the world's buildings, trees and rocks: its front, middle and back are pushed out like the flying car
+  function collideTruck(T,track){
+    if(!track.collideFreeride)return;
+    let fx=-Math.sin(T.heading),fz=-Math.cos(T.heading);
+    for(let o of [T_HALF,0,-T_HALF]){
+      _probe.pos.set(T.pos.x+fx*o,T.pos.y+0.95,T.pos.z+fz*o);_probe.vel.copy(T.vel);let x0=_probe.pos.x,z0=_probe.pos.z;
+      track.collideFreeride(_probe);
+      let dx=_probe.pos.x-x0,dz=_probe.pos.z-z0;if(dx||dz){T.pos.x+=dx;T.pos.z+=dz;T.vel.copy(_probe.vel);}
+    }
+  }
+  // the ends of a truck's capsule
+  function truckSeg(T){let fx=-Math.sin(T.heading),fz=-Math.cos(T.heading);_ta.set(T.pos.x+fx*T_HALF,T.pos.y+0.95,T.pos.z+fz*T_HALF);_tb.set(T.pos.x-fx*T_HALF,T.pos.y+0.95,T.pos.z-fz*T_HALF);}
+  function closestOnSeg(p,a,b,out){let abx=b.x-a.x,aby=b.y-a.y,abz=b.z-a.z,l2=abx*abx+aby*aby+abz*abz,t=l2>1e-9?Et.clamp(((p.x-a.x)*abx+(p.y-a.y)*aby+(p.z-a.z)*abz)/l2,0,1):0;return out.set(a.x+abx*t,a.y+aby*t,a.z+abz*t);}
+  let bumpCd=0;
+  // the trucks against each other, against the player's car and, lying on the ground, against the player on foot
+  function collideBodies(dt,humOn){
+    bumpCd=Math.max(0,bumpCd-dt);
+    let live=trucks.filter(T=>T.mode===`fly`||T.mode===`crash`);
+    for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+      let A=live[i],B=live[j],d=_tn.subVectors(A.pos,B.pos),L=d.length(),m=T_RAD*2+0.6;
+      if(L<m&&L>1e-4){d.divideScalar(L);let wa=A.crash&&A.crash.down?0:0.5,wb=B.crash&&B.crash.down?0:0.5,w=wa+wb;if(!w)continue;
+        A.pos.addScaledVector(d,(m-L)*wa/w);B.pos.addScaledVector(d,-(m-L)*wb/w);
+        let vn=(A.vel.x-B.vel.x)*d.x+(A.vel.y-B.vel.y)*d.y+(A.vel.z-B.vel.z)*d.z;if(vn<0){A.vel.addScaledVector(d,-vn*wa/w*1.3);B.vel.addScaledVector(d,vn*wb/w*1.3);}}
+    }
+    let s=humSys.state,e=ep.state,foot=!!(humOn&&s.mode===`foot`);
+    for(let T of live){
+      truckSeg(T);
+      if(foot){
+        // on foot: only a wreck on the ground is in the way (a person keeps 0.4 m from its side)
+        if(!(T.crash&&T.crash.down))continue;
+        _tq.set(s.pos.x,T.pos.y+0.95,s.pos.z);closestOnSeg(_tq,_ta,_tb,_tn);let dx=s.pos.x-_tn.x,dz=s.pos.z-_tn.z,L=Math.hypot(dx,dz),m=T_RAD+0.4;
+        if(L<m&&L>1e-4&&s.pos.y<T.pos.y+1.9){s.pos.x+=dx/L*(m-L);s.pos.z+=dz/L*(m-L);}
+        continue;
+      }
+      if(e.flyCrash&&e.flyCrash.down)continue;
+      _tq.set(e.pos.x,e.pos.y+0.5,e.pos.z);closestOnSeg(_tq,_ta,_tb,_tn);
+      let n=_tq.clone().sub(_tn),L=n.length(),m=T_RAD+1.35;if(L>=m||L<1e-4)continue;n.divideScalar(L);
+      // a wreck on the ground does not move; a flying truck and the car share the push
+      let wt=T.crash&&T.crash.down?0:0.4,wc=1-wt;
+      e.pos.addScaledVector(n,(m-L)*wc);T.pos.addScaledVector(n,-(m-L)*wt);
+      let vn=(e.vel.x-T.vel.x)*n.x+(e.vel.y-T.vel.y)*n.y+(e.vel.z-T.vel.z)*n.z;
+      if(vn<0){
+        e.vel.addScaledVector(n,-vn*wc*1.35);T.vel.addScaledVector(n,vn*wt*1.35);
+        if(e.flySpeed!=null&&e.flying)e.flySpeed=Math.max(0,e.flySpeed*0.6);
+        let imp=-vn;
+        if(imp>4&&bumpCd<=0){bumpCd=0.35;sfx(`clank`,Et.clamp(imp/25,0.3,1));frPadRumble(0,Et.clamp(imp/25,0.3,1),0.6,220);fire.spark(_tn.clone().addScaledVector(n,T_RAD));
+          // ramming hurts both: the car counts it as hits, the truck loses a part of its 30
+          if(chase&&chase.phase===`fight`){chase.hits+=Math.round(imp*0.8);hurtA=Math.min(0.7,hurtA+0.2);
+            if(T.hp>0){T.hp-=Math.max(1,Math.round(imp/4));if(T.hp<=0&&T.mode!==`crash`)truckCrash(T);}}}
+      }
+    }
+  }
   function stepTrucks(dt,track,cam,humOn){
     let P=chaseTarget(humOn),tN=performance.now()*0.001,fighting=chase&&chase.phase===`fight`,returning=chase&&chase.phase===`return`;
     let lost=chase&&chase.phase===`lost`;
@@ -15893,7 +15948,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
         // over the ground and the roofs (also a second ahead)
         let fl=Math.max(truckFloor(track,T.pos.x,T.pos.z,T.pos.y),truckFloor(track,T.pos.x+T.vel.x,T.pos.z+T.vel.z,T.pos.y))+5;
         if(T.pos.y<fl){T.vel.y=Math.max(T.vel.y,(fl-T.pos.y)*3);if(T.pos.y<fl-3)T.pos.y=fl-3;}
-        T.pos.addScaledVector(T.vel,dt);thrust=Et.clamp(T.vel.length()/50,0.3,1);
+        {let n=Math.min(8,Math.max(1,Math.ceil(T.vel.length()*dt/0.9)));for(let k=0;k<n;k++){T.pos.addScaledVector(T.vel,dt/n);collideTruck(T,track);}}
+        thrust=Et.clamp(T.vel.length()/50,0.3,1);
         // the nose towards the target while fighting, along the flight going home
         let dx=home?T.vel.x:P.pos.x-T.pos.x,dz=home?T.vel.z:P.pos.z-T.pos.z,dy=home?T.vel.y:P.pos.y-T.pos.y,hz=Math.hypot(dx,dz);
         let hd=hz>0.5?Math.atan2(-dx,-dz):T.heading,dh=wrap(hd-T.heading);
@@ -15915,7 +15971,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
       }else if(T.mode===`crash`){
         // shot down: it spins, tumbles and falls, then burns where it came down
         let c=T.crash;thrust=-1;foldWant=1;
-        if(!c.down){T.vel.y-=14*dt;T.vel.x*=1-0.3*dt;T.vel.z*=1-0.3*dt;T.pos.addScaledVector(T.vel,dt);T.heading+=c.spin*dt;T.roll+=c.rollV*dt;T.pitch+=(-0.35-T.pitch)*Math.min(1,dt);
+        if(!c.down){T.vel.y-=14*dt;T.vel.x*=1-0.3*dt;T.vel.z*=1-0.3*dt;
+          {let n=Math.min(8,Math.max(1,Math.ceil(T.vel.length()*dt/0.9)));for(let k=0;k<n;k++){T.pos.addScaledVector(T.vel,dt/n);collideTruck(T,track);}}T.heading+=c.spin*dt;T.roll+=c.rollV*dt;T.pitch+=(-0.35-T.pitch)*Math.min(1,dt);
           let fl=truckFloor(track,T.pos.x,T.pos.z,T.pos.y);if(T.pos.y<=fl){T.pos.y=fl;c.down=!0;T.vel.set(0,0,0);fire.burst(T.pos,1);sfx(`boom`,cam?Et.clamp(1-cam.position.distanceTo(T.pos)/300,0.1,1):0.5);
             T.roll=Math.round(T.roll/(Math.PI/2))*(Math.PI/2);T.pitch=0;}}
         T.burnT+=dt;fire.burn(T,T.pos,dt,c.down?1.3:0.8);
@@ -15926,6 +15983,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
       T.m.position.copy(T.pos).add(_mid.set(0,0.95,0)).sub(_mid.applyQuaternion(T.m.quaternion));
       T.m.userData.update(tN,dt,foldWant,thrust);
     }
+    collideBodies(dt,humOn);
   }
   // the guns under the flying car's wings: A on the controller (Space on the keyboard) fires, X (G) reloads
   function stepGuns(dt,track,cam){
