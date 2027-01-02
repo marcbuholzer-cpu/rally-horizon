@@ -1,0 +1,15 @@
+Dschungel-Zitadelle (standalone preview, not part of the game)
+
+Textures, sky (HDRI) and 3D models: Poly Haven, https://polyhaven.com, CC0 1.0 (public domain)
+  Textures: coral_fort_wall_02, beige_wall_001, clay_plaster, cobblestone_floor_08, grey_roof_01,
+            castle_wall_varriation, forest_leaves_04, rock_face_03, bark_willow, aerial_grass_rock
+  HDRI:     belfast_sunset_puresky
+  Models:   fern_02, calathea_orbifolia_01, anthurium_botany_01, shrub_03, shrub_04,
+            rock_moss_set_01, rock_moss_set_02, boulder_01, Lantern_01, Barrel_01,
+            pachira_aquatica_01, tree_stump_01
+  textures/leaf_cluster*.webp are composed from the leaf textures of anthurium_botany_01 and shrub_04.
+  Textures were converted to WebP; alpha maps were merged into the diffuse maps.
+
+three.js r188 (lib/): MIT License, see lib/LICENSE-three.txt
+
+Citadel, hover speeders, terrain, water, sky, moons and trees are procedural and original to this project.

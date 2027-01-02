@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dschungel-Zitadelle (Vorschau)</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a140f;overflow:hidden;font-family:system-ui,sans-serif}
+  canvas{display:block}
+  #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f3dcc0;background:#1a140f;z-index:2;transition:opacity .8s}
+  #load b{font-size:22px;letter-spacing:.04em}
+  #bar{width:260px;height:6px;border-radius:3px;background:#3a2c20;margin-top:14px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#e9a25c;transition:width .2s}
+  #hint{position:fixed;left:14px;bottom:12px;color:#fff3e2;font-size:13px;text-shadow:0 1px 3px #0009;opacity:.85;z-index:1}
+  #credits{position:fixed;right:12px;bottom:12px;color:#fff3e2;font-size:11px;text-shadow:0 1px 3px #0009;opacity:.7;z-index:1;max-width:46vw;text-align:right}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="load"><b>Dschungel-Zitadelle</b><div id="bar"><i></i></div></div>
+<div id="hint">Maus ziehen: umsehen · Rad: näher / weiter · Rechte Maustaste: verschieben · C: Ansicht wie im Bild</div>
+<div id="credits">Texturen, Himmel und Modelle: Poly Haven (CC0) · three.js (MIT)</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
