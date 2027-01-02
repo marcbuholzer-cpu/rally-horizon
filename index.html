@@ -14273,7 +14273,7 @@ function buildSkyIsland(grp,glbRoot,animList){
 
 // ---- Bunker gameplay: the red spot, guards, the gate and flying ----
 function createBunkerGameplay(scene,humSys,audioFx){
-  let guards=[],lastTrack=null,bk=null,flyModel=null,prop=null,hidden=[],flyT=0,taken=!1,detBanner=0;
+  let guards=[],lastTrack=null,bk=null,flyModel=null,prop=null,hidden=[],flyT=0,taken=!1,gateShut=!1,detBanner=0;
   let teleT=-1,wasDead=!1,fade=null,inside=!1,hintGate=!1,routeT=0,route=null,routePos=null;
   let wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   let lerpAng=(a,b,t)=>a+wrap(b-a)*t;
@@ -14309,6 +14309,29 @@ function createBunkerGameplay(scene,humSys,audioFx){
       for(let k=0;k<3;k++){let o=ctx.createOscillator();o.type=`square`;o.frequency.setValueAtTime(620,t+k*0.9);o.frequency.linearRampToValueAtTime(880,t+k*0.9+0.45);o.frequency.linearRampToValueAtTime(620,t+k*0.9+0.9);
         let g=ctx.createGain();g.gain.setValueAtTime(0,t+k*0.9);g.gain.linearRampToValueAtTime(0.06*vol,t+k*0.9+0.05);g.gain.setValueAtTime(0.06*vol,t+k*0.9+0.8);g.gain.linearRampToValueAtTime(0,t+k*0.9+0.9);
         let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.value=1800;o.connect(f);f.connect(g);g.connect(au.out);o.start(t+k*0.9);o.stop(t+k*0.9+0.92);}
+    }else if(kind===`danger`){
+      // launch-track style warning: a hard boom, three blasts of a deep two-tone klaxon, an electric whine winding up
+      // under them and a hiss of hydraulics as the gate starts to move (all made here, no recording)
+      let out=ctx.createGain();out.gain.value=vol;out.connect(au.out);
+      {let o=ctx.createOscillator();o.type=`sine`;o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(32,t+0.9);
+        let g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.5,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.15);}
+      for(let k=0;k<3;k++){let t0=t+0.35+k*1.05,len=0.75;
+        let f=ctx.createBiquadFilter();f.type=`bandpass`;f.frequency.value=700;f.Q.value=0.9;
+        let ws=ctx.createWaveShaper(),cv=new Float32Array(256);for(let i=0;i<256;i++){let x=i/128-1;cv[i]=Math.tanh(x*3);}ws.curve=cv;
+        let g=ctx.createGain();g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(0.13,t0+0.03);g.gain.setValueAtTime(0.13,t0+len-0.08);g.gain.linearRampToValueAtTime(0,t0+len);
+        for(let [fr,dt2] of [[164,0],[166.5,0],[247,0],[249,0]]){let o=ctx.createOscillator();o.type=`sawtooth`;o.frequency.setValueAtTime(fr,t0);o.frequency.linearRampToValueAtTime(fr*0.94,t0+len);o.connect(ws);o.start(t0);o.stop(t0+len+0.02);}
+        ws.connect(f);f.connect(g);g.connect(out);}
+      {let o=ctx.createOscillator(),o2=ctx.createOscillator();o.type=`sawtooth`;o2.type=`square`;
+        o.frequency.setValueAtTime(70,t+0.2);o.frequency.exponentialRampToValueAtTime(880,t+3.6);o2.frequency.setValueAtTime(140.5,t+0.2);o2.frequency.exponentialRampToValueAtTime(1762,t+3.6);
+        let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.setValueAtTime(300,t+0.2);f.frequency.exponentialRampToValueAtTime(4200,t+3.6);
+        let g=ctx.createGain();g.gain.setValueAtTime(0,t+0.2);g.gain.linearRampToValueAtTime(0.07,t+3.2);g.gain.linearRampToValueAtTime(0,t+4.1);
+        o.connect(f);o2.connect(f);f.connect(g);g.connect(out);o.start(t+0.2);o2.start(t+0.2);o.stop(t+4.2);o2.stop(t+4.2);}
+      sfx(`hiss`,vol*0.8);
+    }else if(kind===`hiss`){
+      let len=1.6,b=ctx.createBuffer(1,ctx.sampleRate*len|0,ctx.sampleRate),d=b.getChannelData(0);
+      for(let k=0;k<d.length;k++){let a=k/ctx.sampleRate;d[k]=(Math.random()*2-1)*Math.min(1,a/0.04)*Math.exp(-a*1.6);}
+      let s=ctx.createBufferSource();s.buffer=b;let f=ctx.createBiquadFilter();f.type=`highpass`;f.frequency.value=2200;let g=ctx.createGain();g.gain.value=0.22*vol;
+      s.connect(f);f.connect(g);g.connect(au.out);s.start(t);
     }else if(kind===`rumble`){
       let o=ctx.createOscillator();o.type=`sawtooth`;o.frequency.value=42;let g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.12*vol,t+0.5);g.gain.setValueAtTime(0.12*vol,t+3.2);g.gain.linearRampToValueAtTime(0,t+3.8);
       let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.value=160;o.connect(f);f.connect(g);g.connect(au.out);o.start(t);o.stop(t+3.9);
@@ -14834,7 +14857,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let e=ep.state;placeCar(e,bk.FLY.x,bk.M+HOV,bk.FLY.z,bk.FLY.heading);
     e.flying=!0;e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
     showFlyModel(!0);
-    bk.openGate();sfx(`rumble`,1);sfx(`alarm`,0.5);
+    bk.openGate();sfx(`rumble`,1);sfx(`danger`,0.9);
     humSys.banner&&humSys.banner(window.__t(`bkGateOpen`),3.2,!1);
   };
   window.__bunkerFlyPark=(e,c)=>{
@@ -15453,7 +15476,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     if(track!==lastTrack){
       endIntro(!1);trackT=0;openCarMenu(!1);if(bird)bird.root.visible=!1;
       endFlying();showRaptor(!1);clearGuards();
-      lastTrack=track;bk=b;taken=!1;inside=!1;teleT=-1;wet.buf.length=0;wet.sink=-1;route=null;hintGate=!1;camInit=!1;
+      lastTrack=track;bk=b;taken=!1;gateShut=!1;inside=!1;teleT=-1;wet.buf.length=0;wet.sink=-1;route=null;hintGate=!1;camInit=!1;
       if(prop){prop.parent&&prop.parent.remove(prop);prop=null;}
       if(bk){prop=createFlyCarModel();prop.position.set(bk.FLY.x,bk.M,bk.FLY.z);prop.rotation.y=bk.FLY.heading;bk.below.add(prop);bk.setPropSolid(!0);bk.closeGate();}
     }
@@ -15478,6 +15501,8 @@ function createBunkerGameplay(scene,humSys,audioFx){
     else if(trackT>3&&unlocked()&&!introSeen()&&teleT<0&&!e.flying&&!s.dead&&!inside&&humSys.isAssetsReady&&humSys.isAssetsReady()&&
       ((humOn&&s.mode===`foot`&&s.grounded&&!s.ladder)||(!humOn&&s.mode===`car`&&e.speedKmh<40&&!e.airborne)))startIntro(track);
     bk.update(tNow,cam?cam.position:null,dt);
+    // once the flying car has flown out of the shaft (well above the ground), the gate closes behind it
+    if(taken&&!gateShut&&bk.gateAmount()>0.98&&e.flying&&e.pos.y>bk.S+6){gateShut=!0;bk.closeGate();sfx(`rumble`,0.9);sfx(`hiss`,0.7);}
     if((e.flying||e.flyDrive)&&flyModel){showFlyModel(!0);flyModel.userData.update(tNow,dt,(e.flyDrive?e.forwardSpeed:e.flySpeed)||0,humOn?0.15:(e.flyThrust||0),!!e.flyDrive,!humOn);}
     if(prop&&prop.visible)prop.userData.update(tNow,dt,0,0.15);
     detBanner=Math.max(0,detBanner-dt);
@@ -15516,7 +15541,7 @@ function createFwGrass(grp,heights,hRes,worldSize,seaLevel,mask,maskRes,road){
   let mt=new bi(mask,maskRes,maskRes,1028,1009);mt.minFilter=mt.magFilter=1006;mt.needsUpdate=!0;
   let rt=new bi(road.mask,road.n,road.n,1028,1009);rt.minFilter=rt.magFilter=1006;rt.unpackAlignment=1;rt.needsUpdate=!0;
   const COMMON=`
-uniform sampler2D uH;uniform sampler2D uMask;uniform sampler2D uRoad;uniform float uRes;uniform float uWS;
+uniform sampler2D uH;uniform sampler2D uMask;uniform sampler2D uRoad;uniform float uRes;uniform float uWS;uniform vec4 uNoGrass;
 float gridH(vec2 xz){float m=uRes-1.0;vec2 tc=clamp((xz/uWS+0.5)*m,vec2(0.0),vec2(m));vec2 i0=min(floor(tc),vec2(m-1.0));vec2 f=tc-i0;ivec2 a=ivec2(i0);
   float h10=texelFetch(uH,a+ivec2(1,0),0).r,h01=texelFetch(uH,a+ivec2(0,1),0).r;
   if(f.x+f.y<=1.0){float h00=texelFetch(uH,a,0).r;return h00+(h10-h00)*f.x+(h01-h00)*f.y;}
@@ -15548,6 +15573,8 @@ void main(){
   float gw=texture2D(uMask,clamp(xz/uWS+0.5,0.0,1.0)).r;
   // Never on a road or its verge
   if(texture2D(uRoad,clamp(xz/uWS+0.5,0.0,1.0)).r>0.02)gw=0.0;
+  // nor on the bunker's hatch and its rim (a square: centre xy, half size z)
+  if(uNoGrass.z>0.0&&abs(xz.x-uNoGrass.x)<uNoGrass.z&&abs(xz.y-uNoGrass.y)<uNoGrass.z)gw=0.0;
   float dist=distance(cameraPosition,root);
   float allowed=smoothstep(h.w*0.7+0.15,h.w*0.7+0.3,gw)*smoothstep(0.74,0.84,gN.y)*smoothstep(uSea+0.3,uSea+1.2,root.y);
   float lowA=mix(smoothstep(uLodD*0.55,uLodD,dist),1.0,uIsLow);
@@ -15605,7 +15632,7 @@ void main(){
     let g=new Or;g.setAttribute(`position`,new mr(new Float32Array(n*3),3));g.setAttribute(`vertIndex`,new mr(vi,1));g.setIndex(idx);
     g.isInstancedBufferGeometry=!0;g.instanceCount=0;return g;}
   let shared={uH:{value:ht},uMask:{value:mt},uRoad:{value:rt},uRes:{value:hRes},uWS:{value:worldSize},uSea:{value:seaLevel},uTime:{value:0},uLodD:{value:LODD},uMaxD:{value:MAXD},
-    uBLow:{value:B_LOW},uWB:{value:Math.sqrt(B_HIGH/B_LOW)},uCar1:{value:[0,0,0,0]},uCar2:{value:[0,0,0,0]},
+    uBLow:{value:B_LOW},uWB:{value:Math.sqrt(B_HIGH/B_LOW)},uNoGrass:{value:new Kt(0,0,0,0)},uCar1:{value:[0,0,0,0]},uCar2:{value:[0,0,0,0]},
     uSunDir:{value:new G(1100,820,1200).normalize()},uSunCol:{value:new Mn(0xffe6d0)},uHor:{value:new Mn(0xb5bfd1)}};
   function layer(seg,isLow,order){
     let data=new Float32Array(MAXP*4),tex=new bi(data,MAXP,1,1023,1015);tex.minFilter=tex.magFilter=1003;
@@ -15645,6 +15672,7 @@ void main(){
     // Both stay visible (with no patch they draw nothing) so that hi's onBeforeRender runs for every view
     update(tNow,cars){hi.m.visible=lo.m.visible=!0;shared.uTime.value=tNow;
       for(let k=0;k<2;k++){let c=cars[k],u=k?shared.uCar2:shared.uCar1;let a=u.value;if(c&&c.pos){a[0]=c.pos.x;a[1]=c.pos.y;a[2]=c.pos.z;a[3]=c.r||2.4;}else a[3]=0;}},
+    noGrass(x,z,half){shared.uNoGrass.value.set(x,z,half,0);},
     dispose(){for(let L of [hi,lo]){L.m.geometry.dispose();L.m.material.dispose();L.tex.dispose();}ht.dispose();mt.dispose();rt.dispose();}
   };
 }
@@ -15689,6 +15717,7 @@ function buildFreerideFreeWorldGlb(e,t){
   let fwGrass=data.grass?createFwGrass(grp,heights,hRes,WORLD_SIZE,SEA_LEVEL,data.grass.mask,data.grass.n,data.roadMask):null;
   let crypt=data.generic?null:buildGraveCrypt(grp,sampleTerrainHeight,parsed.glbRoot,data);
   let bunker=data.generic?null:buildBunker(grp,sampleTerrainHeight,parsed.glbRoot,data,phys);
+  if(bunker&&fwGrass)fwGrass.noGrass(bunker.cx,bunker.cz,bunker.GW+1.4);
   let skyIsle=data.generic?null:buildSkyIsland(grp,parsed.glbRoot,animList);
   if(parsed.animWaterTexs&&parsed.animWaterTexs.length){
     animList.push((_,dt)=>{
