@@ -13360,7 +13360,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
       let ch=!1;pw.copy(o.matrixWorld);
       for(let k=0;k<o.count;k++){
         o.getMatrixAt(k,im);im.premultiply(pw);tp.setFromMatrixPosition(im);
-        if(Math.abs(tp.x-cx)<GW+2.5&&Math.abs(tp.z-cz)<GW+2.5||Math.hypot(tp.x-mk.x,tp.z-mk.z)<4.5){o.setMatrixAt(k,zero);ch=!0;}
+        if(Math.abs(tp.x-cx)<2*GW+3.4&&Math.abs(tp.z-cz)<GW+2.6||Math.hypot(tp.x-mk.x,tp.z-mk.z)<4.5){o.setMatrixAt(k,zero);ch=!0;}
       }
       if(ch){o.instanceMatrix.needsUpdate=!0;o.computeBoundingSphere&&o.computeBoundingSphere();}
     });
@@ -13466,17 +13466,86 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
 
   // ---- the hatch on the surface: two halves that slide apart ----
   let hatch=new K;bg.add(hatch);
-  let hatchTex=cvs(256,256,(g,w,h)=>{g.fillStyle=`#3a3f45`;g.fillRect(0,0,w,h);g.strokeStyle=`#22262a`;g.lineWidth=4;for(let x=16;x<w;x+=32){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();}
-    for(let k=0;k<900;k++){g.fillStyle=`rgba(${120+rnd()*60|0},${80+rnd()*40|0},40,${rnd()*0.1})`;g.fillRect(rnd()*w,rnd()*h,3,3);}});
-  let hatchM=new Z({map:hatchTex,roughness:0.6,metalness:0.6});
+  // blast door: two ribbed steel halves with hazard borders, interlocking teeth at the seam, pushed by hydraulic cylinders
+  let hatchTex=cvs(256,256,(g,w,h)=>{g.fillStyle=`#7b8289`;g.fillRect(0,0,w,h);
+    for(let k=0;k<900;k++){g.fillStyle=`rgba(255,255,255,${rnd()*0.06})`;g.fillRect(rnd()*w,rnd()*h,1+rnd()*40,1);}
+    for(let k=0;k<500;k++){g.fillStyle=`rgba(40,30,20,${rnd()*0.08})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+    g.strokeStyle=`rgba(30,33,36,0.75)`;g.lineWidth=3;g.strokeRect(2,2,w-4,h-4);g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+    g.fillStyle=`rgba(25,28,30,0.8)`;for(let x of [10,w/2-8,w/2+8,w-10])for(let y of [10,h/2-8,h/2+8,h-10]){g.beginPath();g.arc(x,y,3,0,7);g.fill();}},[1,2]);
+  let hatchM=new Z({map:hatchTex,roughness:0.5,metalness:0.35});
+  let steelM=new Z({color:0x8d949b,roughness:0.38,metalness:0.8});
+  let steelDM=new Z({color:0x5b6168,roughness:0.5,metalness:0.7});
+  let chromeM=new Z({color:0xd8dde2,roughness:0.16,metalness:0.95});
+  let ledM=new oi({color:0x8fd0ff});
+  // a hazard strip that keeps its stripes square however long it is
+  let hazCache={};
+  function hazMat(len){let k=Math.max(1,Math.round(len/1.5));if(!hazCache[k]){let t=hazTex.clone();t.wrapS=t.wrapT=1000;t.repeat.set(k,1);t.needsUpdate=!0;hazCache[k]=new Z({map:t,roughness:0.6,metalness:0.2});}return hazCache[k];}
+  // flat strip: length along local x (alongZ turns it to run along z), facing up or down
+  function strip(par,len,wid,x,y,z,alongZ,down){let m=new J(new ko(len,wid),hazMat(len));m.rotation.order=`YXZ`;m.rotation.y=alongZ?Math.PI/2:0;m.rotation.x=down?Math.PI/2:-Math.PI/2;m.position.set(x,y,z);par.add(m);return m;}
+  function bx(par,w,h,d,mat,x,y,z){let m=new J(new Y(w,h,d),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=!0;par.add(m);return m;}
+  function cyl(par,r,len,mat,x,y,z,axis){let m=new J(new X(r,r,len,14),mat);m.position.set(x,y,z);if(axis===`x`)m.rotation.z=Math.PI/2;else if(axis===`z`)m.rotation.x=Math.PI/2;m.castShadow=!0;par.add(m);return m;}
+  const TH=0.22,HZ=GW+0.2,TEETH=0.3,TP=0.9;
   let halves=[];
-  for(let sg of [-1,1]){let h=new J(new Y(GW,0.35,GW*2+0.4),hatchM);h.castShadow=!0;h.receiveShadow=!0;hatch.add(h);halves.push({m:h,sg});}
-  // a low concrete rim so the hatch sits clean in the slope
+  for(let sg of [-1,1]){
+    // local x runs from the seam (0) outwards to GW (mirrored for the west half)
+    let h=new K;hatch.add(h);let L=x=>sg*x;
+    let pw=GW-TEETH;bx(h,pw,TH,HZ*2,hatchM,L(TEETH+pw/2),0,0);
+    // teeth: alternate slots along the seam, the other half fills the gaps
+    for(let z=-HZ+TP/2,i=0;z<HZ;z+=TP,i++)if((i%2===0)===(sg>0))bx(h,TEETH*2,TH,TP-0.04,steelM,0,0,z);
+    // underside: longitudinal and cross girders, diagonal braces, hazard trim
+    let uy=-TH/2-0.16;
+    for(let x of [TEETH+0.15,GW*0.52,GW-0.15])bx(h,0.16,0.32,HZ*2-0.1,steelDM,L(x),uy,0);
+    for(let z of [-HZ+0.1,-HZ*0.33,HZ*0.33,HZ-0.1])bx(h,GW-TEETH-0.2,0.28,0.14,steelDM,L(TEETH+(GW-TEETH)/2),uy,z);
+    for(let [z0,z1] of [[-HZ*0.33,-HZ+0.1],[HZ*0.33,HZ-0.1]])for(let d of [1,-1]){
+      let xa=TEETH+0.3,xb=GW*0.52-0.1,dx=xb-xa,dz=(z1-z0),len=Math.hypot(dx,dz),m=bx(h,0.1,0.18,len,steelM,L(xa+dx/2),uy+0.03,z0+dz/2);m.rotation.y=Math.atan2(L(dx),dz);
+      if(d<0){m.position.x=L(GW*0.52+0.1+(GW-0.25-GW*0.52-0.1)/2);m.rotation.y=-Math.atan2(L(GW-0.25-GW*0.52-0.1),dz);}}
+    strip(h,HZ*2,0.36,L(TEETH+0.2),-TH/2-0.005,0,!0,!0);
+    strip(h,HZ*2,0.3,L(GW-0.17),-TH/2-0.005,0,!0,!0);
+    // top: hazard border and a stencil
+    strip(h,HZ*2,0.32,L(GW-0.18),TH/2+0.004,0,!0,!1);
+    strip(h,GW-TEETH,0.28,L(TEETH+(GW-TEETH)/2),TH/2+0.004,HZ-0.16,!1,!1);
+    strip(h,GW-TEETH,0.28,L(TEETH+(GW-TEETH)/2),TH/2+0.004,-HZ+0.16,!1,!1);
+    strip(h,HZ*2,0.22,L(TEETH+0.14),TH/2+0.004,0,!0,!1);
+    // hinge brackets for the cylinders, reaching over the rim
+    for(let zs of [-1,1]){bx(h,0.34,0.24,1.05,steelM,L(GW-0.2),0.05,zs*(HZ+0.42));cyl(h,0.13,0.3,chromeM,L(GW-0.2),0.22,zs*(HZ+0.75),`y`);}
+    halves.push({m:h,sg});
+  }
+  // a low concrete rim so the hatch sits clean in the slope, with a hazard top and blue lights facing into the shaft
   let rimM=new Z({color:0x6d6f72,roughness:0.9});
   for(let k=0;k<4;k++){let lng=GW*2+1.2,m=new J(new Y(k<2?0.5:lng,0.7,k<2?lng:0.5),rimM);let ox=k===0?-GW-0.35:k===1?GW+0.35:0,oz=k===2?-GW-0.35:k===3?GW+0.35:0;
-    m.position.set(cx+ox,S-0.2,cz+oz);m.receiveShadow=!0;bg.add(m);}
+    m.position.set(cx+ox,S-0.2,cz+oz);m.receiveShadow=!0;bg.add(m);
+    strip(bg,lng,0.5,cx+ox,S+0.152,cz+oz,k<2,!1);
+    for(let t=-GW+0.6;t<GW-0.3;t+=1.4){let l=new J(new Y(k<2?0.04:0.5,0.08,k<2?0.5:0.04),ledM);l.position.set(k<2?cx+ox*(GW/(GW+0.35))+(k===0?0.02:-0.02):cx+t,S-0.35,k<2?cz+t:cz+oz*(GW/(GW+0.35))+(k===2?0.02:-0.02));bg.add(l);}}
+  // hydraulic cylinders beside the door: a fixed barrel on a mount, a two stage rod out to the bracket
+  let rods=[];
+  const BX0=2*GW+0.5,BL=2.2,RY0=S+0.27,_up=new G(0,1,0),_dv=new G;
+  for(let sg of [-1,1])for(let zs of [-1,1]){
+    let z=cz+zs*(HZ+0.75),xb=cx+sg*BX0;
+    // the barrel lies on the ground out there (a slope may lift it), the rod tilts down to the bracket
+    let RY=Math.max(RY0,Math.max(sampleTerrainHeight(xb+sg*0.3,z),sampleTerrainHeight(xb+sg*BL,z))+0.24);
+    cyl(bg,0.2,BL,steelM,xb+sg*BL/2,RY,z,`x`);
+    cyl(bg,0.24,0.18,steelDM,xb+sg*0.09,RY,z,`x`);cyl(bg,0.24,0.18,steelDM,xb+sg*(BL-0.09),RY,z,`x`);
+    bx(bg,0.5,1.6,0.5,steelDM,xb+sg*(BL+0.1),RY-0.75,z);bx(bg,0.4,1.6,0.4,steelDM,xb+sg*0.6,RY-0.85,z);
+    // a hose running from the barrel into the ground
+    let hs=cyl(bg,0.045,1.2,darkM,xb+sg*(BL-0.4),RY-0.45,z+zs*0.22,`y`);hs.rotation.z=sg*0.5;
+    let r1=cyl(bg,0.13,1,chromeM,0,RY,z,`x`),r2=cyl(bg,0.085,1,chromeM,0,RY,z,`x`);
+    rods.push({sg,r1,r2,z,y:RY});
+  }
+  // inside the shaft: pipes and conduit up the walls, light strips under the rim
+  {let pm=new Z({color:0x9aa1a8,roughness:0.35,metalness:0.8});
+   for(let [x,z,r] of [[-GW+0.18,-1.6,0.07],[-GW+0.18,-1.3,0.045],[GW-0.18,1.9,0.08],[GW-0.18,1.55,0.05],[1.2,-GW+0.16,0.06],[-2.1,GW-0.16,0.06]]){
+     cyl(ug,r,S-CY-0.5,pm,cx+x,CY+(S-CY-0.5)/2,cz+z,`y`);
+     for(let y=CY+1;y<S-0.6;y+=1.8)bx(ug,0.08,0.06,0.3,darkM,cx+x,y,cz+z);}
+   cyl(ug,0.05,GW*2-0.4,pm,cx-GW+0.15,S-1.1,cz,`z`);cyl(ug,0.05,GW*2-0.4,pm,cx+GW-0.15,S-1.3,cz,`z`);
+   for(let sg of [-1,1]){bx(ug,0.06,0.06,GW*1.2,lampM,cx+sg*(GW-0.05),S-0.75,cz);bx(ug,GW*1.2,0.06,0.06,lampM,cx,S-0.75,cz+sg*(GW-0.05));}}
   function placeHatch(){
-    for(let h of halves){let slide=gate*(GW+0.2);h.m.position.set(cx+h.sg*(GW/2+slide),S+0.05,cz);}
+    let slide=gate*(GW+0.2);
+    for(let h of halves)h.m.position.set(cx+h.sg*slide,S+0.05,cz);
+    // rods reach from the barrel mouth to the bracket on the half's outer edge
+    for(let r of rods){let xa=cx+r.sg*(GW-0.2+slide),xb=cx+r.sg*BX0;
+      _dv.set(xb-xa,r.y-RY0,0);let len=Math.max(0.05,_dv.length());_dv.divideScalar(len);
+      for(let [m,f,c] of [[r.r2,1,0.5],[r.r1,0.5,0.75]]){m.quaternion.setFromUnitVectors(_up,_dv);m.scale.set(1,len*f,1);
+        m.position.set(xa+(xb-xa)*c,RY0+(r.y-RY0)*c,r.z);}}
   }
   placeHatch();
 
@@ -15573,8 +15642,8 @@ void main(){
   float gw=texture2D(uMask,clamp(xz/uWS+0.5,0.0,1.0)).r;
   // Never on a road or its verge
   if(texture2D(uRoad,clamp(xz/uWS+0.5,0.0,1.0)).r>0.02)gw=0.0;
-  // nor on the bunker's hatch and its rim (a square: centre xy, half size z)
-  if(uNoGrass.z>0.0&&abs(xz.x-uNoGrass.x)<uNoGrass.z&&abs(xz.y-uNoGrass.y)<uNoGrass.z)gw=0.0;
+  // nor on the bunker's door, its rim and cylinders (a rectangle: centre xy, half sizes zw)
+  if(uNoGrass.z>0.0&&abs(xz.x-uNoGrass.x)<uNoGrass.z&&abs(xz.y-uNoGrass.y)<uNoGrass.w)gw=0.0;
   float dist=distance(cameraPosition,root);
   float allowed=smoothstep(h.w*0.7+0.15,h.w*0.7+0.3,gw)*smoothstep(0.74,0.84,gN.y)*smoothstep(uSea+0.3,uSea+1.2,root.y);
   float lowA=mix(smoothstep(uLodD*0.55,uLodD,dist),1.0,uIsLow);
@@ -15672,7 +15741,7 @@ void main(){
     // Both stay visible (with no patch they draw nothing) so that hi's onBeforeRender runs for every view
     update(tNow,cars){hi.m.visible=lo.m.visible=!0;shared.uTime.value=tNow;
       for(let k=0;k<2;k++){let c=cars[k],u=k?shared.uCar2:shared.uCar1;let a=u.value;if(c&&c.pos){a[0]=c.pos.x;a[1]=c.pos.y;a[2]=c.pos.z;a[3]=c.r||2.4;}else a[3]=0;}},
-    noGrass(x,z,half){shared.uNoGrass.value.set(x,z,half,0);},
+    noGrass(x,z,hx,hz){shared.uNoGrass.value.set(x,z,hx,hz);},
     dispose(){for(let L of [hi,lo]){L.m.geometry.dispose();L.m.material.dispose();L.tex.dispose();}ht.dispose();mt.dispose();rt.dispose();}
   };
 }
@@ -15717,7 +15786,7 @@ function buildFreerideFreeWorldGlb(e,t){
   let fwGrass=data.grass?createFwGrass(grp,heights,hRes,WORLD_SIZE,SEA_LEVEL,data.grass.mask,data.grass.n,data.roadMask):null;
   let crypt=data.generic?null:buildGraveCrypt(grp,sampleTerrainHeight,parsed.glbRoot,data);
   let bunker=data.generic?null:buildBunker(grp,sampleTerrainHeight,parsed.glbRoot,data,phys);
-  if(bunker&&fwGrass)fwGrass.noGrass(bunker.cx,bunker.cz,bunker.GW+1.4);
+  if(bunker&&fwGrass)fwGrass.noGrass(bunker.cx,bunker.cz,2*bunker.GW+3.2,bunker.GW+1.7);
   let skyIsle=data.generic?null:buildSkyIsland(grp,parsed.glbRoot,animList);
   if(parsed.animWaterTexs&&parsed.animWaterTexs.length){
     animList.push((_,dt)=>{
