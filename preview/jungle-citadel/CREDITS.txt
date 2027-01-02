@@ -13,3 +13,7 @@ Textures, sky (HDRI) and 3D models: Poly Haven, https://polyhaven.com, CC0 1.0 (
 three.js r188 (lib/): MIT License, see lib/LICENSE-three.txt
 
 Citadel, hover speeders, terrain, water, sky, moons and trees are procedural and original to this project.
+
+Grass ground texture: ambientCG Ground037 (CC0), https://ambientcg.com, the same files Rally Horizon uses (textures/grass/).
+Grass blades (grass.js): ported from Rally Horizon's grass, after SimonDev's Quick_Grass shader (MIT), https://github.com/simondevyoutube/Quick_Grass
+Weathering, cliff cracks and ledges, waterfall sheets: procedural.
