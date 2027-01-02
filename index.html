@@ -13331,10 +13331,10 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
   // the red spot: next to the closest road, on the bunker's side
   let mk=null;{let best=1e9;for(let r of phys.roads||[])for(let p of r.pts||[]){let d=Math.hypot(p[0]-cx,p[2]-cz);if(d<best){best=d;mk={x:p[0],z:p[2],hw:(r.hw||4)};}}
     let dx=cx-mk.x,dz=cz-mk.z,L=Math.hypot(dx,dz)||1;mk.x+=dx/L*(mk.hw+5);mk.z+=dz/L*(mk.hw+5);mk.y=sampleTerrainHeight(mk.x,mk.z);}
-  let gateU={value:new Kt(cx,cz,GW-0.05,0)};
+  let gateU={value:new Kt(cx,cz,GW+0.55,1)};
   let gate=0,gateWant=0;
 
-  // ---- terrain: a hole over the shaft once the gate opens (shader), no plants on the hatch or the red spot ----
+  // ---- terrain: a hole under the door and its rim (shader), no plants on the door or the red spot ----
   if(!data.bunkerPrepared){
     data.bunkerPrepared=!0;
     let done=new Set;
@@ -13466,6 +13466,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
 
   // ---- the hatch on the surface: two halves that slide apart ----
   let hatch=new K;bg.add(hatch);
+  let hiGround=(x0,x1,z0,z1)=>{let m=-1e9;for(let x=x0;x<=x1+1e-6;x+=0.5)for(let z=z0;z<=z1+1e-6;z+=0.5)m=Math.max(m,sampleTerrainHeight(x,z));return m;};
   // blast door: two ribbed steel halves with hazard borders, interlocking teeth at the seam, pushed by hydraulic cylinders
   let hatchTex=cvs(256,256,(g,w,h)=>{g.fillStyle=`#7b8289`;g.fillRect(0,0,w,h);
     for(let k=0;k<900;k++){g.fillStyle=`rgba(255,255,255,${rnd()*0.06})`;g.fillRect(rnd()*w,rnd()*h,1+rnd()*40,1);}
@@ -13489,7 +13490,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
   for(let sg of [-1,1]){
     // local x runs from the seam (0) outwards to GW (mirrored for the west half)
     let h=new K;hatch.add(h);let L=x=>sg*x;
-    let pw=GW-TEETH;bx(h,pw,TH,HZ*2,hatchM,L(TEETH+pw/2),0,0);
+    let pw=GW+0.1-TEETH;bx(h,pw,TH,HZ*2,hatchM,L(TEETH+pw/2),0,0);
     // teeth: alternate slots along the seam, the other half fills the gaps
     for(let z=-HZ+TP/2,i=0;z<HZ;z+=TP,i++)if((i%2===0)===(sg>0))bx(h,TEETH*2,TH,TP-0.04,steelM,0,0,z);
     // underside: longitudinal and cross girders, diagonal braces, hazard trim
@@ -13508,13 +13509,17 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
     strip(h,HZ*2,0.22,L(TEETH+0.14),TH/2+0.004,0,!0,!1);
     // hinge brackets for the cylinders, reaching over the rim
     for(let zs of [-1,1]){bx(h,0.34,0.24,1.05,steelM,L(GW-0.2),0.05,zs*(HZ+0.42));cyl(h,0.13,0.3,chromeM,L(GW-0.2),0.22,zs*(HZ+0.75),`y`);}
-    halves.push({m:h,sg});
+    // before sliding, the half rises until its girders clear the ground along its way out
+    let sx0=cx+sg*GW,sx1=cx+sg*(2*GW+0.4),lift=Math.max(0,hiGround(Math.min(sx0,sx1),Math.max(sx0,sx1),cz-HZ,cz+HZ)-(S+0.05)+0.5);
+    halves.push({m:h,sg,lift});
   }
   // a low concrete rim so the hatch sits clean in the slope, with a hazard top and blue lights facing into the shaft
   let rimM=new Z({color:0x6d6f72,roughness:0.9});
-  for(let k=0;k<4;k++){let lng=GW*2+1.2,m=new J(new Y(k<2?0.5:lng,0.7,k<2?lng:0.5),rimM);let ox=k===0?-GW-0.35:k===1?GW+0.35:0,oz=k===2?-GW-0.35:k===3?GW+0.35:0;
-    m.position.set(cx+ox,S-0.2,cz+oz);m.receiveShadow=!0;bg.add(m);
-    strip(bg,lng,0.5,cx+ox,S+0.152,cz+oz,k<2,!1);
+  for(let k=0;k<4;k++){let lng=GW*2+1.2;let ox=k===0?-GW-0.35:k===1?GW+0.35:0,oz=k===2?-GW-0.35:k===3?GW+0.35:0;
+    // on a slope the rim side stands as high as the ground just outside it
+    let top=Math.max(S+0.15,(k<2?hiGround(cx+ox-0.3,cx+ox+0.3,cz-lng/2,cz+lng/2):hiGround(cx-lng/2,cx+lng/2,cz+oz-0.3,cz+oz+0.3))+0.04),y0=S-0.55;
+    let m=new J(new Y(k<2?0.5:lng,top-y0,k<2?lng:0.5),rimM);m.position.set(cx+ox,(top+y0)/2,cz+oz);m.receiveShadow=!0;bg.add(m);
+    strip(bg,lng,0.5,cx+ox,top+0.002,cz+oz,k<2,!1);
     for(let t=-GW+0.6;t<GW-0.3;t+=1.4){let l=new J(new Y(k<2?0.04:0.5,0.08,k<2?0.5:0.04),ledM);l.position.set(k<2?cx+ox*(GW/(GW+0.35))+(k===0?0.02:-0.02):cx+t,S-0.35,k<2?cz+t:cz+oz*(GW/(GW+0.35))+(k===2?0.02:-0.02));bg.add(l);}}
   // hydraulic cylinders beside the door: a fixed barrel on a mount, a two stage rod out to the bracket
   let rods=[];
@@ -13539,13 +13544,14 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
    cyl(ug,0.05,GW*2-0.4,pm,cx-GW+0.15,S-1.1,cz,`z`);cyl(ug,0.05,GW*2-0.4,pm,cx+GW-0.15,S-1.3,cz,`z`);
    for(let sg of [-1,1]){bx(ug,0.06,0.06,GW*1.2,lampM,cx+sg*(GW-0.05),S-0.75,cz);bx(ug,GW*1.2,0.06,0.06,lampM,cx,S-0.75,cz+sg*(GW-0.05));}}
   function placeHatch(){
-    let slide=gate*(GW+0.2);
-    for(let h of halves)h.m.position.set(cx+h.sg*slide,S+0.05,cz);
+    // first a fifth of the way: the halves lift, then they slide apart
+    let up=Et.smoothstep(gate,0,0.2),slide=Et.smoothstep(gate,0.2,1)*(GW+0.2),hy={};
+    for(let h of halves){hy[h.sg]=S+0.05+h.lift*up;h.m.position.set(cx+h.sg*slide,hy[h.sg],cz);}
     // rods reach from the barrel mouth to the bracket on the half's outer edge
-    for(let r of rods){let xa=cx+r.sg*(GW-0.2+slide),xb=cx+r.sg*BX0;
-      _dv.set(xb-xa,r.y-RY0,0);let len=Math.max(0.05,_dv.length());_dv.divideScalar(len);
+    for(let r of rods){let xa=cx+r.sg*(GW-0.2+slide),xb=cx+r.sg*BX0,ya=hy[r.sg]+0.22;
+      _dv.set(xb-xa,r.y-ya,0);let len=Math.max(0.05,_dv.length());_dv.divideScalar(len);
       for(let [m,f,c] of [[r.r2,1,0.5],[r.r1,0.5,0.75]]){m.quaternion.setFromUnitVectors(_up,_dv);m.scale.set(1,len*f,1);
-        m.position.set(xa+(xb-xa)*c,RY0+(r.y-RY0)*c,r.z);}}
+        m.position.set(xa+(xb-xa)*c,ya+(r.y-ya)*c,r.z);}}
   }
   placeHatch();
 
@@ -13593,6 +13599,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
     if(carY===null||carY===void 0)return null;
     if(carY<S-1.2&&inPlan(x,z,-0.6))return M;
     if(gate>0.6&&inShaft(x,z,0.05)&&carY<S+1.5)return M;
+    if(gate<0.02&&Math.abs(x-cx)<GW+0.1&&Math.abs(z-cz)<GW+0.2&&carY>S-1)return S+0.16;
     return null;
   }
   function pushBoxes(p,vel,r,ya,yb){
@@ -13666,8 +13673,7 @@ function buildBunker(grp,sampleTerrainHeight,glbRoot,data,phys){
   }
   let lit=0;
   function update(tNow,camPos,dt){
-    if(gate!==gateWant){gate+=Math.sign(gateWant-gate)*Math.min(Math.abs(gateWant-gate),dt*0.28);placeHatch();}
-    gateU.value.w=gate>0.02?1:0;
+    if(gate!==gateWant){gate+=Math.sign(gateWant-gate)*Math.min(Math.abs(gateWant-gate),dt*(gateWant>gate?1/3:0.28));placeHatch();}
     let camIn=!!camPos&&underground(camPos),camAbove=!!camPos&&gate>0.02&&Math.hypot(camPos.x-cx,camPos.z-cz)<120;
     ug.visible=camIn||camAbove;
     let want=camIn?1:0;lit+=(want-lit)*Math.min(1,dt*3);
@@ -14365,7 +14371,17 @@ function createBunkerGameplay(scene,humSys,audioFx){
     if(c)return;
     copVoice[key]=fetch(`./audio/cop_${key}.mp3`).then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>{copVoice[key]=b;}).catch(()=>{});
   }
-  function copPreload(){for(let l of [`halt`,`hands`,`cuff`,`radio`])copSay(l,0);}
+  function copPreload(){for(let l of [`halt`,`hands`,`cuff`,`radio`])copSay(l,0);fileSfx(`gate_danger`,0);}
+  // recorded effects in audio/<name>.mp3, decoded once; a call before it is ready plays as soon as it is
+  let sfxBuf={};
+  function fileSfx(name,vol){
+    let au=audioFx.getAudio&&audioFx.getAudio();if(!au)return;let ctx=au.ctx;
+    let play=buf=>{if(vol<0.01||(audioFx.isMuted&&audioFx.isMuted()))return;let s=ctx.createBufferSource();s.buffer=buf;let g=ctx.createGain();g.gain.value=vol;s.connect(g);g.connect(au.out);s.start();};
+    let c=sfxBuf[name];
+    if(c instanceof AudioBuffer){play(c);return;}
+    let p=c||(sfxBuf[name]=fetch(`./audio/${name}.mp3`).then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>(sfxBuf[name]=b)).catch(()=>{sfxBuf[name]=null;}));
+    if(p&&p.then&&vol>=0.01){let t0=performance.now();p.then(b=>{if(b instanceof AudioBuffer&&performance.now()-t0<600)play(b);});}
+  }
   function sfx(kind,vol){
     let au=audioFx.getAudio&&audioFx.getAudio();if(!au||(audioFx.isMuted&&audioFx.isMuted())||vol<0.01)return;
     let ctx=au.ctx,t=ctx.currentTime;
@@ -14378,24 +14394,6 @@ function createBunkerGameplay(scene,humSys,audioFx){
       for(let k=0;k<3;k++){let o=ctx.createOscillator();o.type=`square`;o.frequency.setValueAtTime(620,t+k*0.9);o.frequency.linearRampToValueAtTime(880,t+k*0.9+0.45);o.frequency.linearRampToValueAtTime(620,t+k*0.9+0.9);
         let g=ctx.createGain();g.gain.setValueAtTime(0,t+k*0.9);g.gain.linearRampToValueAtTime(0.06*vol,t+k*0.9+0.05);g.gain.setValueAtTime(0.06*vol,t+k*0.9+0.8);g.gain.linearRampToValueAtTime(0,t+k*0.9+0.9);
         let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.value=1800;o.connect(f);f.connect(g);g.connect(au.out);o.start(t+k*0.9);o.stop(t+k*0.9+0.92);}
-    }else if(kind===`danger`){
-      // launch-track style warning: a hard boom, three blasts of a deep two-tone klaxon, an electric whine winding up
-      // under them and a hiss of hydraulics as the gate starts to move (all made here, no recording)
-      let out=ctx.createGain();out.gain.value=vol;out.connect(au.out);
-      {let o=ctx.createOscillator();o.type=`sine`;o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(32,t+0.9);
-        let g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.5,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.15);}
-      for(let k=0;k<3;k++){let t0=t+0.35+k*1.05,len=0.75;
-        let f=ctx.createBiquadFilter();f.type=`bandpass`;f.frequency.value=700;f.Q.value=0.9;
-        let ws=ctx.createWaveShaper(),cv=new Float32Array(256);for(let i=0;i<256;i++){let x=i/128-1;cv[i]=Math.tanh(x*3);}ws.curve=cv;
-        let g=ctx.createGain();g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(0.13,t0+0.03);g.gain.setValueAtTime(0.13,t0+len-0.08);g.gain.linearRampToValueAtTime(0,t0+len);
-        for(let [fr,dt2] of [[164,0],[166.5,0],[247,0],[249,0]]){let o=ctx.createOscillator();o.type=`sawtooth`;o.frequency.setValueAtTime(fr,t0);o.frequency.linearRampToValueAtTime(fr*0.94,t0+len);o.connect(ws);o.start(t0);o.stop(t0+len+0.02);}
-        ws.connect(f);f.connect(g);g.connect(out);}
-      {let o=ctx.createOscillator(),o2=ctx.createOscillator();o.type=`sawtooth`;o2.type=`square`;
-        o.frequency.setValueAtTime(70,t+0.2);o.frequency.exponentialRampToValueAtTime(880,t+3.6);o2.frequency.setValueAtTime(140.5,t+0.2);o2.frequency.exponentialRampToValueAtTime(1762,t+3.6);
-        let f=ctx.createBiquadFilter();f.type=`lowpass`;f.frequency.setValueAtTime(300,t+0.2);f.frequency.exponentialRampToValueAtTime(4200,t+3.6);
-        let g=ctx.createGain();g.gain.setValueAtTime(0,t+0.2);g.gain.linearRampToValueAtTime(0.07,t+3.2);g.gain.linearRampToValueAtTime(0,t+4.1);
-        o.connect(f);o2.connect(f);f.connect(g);g.connect(out);o.start(t+0.2);o2.start(t+0.2);o.stop(t+4.2);o2.stop(t+4.2);}
-      sfx(`hiss`,vol*0.8);
     }else if(kind===`hiss`){
       let len=1.6,b=ctx.createBuffer(1,ctx.sampleRate*len|0,ctx.sampleRate),d=b.getChannelData(0);
       for(let k=0;k<d.length;k++){let a=k/ctx.sampleRate;d[k]=(Math.random()*2-1)*Math.min(1,a/0.04)*Math.exp(-a*1.6);}
@@ -14926,7 +14924,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     let e=ep.state;placeCar(e,bk.FLY.x,bk.M+HOV,bk.FLY.z,bk.FLY.heading);
     e.flying=!0;e.flyPitch=0;e.flyRoll=0;e.flySpeed=0;
     showFlyModel(!0);
-    bk.openGate();sfx(`rumble`,1);sfx(`danger`,0.9);
+    bk.openGate();sfx(`rumble`,1);fileSfx(`gate_danger`,0.85);
     humSys.banner&&humSys.banner(window.__t(`bkGateOpen`),3.2,!1);
   };
   window.__bunkerFlyPark=(e,c)=>{
@@ -15545,7 +15543,7 @@ function createBunkerGameplay(scene,humSys,audioFx){
     if(track!==lastTrack){
       endIntro(!1);trackT=0;openCarMenu(!1);if(bird)bird.root.visible=!1;
       endFlying();showRaptor(!1);clearGuards();
-      lastTrack=track;bk=b;taken=!1;gateShut=!1;inside=!1;teleT=-1;wet.buf.length=0;wet.sink=-1;route=null;hintGate=!1;camInit=!1;
+      lastTrack=track;bk=b;taken=!1;gateShut=!1;inside=!1;fileSfx(`gate_danger`,0);teleT=-1;wet.buf.length=0;wet.sink=-1;route=null;hintGate=!1;camInit=!1;
       if(prop){prop.parent&&prop.parent.remove(prop);prop=null;}
       if(bk){prop=createFlyCarModel();prop.position.set(bk.FLY.x,bk.M,bk.FLY.z);prop.rotation.y=bk.FLY.heading;bk.below.add(prop);bk.setPropSolid(!0);bk.closeGate();}
     }
